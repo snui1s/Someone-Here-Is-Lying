@@ -7,6 +7,7 @@ export interface Said {
 }
 type DayVote = Vote & { readonly day: number }
 interface Claim {
+  readonly day: number
   readonly speaker: PlayerId
   readonly night: number
   readonly target: PlayerId
@@ -29,8 +30,14 @@ export interface Facts {
   readonly story: ReadonlyMap<PlayerId, ClaimedRole>
   /** Votes changed after they were declared. */
   readonly moves: readonly { readonly day: number; readonly voter: PlayerId; readonly from: PlayerId; readonly to: PlayerId }[]
-  /** Players who left while the game went on, so none of them was the wolf. */
+  /** Players who are gone and were no wolf. */
   readonly notWolf: ReadonlySet<PlayerId>
+  /** Wolves voted out, and on which day. */
+  readonly caught: ReadonlyMap<PlayerId, number>
+  /** People the cub took along, and on which day. */
+  readonly dragged: ReadonlyMap<PlayerId, number>
+  /** Whom each self-declared cub said it would take along. */
+  readonly threats: ReadonlyMap<PlayerId, PlayerId>
 }
 
 export function readFacts(game: PublicGame): Facts {
@@ -44,36 +51,42 @@ export function readFacts(game: PublicGame): Facts {
   const moves: { day: number; voter: PlayerId; from: PlayerId; to: PlayerId }[] = []
   const introduced = new Map<PlayerId, ClaimedRole | null>()
   const story = new Map<PlayerId, ClaimedRole>()
-  const gone: PlayerId[] = []
-  let over = false
+  const notWolf = new Set<PlayerId>()
+  const caught = new Map<PlayerId, number>()
+  const threats = new Map<PlayerId, PlayerId>()
+  const dragged = new Map<PlayerId, number>()
 
   for (const event of game.events) {
-    if (event.type === 'gameOver') over = true
     if (event.type === 'dawn' && event.died !== null) {
       victims.push({ day: event.day, victim: event.died })
-      gone.push(event.died)
+      notWolf.add(event.died)
+    }
+    if (event.type === 'drag') {
+      dragged.set(event.victim, event.day)
+      notWolf.add(event.victim)
     }
     if (event.type === 'vote') {
       votes.push(...event.votes.map((v) => ({ ...v, day: event.day })))
-      if (event.eliminated !== null) gone.push(event.eliminated)
+      if (event.eliminated !== null) {
+        if (event.wolf) caught.set(event.eliminated, event.day)
+        else notWolf.add(event.eliminated)
+      }
     }
     if (event.type !== 'speech') continue
     const { speaker, intent, day } = event
     said.push({ day, speaker, intent })
     if (intent.type === 'claim_result') {
-      claims.push({ speaker, night: intent.night, target: intent.target, isWolf: intent.isWolf })
+      claims.push({ day, speaker, night: intent.night, target: intent.target, isWolf: intent.isWolf })
     }
     if (intent.type === 'introduce') introduced.set(speaker, intent.role)
     const role = claimedIn(intent)
     if (role !== null && intent.type !== 'introduce') story.set(speaker, role)
+    if (intent.type === 'threaten') threats.set(speaker, intent.target)
     if (role === 'seer') seerClaimers.add(speaker)
     if (role === 'jester') jesterClaimers.add(speaker)
     if (role === 'bodyguard') guardClaimers.add(speaker)
     if (intent.type === 'vote' && intent.from !== null) moves.push({ day, voter: speaker, from: intent.from, to: intent.target })
   }
-  // The last departure may be the one that ended the game.
-  if (over) gone.pop()
-
   return {
     alive: game.players.filter((p) => p.alive).map((p) => p.id),
     said,
@@ -86,7 +99,10 @@ export function readFacts(game: PublicGame): Facts {
     introduced,
     story,
     moves,
-    notWolf: new Set(gone),
+    notWolf,
+    caught,
+    dragged,
+    threats,
   }
 }
 
@@ -113,6 +129,8 @@ function claimedIn(intent: SpeechIntent): ClaimedRole | null {
       return 'seer'
     case 'claim_guard':
       return 'bodyguard'
+    case 'threaten':
+      return 'cub'
     default:
       return null
   }
@@ -126,6 +144,7 @@ export function attackedBy(intent: SpeechIntent): PlayerId | null {
     case 'press':
     case 'dispute':
     case 'vote':
+    case 'threaten':
       return intent.target
     case 'side':
       return intent.against
@@ -136,19 +155,35 @@ export function attackedBy(intent: SpeechIntent): PlayerId | null {
   }
 }
 
-/** What was said since `id` last spoke today. A declared vote does not count as answering. */
-function sinceSpoke(facts: Facts, id: PlayerId, day: number): readonly Said[] {
-  const today = facts.said.filter((s) => s.day === day)
-  return today.slice(today.findLastIndex((s) => s.speaker === id && s.intent.type !== 'vote') + 1).filter((s) => s.speaker !== id)
+/** Whether a line by the one under attack deals with what `attacker` said. Claiming a role answers everyone. */
+function settles(intent: SpeechIntent, attacker: PlayerId): boolean {
+  if (intent.type === 'claim_result' || intent.type === 'claim_role' || intent.type === 'claim_guard' || intent.type === 'threaten') return true
+  if (intent.type === 'deny') return intent.accuser === attacker || (intent.also?.includes(attacker) ?? false)
+  return intent.type !== 'vote' && attackedBy(intent) === attacker
 }
 
-/** Attacks on `id` today that still wait for an answer. */
-export const unanswered = (facts: Facts, id: PlayerId, day: number): Said[] =>
-  sinceSpoke(facts, id, day).filter((s) => attackedBy(s.intent) === id && facts.alive.includes(s.speaker))
+/** Attacks on `id` today that still wait for an answer, the latest from each attacker. */
+export function unanswered(facts: Facts, id: PlayerId, day: number): Said[] {
+  const waiting = new Map<PlayerId, Said>()
+  for (const s of facts.said) {
+    if (s.day !== day) continue
+    if (s.speaker === id) {
+      for (const attacker of [...waiting.keys()]) if (settles(s.intent, attacker)) waiting.delete(attacker)
+    } else if (attackedBy(s.intent) === id && facts.alive.includes(s.speaker)) {
+      waiting.delete(s.speaker)
+      waiting.set(s.speaker, s)
+    }
+  }
+  return [...waiting.values()]
+}
 
-/** People who defended themselves to `id` since `id` last spoke. */
-export const answersTo = (facts: Facts, id: PlayerId, day: number): Said[] =>
-  sinceSpoke(facts, id, day).filter((s) => s.intent.type === 'deny' && s.intent.accuser === id && facts.alive.includes(s.speaker))
+/** People who defended themselves to `id` since `id` last spoke. A declared vote does not count as speaking. */
+export function answersTo(facts: Facts, id: PlayerId, day: number): Said[] {
+  const today = facts.said.filter((s) => s.day === day)
+  return today
+    .slice(today.findLastIndex((s) => s.speaker === id && s.intent.type !== 'vote') + 1)
+    .filter((s) => s.intent.type === 'deny' && s.speaker !== id && settles(s.intent, id) && facts.alive.includes(s.speaker))
+}
 
 export interface Quarrel {
   readonly attacker: PlayerId
@@ -169,7 +204,7 @@ export function quarrelWithout(facts: Facts, id: PlayerId, day: number): Quarrel
 export function claimants(facts: Facts, id: PlayerId): { player: PlayerId; role: ClaimedRole }[] {
   const of = (players: ReadonlySet<PlayerId>, role: ClaimedRole) =>
     [...players].filter((p) => p !== id && facts.alive.includes(p)).map((player) => ({ player, role }))
-  return [...of(facts.seerClaimers, 'seer'), ...of(facts.jesterClaimers, 'jester')]
+  return [...of(facts.seerClaimers, 'seer'), ...of(facts.jesterClaimers, 'jester'), ...of(new Set(facts.threats.keys()), 'cub')]
 }
 
 /** Accused one player, then voted for another on the same day. */
@@ -222,6 +257,13 @@ export function reasonsAgainst(facts: Facts, speaker: PlayerId, target: PlayerId
     if (c.speaker === target && c.isWolf && facts.notWolf.has(c.target)) reasons.push({ kind: 'false_claim', about: c.target })
   }
   for (const m of mismatches(facts, target)) reasons.push({ kind: 'mismatch', ...m })
+  for (const [wolf, day] of facts.caught) {
+    const stood = facts.said.find(
+      (s) => s.speaker === target && s.day <= day && ((s.intent.type === 'defend' && s.intent.target === wolf) || (s.intent.type === 'side' && s.intent.with === wolf)),
+    )
+    if (stood && wolf !== target) reasons.push({ kind: 'defended_wolf', day: stood.day, wolf })
+  }
+  if (facts.story.get(target) === 'cub') reasons.push({ kind: 'claimed_cub' })
   const was = facts.introduced.get(target)
   const now = facts.story.get(target)
   if (was === null && now === undefined) reasons.push({ kind: 'hid_role' })

@@ -1,6 +1,6 @@
-import type { PlayerId, Round } from '../engine/types.ts'
+import type { Round } from '../engine/types.ts'
 import type { FeedItem, Session } from './session.ts'
-import { ProfileButton } from './Stats.tsx'
+import { ProfileButton, type StatsControls } from './Stats.tsx'
 
 const ROUND_LABEL: Readonly<Record<Round, string>> = {
   intro: 'แนะนำตัว',
@@ -26,10 +26,10 @@ function Speech({ text, players }: { text: string; players: Session['players'] }
 interface Props {
   items: readonly FeedItem[]
   players: Session['players']
-  onOpenProfile: (id: PlayerId) => void
+  stats: StatsControls
 }
 
-export function Feed({ items, players, onOpenProfile }: Props) {
+export function Feed({ items, players, stats }: Props) {
   const name = (id: number) => players[id]!.name
   return (
     <ol className="feed" aria-live="polite">
@@ -39,7 +39,7 @@ export function Feed({ items, players, onOpenProfile }: Props) {
             return (
               <li key={index} className="dawn">
                 <h2>เช้าก่อนเริ่มเกม</h2>
-                <p>ทั้ง 8 คนเพิ่งเจอกัน ยังไม่มีใครตาย</p>
+                <p>ทั้ง {players.length} คนเพิ่งเจอกัน ยังไม่มีใครตาย</p>
               </li>
             )
           case 'dawn':
@@ -55,7 +55,7 @@ export function Feed({ items, players, onOpenProfile }: Props) {
             return (
               <li key={index} className="speech">
                 {opens && <h3>{ROUND_LABEL[item.round]}</h3>}
-                <ProfileButton id={item.speaker} name={name(item.speaker)} onOpen={onOpenProfile} />
+                <ProfileButton id={item.speaker} name={name(item.speaker)} controls={stats} />
                 <div>
                   <b>{name(item.speaker)}</b>
                   {item.vote !== null && <small className="ballot">โหวต {name(item.vote)}</small>}
@@ -92,10 +92,18 @@ export function Feed({ items, players, onOpenProfile }: Props) {
                     ))}
                   </tbody>
                 </table>
-                <p>{item.eliminated === null ? 'คะแนนเสมอ ไม่มีใครออก' : <><strong>{name(item.eliminated)}</strong> โดนโหวตออก</>}</p>
+                <p>{item.eliminated === null ? 'คะแนนเสมอ ไม่มีใครออก' : <><strong>{name(item.eliminated)}</strong> โดนโหวตออก และ{item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}</>}</p>
               </li>
             )
           }
+          case 'drag':
+            return (
+              <li key={index} className="vote">
+                <p>
+                  {name(item.by)} เป็นลูกหมาป่า และลาก <strong>{name(item.victim)}</strong> ตายไปด้วย
+                </p>
+              </li>
+            )
           case 'over':
             return (
               <li key={index} className="over">

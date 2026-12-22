@@ -24,6 +24,7 @@ describe('full games', () => {
       for (const e of state.events) {
         if (e.type === 'dawn' && e.died !== null) dead.add(e.died)
         if (e.type === 'vote' && e.eliminated !== null) dead.add(e.eliminated)
+        if (e.type === 'drag') dead.add(e.victim)
         if (e.type === 'speech' && (e.round === 1 || e.round === 2 || e.round === 'ballot')) {
           expect(dead.has(e.speaker)).toBe(false)
           const key = `${e.day}:${e.round}`
@@ -33,9 +34,9 @@ describe('full games', () => {
       for (const [key, ids] of spoken) {
         const day = Number(key.split(':')[0])
         const before = state.events.slice(0, state.events.findIndex((e) => e.type === 'speech' && e.day === day))
-        const gone = before.filter((e) => (e.type === 'dawn' && e.died !== null) || (e.type === 'vote' && e.eliminated !== null))
+        const gone = before.filter((e) => (e.type === 'dawn' && e.died !== null) || (e.type === 'vote' && e.eliminated !== null) || e.type === 'drag')
         expect(new Set(ids).size).toBe(ids.length)
-        expect(ids).toHaveLength(8 - gone.length)
+        expect(ids).toHaveLength(state.players.length - gone.length)
       }
     }
   })
@@ -58,7 +59,7 @@ describe('full games', () => {
 
   it('cites only events that really happened', () => {
     for (const seed of seeds(200)) {
-      const { state } = playGame(seed, 'normal')
+      const { state } = playGame(seed, 'hard')
       state.events.forEach((event, index) => {
         if (event.type !== 'speech' || !('reason' in event.intent)) return
         const { reason, target } = event.intent
@@ -115,6 +116,13 @@ describe('full games', () => {
             expect(own.every((s) => s.intent.type === 'remark')).toBe(true)
             break
           }
+          case 'defended_wolf':
+            expect(past.some((e) => e.type === 'vote' && e.eliminated === reason.wolf && e.wolf)).toBe(true)
+            expect(said.some((s) => s.day === reason.day && s.speaker === target && ((s.intent.type === 'defend' && s.intent.target === reason.wolf) || (s.intent.type === 'side' && s.intent.with === reason.wolf)))).toBe(true)
+            break
+          case 'claimed_cub':
+            expect(said.some((s) => s.speaker === target && s.intent.type === 'threaten')).toBe(true)
+            break
           case 'hid_role':
             expect(said.some((s) => s.speaker === target && s.intent.type === 'introduce' && s.intent.role === null)).toBe(true)
             break
@@ -129,7 +137,7 @@ describe('full games', () => {
             break
           case 'false_claim':
             expect(said.some((s) => s.speaker === target && s.intent.type === 'claim_result' && s.intent.isWolf && s.intent.target === reason.about)).toBe(true)
-            expect(past.some((e) => (e.type === 'dawn' && e.died === reason.about) || (e.type === 'vote' && e.eliminated === reason.about))).toBe(true)
+            expect(past.some((e) => (e.type === 'dawn' && e.died === reason.about) || (e.type === 'vote' && e.eliminated === reason.about && !e.wolf) || (e.type === 'drag' && e.victim === reason.about))).toBe(true)
             break
           case 'gut':
             break
@@ -148,7 +156,7 @@ describe('renderer', () => {
     for (const [index, [intent, context, ...rest]] of calls.entries()) {
       expect(rest).toEqual([])
       expect(intent).toEqual(speeches(state.events)[index]!.intent)
-      expect(Object.keys(context as object).sort()).toEqual(['day', 'died', 'heard', 'living', 'names', 'personality', 'speaker', 'stress'])
+      expect(Object.keys(context as object).sort()).toEqual(['day', 'died', 'heard', 'living', 'names', 'personality', 'speaker', 'stress', 'wolves'])
       expect((context as { heard: unknown }).heard).toEqual(speeches(state.events).slice(0, index))
     }
   })
@@ -215,7 +223,7 @@ describe('brains', () => {
   const rng = () => createRng('p', 'brain')
 
   it('decides the same way whatever the hidden roles are', () => {
-    const at = (r: Role[]) => resolveNight(endIntro(createGameWithRoles('full', r)), { kill: 7, guard: 6, inspect: 5 })
+    const at = (r: Role[]) => resolveNight(endIntro(createGameWithRoles('normal', r)), { kill: 7, guard: 6, inspect: 5 })
     const a = at(roles)
     const b = at(swapped)
     expect(decideSpeech(playerView(a, 4), personality, rng())).toEqual(decideSpeech(playerView(b, 4), personality, rng()))
@@ -225,7 +233,7 @@ describe('brains', () => {
   })
 
   it('a seer who found the wolf votes for them', () => {
-    const s = resolveNight(endIntro(createGameWithRoles('full', roles)), { kill: 7, guard: 6, inspect: 0 })
+    const s = resolveNight(endIntro(createGameWithRoles('normal', roles)), { kill: 7, guard: 6, inspect: 0 })
     expect(decideBallot(playerView(endDiscussion(s), 1), personality, rng()).value.target).toBe(0)
   })
 
@@ -241,7 +249,7 @@ describe('brains', () => {
   })
 
   it('refuses speech from the dead or outside discussion', () => {
-    const night = endIntro(createGameWithRoles('full', roles))
+    const night = endIntro(createGameWithRoles('normal', roles))
     expect(() => say(night, 1, 1, { type: 'remark' })).toThrow()
     const day = resolveNight(night, { kill: 7, guard: 6, inspect: 0 })
     expect(() => say(day, 7, 1, { type: 'remark' })).toThrow()

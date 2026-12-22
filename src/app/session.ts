@@ -20,7 +20,8 @@ export type FeedItem =
       /** Percentage points of stress gained since the speaker last spoke. Zero when it fell. */
       readonly rise: number
     }
-  | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null }
+  | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null; readonly guilty: boolean | null }
+  | { readonly kind: 'drag'; readonly day: number; readonly by: PlayerId; readonly victim: PlayerId }
   | { readonly kind: 'over' }
 
 export interface TimelineEntry {
@@ -66,12 +67,12 @@ export type OpenedCase =
   | { readonly found: false; readonly attempts: number }
 
 export function countRoles(roles: readonly (Role | null)[]): Record<Role, number> {
-  const counts: Record<Role, number> = { wolf: 0, seer: 0, bodyguard: 0, jester: 0, villager: 0 }
+  const counts: Record<Role, number> = { wolf: 0, cub: 0, seer: 0, bodyguard: 0, jester: 0, villager: 0 }
   for (const role of roles) if (role) counts[role]++
   return counts
 }
 
-export const roleCountsFor = (difficulty: Difficulty) => countRoles(ROLE_SETS[difficulty === 'easy' ? 'easy' : 'full'])
+export const roleCountsFor = (difficulty: Difficulty) => countRoles(ROLE_SETS[difficulty])
 
 export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX_ATTEMPTS): OpenedCase {
   const result = curate(seed, difficulty, maxAttempts)
@@ -93,7 +94,7 @@ export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX
       submit(guess) {
         if (answered) throw new Error('an answer was already submitted')
         const counts = countRoles(guess)
-        if (guess.length !== 8 || Object.entries(roleCounts).some(([role, n]) => counts[role as Role] !== n)) {
+        if (guess.length !== game.state.players.length || Object.entries(roleCounts).some(([role, n]) => counts[role as Role] !== n)) {
           throw new Error('the answer must use every role exactly as often as the game does')
         }
         answered = true
@@ -120,6 +121,7 @@ function stressLevels({ state, personalities }: PlayedGame): number[][] {
   game.events.forEach((event, index) => {
     if (event.type === 'dawn') gone.add(event.died)
     if (event.type === 'vote') gone.add(event.eliminated)
+    if (event.type === 'drag') gone.add(event.victim)
     const soFar = { ...game, events: game.events.slice(0, index + 1) }
     rows.push(personalities.map((p, id) => (gone.has(id) ? rows[index]![id]! : percent(stressOf(soFar, id, p)))))
   })
@@ -149,7 +151,9 @@ function feedOf({ state, lines }: PlayedGame, stress: readonly (readonly number[
           rise: riseOf(event.speaker, stress[index + 1]![event.speaker]!),
         }
       case 'vote':
-        return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated }
+        return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated, guilty: event.wolf }
+      case 'drag':
+        return { kind: 'drag', day: event.day, by: event.by, victim: event.victim }
       case 'gameOver':
         return { kind: 'over' }
     }
@@ -184,6 +188,7 @@ function timelineOf({ state, lines, thoughts }: PlayedGame, clues: readonly Clue
       push(spoken[line]!, clue, lines[line]!.text)
       line++
     }
+    if (event.type === 'drag') for (const t of thoughts) if (t.kind === 'drag' && t.day === event.day) push(t, clue)
     if (event.type === 'vote') {
       entries.push({ kind: 'result', day: event.day, player: null, target: event.eliminated, text: null, thought: null, stress: null, clue })
     }

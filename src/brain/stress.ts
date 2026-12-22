@@ -4,10 +4,14 @@ import type { Personality } from './personality.ts'
 
 /** How hard each kind of attack lands. */
 const ATTACK: Partial<Record<SpeechIntent['type'], number>> = {
-  question: 0.05, side: 0.1, dispute: 0.1, vote: 0.13, accuse: 0.16, press: 0.16, claim_result: 0.3,
+  question: 0.05, side: 0.1, dispute: 0.1, vote: 0.13, accuse: 0.16, press: 0.16, claim_result: 0.3, threaten: 0.35,
 }
 const COMFORT = 0.08
 const SEER_LOST = 0.2
+/** Someone dragged down in front of everyone. */
+const DRAGGED = 0.12
+/** One wolf fewer lets everyone breathe. */
+const RELIEF = 0.1
 /** What is left of yesterday's stress in the morning. */
 const OVERNIGHT = 0.85
 
@@ -40,6 +44,11 @@ export function stressOf(game: PublicGame, id: PlayerId, { boldness, paranoia }:
     if (event.type === 'vote' && event.eliminated !== null) {
       living--
       strain(emptySeat(living))
+      if (event.wolf) stress = Math.max(0, stress - RELIEF)
+    }
+    if (event.type === 'drag') {
+      living--
+      strain(emptySeat(living) + DRAGGED)
     }
     if (event.type !== 'speech') continue
     const { speaker, intent } = event

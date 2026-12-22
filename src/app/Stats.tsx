@@ -1,6 +1,6 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PlayerId } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
-import { Dialog } from './Dialog.tsx'
 import type { Session, Traits } from './session.ts'
 
 const TRAIT_LABEL: Readonly<Record<keyof Traits, string>> = {
@@ -11,7 +11,95 @@ const TRAIT_LABEL: Readonly<Record<keyof Traits, string>> = {
 }
 const TRAITS = Object.keys(TRAIT_LABEL) as (keyof Traits)[]
 
+/** Long enough that passing over a picture shows nothing. */
+const SHOW_AFTER = 200
+/** Long enough to cross from the picture to the card. */
+const HIDE_AFTER = 200
+/** Space around the card, in pixels. */
+const GAP = 8
+
 export const moodOf = (stress: number) => (stress < 35 ? 'นิ่ง' : stress < 65 ? 'กดดัน' : 'เครียดจัด')
+
+interface Opened {
+  readonly id: PlayerId
+  readonly anchor: HTMLElement
+  /** Clicked open, so it stays until a click elsewhere. */
+  readonly pinned: boolean
+}
+
+export interface StatsControls {
+  /** Hovering a picture, or the card itself when `id` is left out. */
+  enter(id?: PlayerId, anchor?: HTMLElement): void
+  leave(): void
+  toggle(id: PlayerId, anchor: HTMLElement): void
+}
+
+/** One stats card at a time: shown on hover, kept open by a click. */
+export function useStatsCard(): { opened: Opened | null; controls: StatsControls } {
+  const [opened, setOpened] = useState<Opened | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const later = useCallback((change: (old: Opened | null) => Opened | null, delay: number) => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setOpened(change), delay)
+  }, [])
+  useEffect(() => () => clearTimeout(timer.current), [])
+
+  const isOpen = opened !== null
+  useEffect(() => {
+    if (!isOpen) return
+    const close = () => {
+      clearTimeout(timer.current)
+      setOpened(null)
+    }
+    const onPointerDown = ({ target }: PointerEvent) => {
+      // A picture handles its own click.
+      if (!(target instanceof Element && target.closest('.stats-card, .profile'))) close()
+    }
+    const onKeyDown = ({ key }: KeyboardEvent) => {
+      if (key === 'Escape') close()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', close)
+    }
+  }, [isOpen])
+
+  return {
+    opened,
+    controls: {
+      enter(id, anchor) {
+        if (id === undefined || !anchor) clearTimeout(timer.current)
+        else later((old) => (old?.pinned ? old : { id, anchor, pinned: false }), SHOW_AFTER)
+      },
+      leave: () => later((old) => (old?.pinned ? old : null), HIDE_AFTER),
+      toggle(id, anchor) {
+        clearTimeout(timer.current)
+        setOpened((old) => (old?.pinned && old.anchor === anchor ? null : { id, anchor, pinned: true }))
+      },
+    },
+  }
+}
+
+/** An avatar that shows the player's stats. */
+export function ProfileButton({ id, name, out, controls }: { id: PlayerId; name: string; out?: boolean; controls: StatsControls }) {
+  return (
+    <button
+      className="profile"
+      type="button"
+      aria-label={`ดูสเตตัสของ ${name}`}
+      aria-haspopup="dialog"
+      onClick={(event) => controls.toggle(id, event.currentTarget)}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && controls.enter(id, event.currentTarget)}
+      onPointerLeave={(event) => event.pointerType === 'mouse' && controls.leave()}
+    >
+      <Avatar id={id} out={out} />
+    </button>
+  )
+}
 
 function Meter({ label, level, note, stress = false }: { label: string; level: number; note?: string; stress?: boolean }) {
   return (
@@ -25,43 +113,51 @@ function Meter({ label, level, note, stress = false }: { label: string; level: n
   )
 }
 
-/** An avatar that opens the player's stats. */
-export function ProfileButton({ id, name, out, onOpen }: { id: PlayerId; name: string; out?: boolean; onOpen: (id: PlayerId) => void }) {
-  return (
-    <button className="profile" type="button" aria-label={`ดูสเตตัสของ ${name}`} onClick={() => onOpen(id)}>
-      <Avatar id={id} out={out} />
-    </button>
-  )
-}
-
-interface Props {
+interface CardProps {
+  anchor: HTMLElement
+  controls: StatsControls
   player: Session['players'][number]
   /** In percent, as of what has been shown. */
   stress: number
   /** How the player left, if they did. */
   departure: string | undefined
-  onClose: () => void
 }
 
-export function StatsDialog({ player: { id, name, traits }, stress, departure, onClose }: Props) {
+export function StatsCard({ anchor, controls, player: { id, name, traits }, stress, departure }: CardProps) {
+  const ref = useRef<HTMLDivElement>(null)
+  // Placed once when it opens. New messages move the picture, but the card stays put to be read.
+  useLayoutEffect(() => {
+    const card = ref.current!
+    const from = anchor.getBoundingClientRect()
+    const below = from.bottom + GAP
+    const top = below + card.offsetHeight + GAP <= window.innerHeight ? below : from.top - card.offsetHeight - GAP
+    const furthest = (room: number, size: number) => Math.max(GAP, room - size - GAP)
+    card.style.top = `${Math.min(Math.max(GAP, top), furthest(window.innerHeight, card.offsetHeight))}px`
+    card.style.left = `${Math.min(Math.max(GAP, from.left), furthest(document.documentElement.clientWidth, card.offsetWidth))}px`
+  }, [anchor])
+
   return (
-    <Dialog title={name} onClose={onClose}>
-      <div className="stats">
+    <div
+      ref={ref}
+      className="stats-card"
+      role="dialog"
+      aria-label={name}
+      onPointerEnter={(event) => event.pointerType === 'mouse' && controls.enter()}
+      onPointerLeave={(event) => event.pointerType === 'mouse' && controls.leave()}
+    >
+      <header>
         <Avatar id={id} out={departure !== undefined} />
-        <p>{departure ?? 'ยังอยู่ในเกม'}</p>
-        <ul>
-          <Meter label="ความเครียด" level={stress} note={moodOf(stress)} stress />
-          {TRAITS.map((trait) => (
-            <Meter key={trait} label={TRAIT_LABEL[trait]} level={traits[trait]} />
-          ))}
-        </ul>
-        <small>ค่าพวกนี้ไม่ได้มาจากบท ความเครียดเปลี่ยนตามเหตุการณ์ ส่วนนิสัยสุ่มใหม่ทุกเกม</small>
-      </div>
-      <div className="dialog-actions">
-        <button className="button primary" type="button" onClick={onClose}>
-          กลับไปดูเกม
-        </button>
-      </div>
-    </Dialog>
+        <div>
+          <b>{name}</b>
+          <small>{departure ?? 'ยังอยู่'}</small>
+        </div>
+      </header>
+      <ul>
+        <Meter label="ความเครียด" level={stress} note={moodOf(stress)} stress />
+        {TRAITS.map((trait) => (
+          <Meter key={trait} label={TRAIT_LABEL[trait]} level={traits[trait]} />
+        ))}
+      </ul>
+    </div>
   )
 }

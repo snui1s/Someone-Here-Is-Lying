@@ -32,7 +32,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
     <main className="reveal">
       <header>
         <p className="score">
-          ถูก {reveal.correct}<span> จาก 8</span>
+          ถูก {reveal.correct}<span> จาก {players.length}</span>
         </p>
         <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : 'ยังจับไม่หมด'}</h1>
         <p>
@@ -129,6 +129,8 @@ function describe(entry: TimelineEntry, name: (id: number) => string): string {
       return entry.target === entry.player ? 'เลือกกันตัวเอง' : `เลือกกัน ${target}`
     case 'inspect':
       return `เลือกตรวจ ${target}`
+    case 'drag':
+      return `ลาก ${target} ตายไปด้วย`
     case 'dawn':
       return target === null ? 'เช้านี้ไม่มีใครตาย' : `เช้านี้ ${target} ตาย`
     case 'result':

@@ -8,7 +8,7 @@ import { Notebook, type Notes } from './Notebook.tsx'
 import { RoleList } from './RoleList.tsx'
 import { saveGame, type SavedGame } from './saved.ts'
 import { countRoles, type FeedItem, type Session } from './session.ts'
-import { ProfileButton, StatsDialog } from './Stats.tsx'
+import { ProfileButton, StatsCard, useStatsCard } from './Stats.tsx'
 
 const SPEEDS = [
   { label: 'ช้า', factor: 1.7 },
@@ -27,7 +27,8 @@ function departures(shown: readonly FeedItem[]): Map<PlayerId, string> {
   const out = new Map<PlayerId, string>()
   for (const item of shown) {
     if (item.kind === 'dawn' && item.died !== null) out.set(item.died, `ตายคืนที่ ${item.day}`)
-    if (item.kind === 'vote' && item.eliminated !== null) out.set(item.eliminated, `โดนโหวตออกวันที่ ${item.day}`)
+    if (item.kind === 'vote' && item.eliminated !== null) out.set(item.eliminated, `โดนโหวตออกวันที่ ${item.day} ${item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}`)
+    if (item.kind === 'drag') out.set(item.victim, `โดนลากไปวันที่ ${item.day}`)
   }
   return out
 }
@@ -61,7 +62,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const [notes, setNotes] = useState<Notes>(
     saved?.notes ?? { guesses: players.map(() => null), texts: players.map(() => '') },
   )
-  const [dialog, setDialog] = useState<'submit' | 'leave' | 'roles' | { readonly profile: PlayerId } | null>(null)
+  const [dialog, setDialog] = useState<'submit' | 'leave' | 'roles' | null>(null)
   /** Only wide screens show the notebook beside the game, so only they can fold it. */
   const [notebookOpen, setNotebookOpen] = useState(true)
   const [complaint, setComplaint] = useState<string | null>(null)
@@ -69,7 +70,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const shown = feed.slice(0, count)
   const over = count === feed.length
   const out = departures(shown)
-  const openProfile = (profile: PlayerId) => setDialog({ profile })
+  const { opened, controls: stats } = useStatsCard()
   const running = playing && !over && dialog === null
 
   useEffect(() => {
@@ -131,18 +132,15 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           <p className="case-id">
             {DIFFICULTY_LABEL[session.difficulty]} <span>รหัส {session.seed}</span>
           </p>
-          <button className="button quiet fold" type="button" aria-expanded={notebookOpen} aria-controls="notebook" onClick={() => setNotebookOpen(!notebookOpen)}>
-            {notebookOpen ? 'ซ่อนสมุดจด' : 'เปิดสมุดจด'}
-          </button>
           <button className="button quiet" type="button" onClick={() => setDialog('leave')}>
             เลิกดู
           </button>
         </header>
 
-        <ul className="roster" aria-label="สถานะผู้เล่น">
+        <ul className="roster" data-size={players.length} aria-label="สถานะผู้เล่น">
           {players.map(({ id, name }) => (
             <li key={id} data-out={out.has(id) || undefined}>
-              <ProfileButton id={id} name={name} out={out.has(id)} onOpen={openProfile} />
+              <ProfileButton id={id} name={name} out={out.has(id)} controls={stats} />
               <span>{name}</span>
               <small>{out.has(id) ? 'ออกแล้ว' : 'ยังอยู่'}</small>
             </li>
@@ -180,7 +178,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             setReadTo((old) => (following.current ? null : (old ?? count)))
           }}
         >
-          <Feed items={shown} players={players} onOpenProfile={openProfile} />
+          <Feed items={shown} players={players} stats={stats} />
         </div>
         {unread > 0 && (
           <button
@@ -197,6 +195,18 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           </button>
         )}
 
+        <button
+          className="fold"
+          type="button"
+          aria-label={notebookOpen ? 'ซ่อนสมุดจด' : 'เปิดสมุดจด'}
+          aria-expanded={notebookOpen}
+          aria-controls="notebook"
+          onClick={() => setNotebookOpen(!notebookOpen)}
+        >
+          <svg viewBox="0 0 12 24" aria-hidden="true">
+            <path d="m3 5 6 7-6 7" />
+          </svg>
+        </button>
         <div className="notebook-pane" id="notebook">
           <Notebook
             players={players}
@@ -209,7 +219,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
               setComplaint(null)
             }}
             onShowRoles={() => setDialog('roles')}
-            onOpenProfile={openProfile}
+            stats={stats}
           />
         </div>
 
@@ -217,7 +227,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           {over ? (
             <>
               <p ref={closing} tabIndex={-1}>
-                เกมจบแล้ว ย้อนอ่านได้ทั้งหมด แปะบทให้ครบ 8 คนแล้วส่งคำตอบ
+                เกมจบแล้ว ย้อนอ่านได้ทั้งหมด แปะบทให้ครบ {players.length} คนแล้วส่งคำตอบ
               </p>
               {/* The key stops React from turning the focused "next" button into this one. */}
               <button key="submit" className="button primary" type="button" onClick={trySubmit}>
@@ -265,12 +275,14 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             </div>
           </Dialog>
         )}
-        {typeof dialog === 'object' && dialog && (
-          <StatsDialog
-            player={players[dialog.profile]!}
-            stress={session.stress[count - 1]![dialog.profile]!}
-            departure={out.get(dialog.profile)}
-            onClose={() => setDialog(null)}
+        {opened && (
+          <StatsCard
+            key={opened.id}
+            anchor={opened.anchor}
+            controls={stats}
+            player={players[opened.id]!}
+            stress={session.stress[count - 1]![opened.id]!}
+            departure={out.get(opened.id)}
           />
         )}
         {dialog === 'roles' && (

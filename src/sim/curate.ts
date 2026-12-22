@@ -23,8 +23,8 @@ export type Verdict =
 export function judge(state: GameState, difficulty: Difficulty): Verdict {
   if (state.events.filter((e) => e.type === 'vote').length < MIN_VOTES) return { passed: false, why: 'too_few_votes' }
   // The solver works from the public game alone. The truth is only compared afterwards.
-  const { ranking, gap } = solve(publicGame(state))
-  if (!ranking[0]!.roles.every((role, id) => role === state.players[id]!.role)) {
+  const { best, gap } = solve(publicGame(state))
+  if (!best.every((role, id) => role === state.players[id]!.role)) {
     return { passed: false, why: 'truth_not_first' }
   }
   const [min, max] = GAP_RANGE[difficulty]

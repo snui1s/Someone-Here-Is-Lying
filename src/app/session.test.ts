@@ -23,7 +23,7 @@ describe('before the answer', () => {
       expect(visible).not.toContain(word)
     }
     for (const t of truthOf('one').thoughts) expect(visible).not.toContain(t.text)
-    expect(roleCounts).toEqual({ wolf: 1, seer: 1, bodyguard: 1, jester: 1, villager: 4 })
+    expect(roleCounts).toEqual({ wolf: 2, seer: 1, cub: 0, bodyguard: 1, jester: 1, villager: 5 })
   })
 
   it('the feed ends by saying only that the game is over', () => {
@@ -52,10 +52,10 @@ describe('stats', () => {
     const { feed, stress } = open('one')
     expect(stress).toHaveLength(feed.length)
     for (const row of stress) {
-      expect(row).toHaveLength(8)
+      expect(row).toHaveLength(10)
       for (const level of row) expect(Number.isInteger(level) && level >= 0 && level <= 100).toBe(true)
     }
-    expect(stress[0]).toEqual(Array(8).fill(0))
+    expect(stress[0]).toEqual(Array(10).fill(0))
   })
 
   it('marks a line with how much the speaker’s stress rose since they last spoke, and never with a fall', () => {
@@ -75,7 +75,7 @@ describe('stats', () => {
   it('stops moving once a player has left', () => {
     const { feed, stress } = open('one')
     feed.forEach((item, index) => {
-      const gone = item.kind === 'dawn' ? item.died : item.kind === 'vote' ? item.eliminated : null
+      const gone = item.kind === 'dawn' ? item.died : item.kind === 'vote' ? item.eliminated : item.kind === 'drag' ? item.victim : null
       if (gone !== null) for (const row of stress.slice(index)) expect(row[gone]).toBe(stress[index - 1]![gone])
     })
   })
@@ -91,7 +91,7 @@ describe('stats', () => {
 describe('answering', () => {
   it('a perfect answer wins', () => {
     const { roles } = truthOf('one')
-    expect(open('one').submit(roles)).toMatchObject({ correct: 8, won: true, roles })
+    expect(open('one').submit(roles)).toMatchObject({ correct: 10, won: true, roles })
   })
 
   it('swapping two roles loses with six right', () => {
@@ -99,12 +99,12 @@ describe('answering', () => {
     const [a, b] = [roles.indexOf('wolf'), roles.indexOf('seer')]
     roles[a] = 'seer'
     roles[b] = 'wolf'
-    expect(open('one').submit(roles)).toMatchObject({ correct: 6, won: false })
+    expect(open('one').submit(roles)).toMatchObject({ correct: 8, won: false })
   })
 
   it('rejects an answer with the wrong number of roles and lets the player fix it', () => {
     const session = open('one')
-    expect(() => session.submit(Array<Role>(8).fill('villager'))).toThrow()
+    expect(() => session.submit(Array<Role>(10).fill('villager'))).toThrow()
     expect(session.submit(truthOf('one').roles).won).toBe(true)
   })
 
@@ -120,6 +120,32 @@ describe('answering', () => {
     expect(timeline.filter((t) => t.thought !== null).map((t) => t.thought).sort()).toEqual(thoughts.map((t) => t.text).sort())
     const spoken = open('one').feed.flatMap((f) => (f.kind === 'speech' ? [f.text] : []))
     expect(timeline.flatMap((t) => (t.text !== null ? [t.text] : []))).toEqual(spoken)
+  })
+})
+
+describe('the pack in the reveal', () => {
+  it('reads the final headcount as a wolf win only when the wolves won', () => {
+    let seen = 0
+    for (let i = 0; i < 40; i++) {
+      const { roles } = truthOf(`end-${i}`, 'normal')
+      const { clues, winner } = open(`end-${i}`, 'normal').submit(roles)
+      if (!clues.some((c) => c.text.startsWith('เกมจบตอนเหลือ'))) continue
+      seen++
+      expect(winner).toBe('wolf')
+    }
+    expect(seen).toBeGreaterThan(3)
+  })
+
+  it('names the drag, the friendships and the verdicts as clues', () => {
+    const texts = Array.from({ length: 30 }, (_, i) => `pack-${i}`).flatMap((seed) => {
+      const { roles } = truthOf(seed, 'hard')
+      const { clues, timeline } = open(seed, 'hard').submit(roles)
+      // Every clue must hold for the player it is about.
+      for (const { player, text } of clues) if (/มีแค่ลูกหมาป่าที่ทำได้/.test(text)) expect(roles[player]).toBe('cub')
+      expect(timeline.filter((t) => t.kind === 'drag').every((t) => t.thought !== null && t.target !== null)).toBe(true)
+      return clues.map((c) => c.text)
+    })
+    for (const kind of [/มีแค่ลูกหมาป่าที่ทำได้/, /หมาป่าด้วยกัน/, /ประกาศว่าเป็นหมาป่า/]) expect(texts.some((t) => kind.test(t))).toBe(true)
   })
 })
 

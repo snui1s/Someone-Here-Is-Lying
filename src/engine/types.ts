@@ -1,7 +1,8 @@
-export type Role = 'wolf' | 'seer' | 'bodyguard' | 'jester' | 'villager'
+/** The cub is a wolf in every way, and takes someone along when it is voted out. */
+export type Role = 'wolf' | 'cub' | 'seer' | 'bodyguard' | 'jester' | 'villager'
 export type Difficulty = 'easy' | 'normal' | 'hard'
-export type Mode = 'easy' | 'full'
-type Phase = 'intro' | 'night' | 'discussion' | 'vote' | 'over'
+export type Mode = Difficulty
+type Phase = 'intro' | 'night' | 'discussion' | 'vote' | 'drag' | 'over'
 export type Winner = 'wolf' | 'village' | 'jester'
 export type PlayerId = number
 
@@ -28,6 +29,8 @@ export type Reason =
   | { readonly kind: 'moved_vote'; readonly day: number; readonly from: PlayerId; readonly to: PlayerId }
   | { readonly kind: 'hid_role' }
   | { readonly kind: 'changed_story'; readonly was: ClaimedRole; readonly now: ClaimedRole }
+  | { readonly kind: 'defended_wolf'; readonly day: number; readonly wolf: PlayerId }
+  | { readonly kind: 'claimed_cub' }
   | { readonly kind: 'false_claim'; readonly about: PlayerId }
 
 /** Roles people say out loud that they hold, true or not. */
@@ -40,7 +43,8 @@ export type SpeechIntent =
   | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'question'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
-  | { readonly type: 'deny'; readonly accuser: PlayerId | null }
+  /** `also` holds others who said something against the speaker and are answered in the same breath. */
+  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[] }
   | { readonly type: 'claim_role'; readonly role: ClaimedRole }
   | { readonly type: 'claim_result'; readonly night: number; readonly target: PlayerId; readonly isWolf: boolean }
   | { readonly type: 'claim_guard'; readonly night: number; readonly target: PlayerId }
@@ -49,6 +53,8 @@ export type SpeechIntent =
   | { readonly type: 'press'; readonly target: PlayerId; readonly reason: Reason }
   /** Satisfied with it. */
   | { readonly type: 'accept'; readonly target: PlayerId }
+  /** Claims to be the cub, and names who will die with it. True or not. */
+  | { readonly type: 'threaten'; readonly target: PlayerId }
   /** Takes a side in someone else's quarrel. */
   | { readonly type: 'side'; readonly with: PlayerId; readonly against: PlayerId }
   /** Does not believe the role someone claimed. */
@@ -65,7 +71,16 @@ export type Round = 'intro' | 'chat' | 1 | 2 | 'clash' | 'ballot' | 'rebuttal' |
 export type PublicEvent =
   | { readonly type: 'speech'; readonly day: number; readonly round: Round; readonly speaker: PlayerId; readonly intent: SpeechIntent }
   | { readonly type: 'dawn'; readonly day: number; readonly died: PlayerId | null }
-  | { readonly type: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null }
+  | {
+      readonly type: 'vote'
+      readonly day: number
+      readonly votes: readonly Vote[]
+      readonly eliminated: PlayerId | null
+      /** Whether the one voted out was a wolf. Everyone is told that much, and nothing more. */
+      readonly wolf: boolean | null
+    }
+  /** The cub was voted out and took someone along. */
+  | { readonly type: 'drag'; readonly day: number; readonly by: PlayerId; readonly victim: PlayerId }
   | { readonly type: 'gameOver'; readonly day: number }
 
 export interface Player {
@@ -124,6 +139,8 @@ export interface PlayerView extends PublicGame {
   readonly role: Role
   readonly day: number
   readonly phase: Phase
+  /** The other wolves, dead or alive. Only wolves see this. */
+  readonly pack?: readonly PlayerId[]
   readonly seerResults?: readonly SeerResult[]
   readonly bodyguard?: { readonly lastGuard: PlayerId | null; readonly save: GuardSave | null }
 }

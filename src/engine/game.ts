@@ -16,17 +16,17 @@ import type {
   Winner,
 } from './types.ts'
 
-export const NAMES = ['ต้นกล้า', 'มะลิ', 'ภูผา', 'ใบเตย', 'ขุนเขา', 'ฟ้าใส', 'สายลม', 'น้ำหวาน'] as const
+export const NAMES = ['ต้นกล้า', 'มะลิ', 'ภูผา', 'ใบเตย', 'ขุนเขา', 'ฟ้าใส', 'สายลม', 'น้ำหวาน', 'ตะวัน', 'ข้าวหอม'] as const
 
 const villagers = (n: number) => Array<Role>(n).fill('villager')
 export const ROLE_SETS: Record<Mode, readonly Role[]> = {
-  full: ['wolf', 'seer', 'bodyguard', 'jester', ...villagers(4)],
+  normal: ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', ...villagers(5)],
+  hard: ['wolf', 'cub', 'seer', 'bodyguard', 'jester', ...villagers(5)],
   easy: ['wolf', 'seer', 'jester', ...villagers(5)],
 }
 
 export function createGame(seed: string, difficulty: Difficulty): GameState {
-  const mode: Mode = difficulty === 'easy' ? 'easy' : 'full'
-  return createGameWithRoles(mode, shuffle(createRng(seed, 'roles'), ROLE_SETS[mode]))
+  return createGameWithRoles(difficulty, shuffle(createRng(seed, 'roles'), ROLE_SETS[difficulty]))
 }
 
 export function createGameWithRoles(mode: Mode, roles: readonly Role[]): GameState {
@@ -43,6 +43,7 @@ export function createGameWithRoles(mode: Mode, roles: readonly Role[]): GameSta
   }
 }
 
+export const isWolf = (role: Role) => role === 'wolf' || role === 'cub'
 const living = (players: readonly Player[]) => players.filter((p) => p.alive)
 const livingRole = (s: GameState, role: Role) => living(s.players).find((p) => p.role === role)
 const kill = (players: readonly Player[], id: PlayerId) =>
@@ -58,20 +59,23 @@ function requireLiving(s: GameState, id: PlayerId): Player {
   return player
 }
 
+/** Who chooses the pack's kill. A grown wolf decides while there is one. */
+export const packLeader = (s: GameState) => livingRole(s, 'wolf') ?? livingRole(s, 'cub')
+
 /** A role that is alive must act, a dead or absent one must not. */
-function actionOf(s: GameState, role: Role, target: PlayerId | undefined) {
-  const actor = livingRole(s, role)
+function actionOf(s: GameState, actor: Player | undefined, what: string, target: PlayerId | undefined) {
   if (!actor) {
-    if (target !== undefined) throw new Error(`no living ${role} to act`)
+    if (target !== undefined) throw new Error(`nobody is left to ${what}`)
     return null
   }
-  if (target === undefined) throw new Error(`${role} must choose a target`)
+  if (target === undefined) throw new Error(`${actor.role} must choose a target`)
   requireLiving(s, target)
   return { actor, target }
 }
 
-const wolfOutnumbers = (players: readonly Player[]) =>
-  living(players).length <= 2 && living(players).some((p) => p.role === 'wolf')
+const wolvesAmong = (players: readonly Player[]) => living(players).filter((p) => isWolf(p.role)).length
+/** The village can no longer outvote the pack. */
+const wolvesHold = (players: readonly Player[]) => wolvesAmong(players) > 0 && wolvesAmong(players) * 2 >= living(players).length
 
 function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
@@ -90,11 +94,11 @@ function finish(s: GameState, winner: Winner): GameState {
 
 export function resolveNight(s: GameState, actions: NightActions): GameState {
   requirePhase(s, 'night')
-  const attack = actionOf(s, 'wolf', actions.kill)
-  const guard = actionOf(s, 'bodyguard', actions.guard)
-  const inspect = actionOf(s, 'seer', actions.inspect)
+  const attack = actionOf(s, packLeader(s), 'kill', actions.kill)
+  const guard = actionOf(s, livingRole(s, 'bodyguard'), 'guard', actions.guard)
+  const inspect = actionOf(s, livingRole(s, 'seer'), 'inspect', actions.inspect)
   if (!attack) throw new Error('the game has no living wolf')
-  if (attack.target === attack.actor.id) throw new Error('wolf cannot target itself')
+  if (isWolf(s.players[attack.target]!.role)) throw new Error('wolves cannot kill each other')
   if (inspect && inspect.target === inspect.actor.id) throw new Error('seer cannot inspect themself')
   if (guard && guard.target === s.lastGuard) throw new Error('cannot guard the same player twice in a row')
 
@@ -111,7 +115,7 @@ export function resolveNight(s: GameState, actions: NightActions): GameState {
 
   const seerResults =
     inspect && inspect.actor.id !== died
-      ? [...s.seerResults, { day: s.day, target: inspect.target, isWolf: s.players[inspect.target]!.role === 'wolf' }]
+      ? [...s.seerResults, { day: s.day, target: inspect.target, isWolf: isWolf(s.players[inspect.target]!.role) }]
       : s.seerResults
 
   const next: GameState = {
@@ -123,7 +127,7 @@ export function resolveNight(s: GameState, actions: NightActions): GameState {
     phase: 'discussion',
     events: logged(s, { type: 'dawn', day: s.day, died }),
   }
-  return wolfOutnumbers(players) ? finish(next, 'wolf') : next
+  return wolvesHold(players) ? finish(next, 'wolf') : next
 }
 
 export function speakingOrder(s: GameState, rng: Rng): PlayerId[] {
@@ -137,7 +141,7 @@ export function endIntro(s: GameState): GameState {
 }
 
 export function say(s: GameState, speaker: PlayerId, round: Round, intent: SpeechIntent): GameState {
-  if (s.phase === 'night' || s.phase === 'over') throw new Error(`expected a phase for talking, got ${s.phase}`)
+  if (s.phase === 'night' || s.phase === 'drag' || s.phase === 'over') throw new Error(`expected a phase for talking, got ${s.phase}`)
   requireLiving(s, speaker)
   if (intent.type === 'vote') {
     requirePhase(s, 'vote')
@@ -184,18 +188,29 @@ export function resolveVote(s: GameState, votes: readonly Vote[]): GameState {
   const leaders = [...tally].filter(([, n]) => n === top).map(([id]) => id)
   const eliminated = leaders.length === 1 ? leaders[0]! : null
   const players = eliminated === null ? s.players : kill(s.players, eliminated)
+  const role = eliminated === null ? null : s.players[eliminated]!.role
   const next: GameState = {
     ...s,
     players,
-    events: logged(s, { type: 'vote', day: s.day, votes: [...votes], eliminated }),
+    events: logged(s, { type: 'vote', day: s.day, votes: [...votes], eliminated, wolf: role === null ? null : isWolf(role) }),
   }
+  return role === 'cub' ? { ...next, phase: 'drag' } : afterVote(next, role)
+}
 
-  const role = eliminated === null ? null : s.players[eliminated]!.role
-  if (role === 'wolf') return finish(next, 'village')
-  // The wolf's condition outranks the jester's when both are met.
-  if (wolfOutnumbers(players)) return finish(next, 'wolf')
-  if (role === 'jester') return finish(next, 'jester')
-  return { ...next, phase: 'night', day: s.day + 1 }
+/** The cub's last act. The guard only watches at night, so nothing stops it. */
+export function resolveDrag(s: GameState, victim: PlayerId): GameState {
+  requirePhase(s, 'drag')
+  if (isWolf(requireLiving(s, victim).role)) throw new Error('the cub cannot take a wolf')
+  const by = s.players.find((p) => p.role === 'cub')!.id
+  return afterVote({ ...s, players: kill(s.players, victim), events: logged(s, { type: 'drag', day: s.day, by, victim }) }, null)
+}
+
+function afterVote(s: GameState, votedOut: Role | null): GameState {
+  if (wolvesAmong(s.players) === 0) return finish(s, 'village')
+  // The wolves' condition outranks the jester's when both are met.
+  if (wolvesHold(s.players)) return finish(s, 'wolf')
+  if (votedOut === 'jester') return finish(s, 'jester')
+  return { ...s, phase: 'night', day: s.day + 1 }
 }
 
 export function publicGame(s: GameState): PublicGame {
@@ -216,6 +231,7 @@ export function playerView(s: GameState, id: PlayerId): PlayerView {
     role: self.role,
     day: s.day,
     phase: s.phase,
+    ...(isWolf(self.role) && { pack: s.players.filter((p) => p.id !== id && isWolf(p.role)).map((p) => p.id) }),
     ...(self.role === 'seer' && { seerResults: structuredClone(s.seerResults) }),
     ...(self.role === 'bodyguard' && { bodyguard: structuredClone({ lastGuard: s.lastGuard, save: s.guardSave }) }),
   }

@@ -11,8 +11,8 @@ describe('judge', () => {
     let passed = 0
     for (let i = 0; i < 150; i++) {
       const { state } = playGame(`j${i}`, difficulty)
-      const { ranking, gap } = solve(publicGame(state))
-      const right = ranking[0]!.roles.every((role, id) => role === state.players[id]!.role)
+      const { best, gap } = solve(publicGame(state))
+      const right = best.every((role, id) => role === state.players[id]!.role)
       const votes = state.events.filter((e) => e.type === 'vote').length
       const [min, max] = GAP_RANGE[difficulty]
       const expected = right && votes >= 2 && gap >= min && gap < max

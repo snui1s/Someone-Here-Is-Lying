@@ -16,11 +16,14 @@ export const SOLO = [
   'press_rate', 'accept_rate', 'side_rate', 'dispute_rate', 'disputed_claimant', 'gut_vote', 'crowd_vote',
   'introduced_villager', 'introduced_seer', 'introduced_jester', 'introduced_guard', 'hid_role', 'changed_story', 'story_seer_after_villager',
   'moved_vote', 'moved_to_innocent', 'moved_when_threatened', 'attacked_rate',
+  'wolf_claims', 'innocent_claims', 'claim_proved_true', 'cleared_a_wolf', 'voted_out_a_wolf', 'defended_a_wolf', 'threatened', 'was_threatened', 'dragged',
 ] as const
 export const SEER_WOLF = [
-  'claims_agree', 'claims_disagree', 'accused_wolf', 'defended_wolf', 'voted_wolf', 'passed_over_wolf_vote', 'late_accused_wolf', 'defended_others',
+  'claims_hit', 'claims_cleared', 'accused_wolf', 'defended_wolf', 'voted_wolf', 'passed_over_wolf_vote', 'late_accused_wolf', 'defended_others',
   'claimant_killed_by_wolf', 'pressed_wolf', 'sided_against_wolf', 'disputed_wolf',
 ] as const
+/** What two wolves do to each other. */
+export const PACK = ['defended', 'attacked', 'attacked_early', 'sided_with', 'voted_for', 'voted_alike', 'claimed_against', 'ignored'] as const
 export const GUARD_WOLF = ['save_hint_on_wolf', 'save_hint_on_other'] as const
 
 export interface Features {
@@ -30,6 +33,8 @@ export interface Features {
   readonly seerWolf: readonly (readonly (readonly number[])[])[]
   /** [bodyguard][wolf][feature] */
   readonly guardWolf: readonly (readonly (readonly number[])[])[]
+  /** [wolf][other wolf][feature], the same both ways round */
+  readonly pack: readonly (readonly (readonly number[])[])[]
 }
 
 type SpeechEvent = Extract<PublicEvent, { type: 'speech' }>
@@ -52,6 +57,12 @@ export function featuresOf(game: PublicGame): Features {
         return SEER_WOLF.map((name) => Number(values[name]))
       }),
     ),
+    pack: ids.map((a) =>
+      ids.map((b) => {
+        const values = packOf(a, b, speeches, votes)
+        return PACK.map((name) => Number(values[name]))
+      }),
+    ),
     guardWolf: ids.map((guard) =>
       ids.map((wolf) => {
         const hints = speeches.flatMap(({ speaker, intent }) =>
@@ -63,6 +74,37 @@ export function featuresOf(game: PublicGame): Features {
         return GUARD_WOLF.map((name) => Number(values[name]))
       }),
     ),
+  }
+}
+
+function packOf(a: PlayerId, b: PlayerId, speeches: readonly SpeechEvent[], votes: readonly VoteEvent[]): Record<(typeof PACK)[number], number | boolean> {
+  const between = speeches.filter(({ speaker, intent, day }) => {
+    const other = speaker === a ? b : speaker === b ? a : null
+    if (other === null || day === 0 || intent.type === 'vote') return false
+    return ('target' in intent && intent.target === other) || (intent.type === 'side' && (intent.with === other || intent.against === other)) || (intent.type === 'deny' && intent.accuser === other)
+  })
+  const count = (test: (s: SpeechEvent) => boolean) => between.filter(test).length
+  const attacks = (s: SpeechEvent) => attackedBy(s.intent) !== null && s.intent.type !== 'claim_result'
+  let mutual = 0
+  let alike = 0
+  let both = 0
+  for (const { votes: ballots } of votes) {
+    const [mine, theirs] = [ballots.find((v) => v.voter === a), ballots.find((v) => v.voter === b)]
+    if (mine?.target === b) mutual++
+    if (theirs?.target === a) mutual++
+    if (!mine || !theirs) continue
+    both++
+    if (mine.target === theirs.target) alike++
+  }
+  return {
+    defended: count((s) => s.intent.type === 'defend'),
+    attacked: count(attacks),
+    attacked_early: count((s) => attacks(s) && s.day === 1),
+    sided_with: count((s) => s.intent.type === 'side' && (s.intent.with === a || s.intent.with === b)),
+    voted_for: mutual,
+    voted_alike: both === 0 ? 0 : alike / both,
+    claimed_against: count((s) => s.intent.type === 'claim_result' && s.intent.isWolf),
+    ignored: between.length === 0,
   }
 }
 
@@ -121,6 +163,15 @@ function soloOf(
     hid_role: was === null,
     changed_story: was !== null && now !== undefined && was !== now,
     story_seer_after_villager: was === 'villager' && now === 'seer',
+    wolf_claims: claims.filter((c) => c.isWolf).length,
+    innocent_claims: claims.filter((c) => !c.isWolf).length,
+    claim_proved_true: claims.some((c) => c.isWolf && facts.caught.has(c.target)),
+    cleared_a_wolf: claims.some((c) => !c.isWolf && facts.caught.has(c.target)),
+    voted_out_a_wolf: facts.votes.filter((v) => v.voter === id && facts.caught.get(v.target) === v.day).length,
+    defended_a_wolf: own.filter((s) => (s.intent.type === 'defend' && facts.caught.has(s.intent.target)) || (s.intent.type === 'side' && facts.caught.has(s.intent.with))).length,
+    threatened: facts.threats.has(id),
+    was_threatened: [...facts.threats.values()].includes(id),
+    dragged: facts.dragged.has(id),
     claimed_twice: claims.length > 1,
     claimed_older_night: own.some((s) => s.intent.type === 'claim_result' && s.intent.night < s.day),
     claimed_first: claims.length > 0 && facts.claims[0]!.speaker === id,
@@ -184,7 +235,6 @@ function seerWolfOf(
 ): Record<(typeof SEER_WOLF)[number], number | boolean> {
   const own = speeches.filter((s) => s.speaker === seer)
   const claims = facts.claims.filter((c) => c.speaker === seer)
-  const agrees = (c: (typeof claims)[number]) => c.isWolf === (c.target === wolf)
   let votedWolf = 0
   let passedOver = 0
   for (const event of votes) {
@@ -195,8 +245,8 @@ function seerWolfOf(
   }
   const accused = own.filter((s) => s.intent.type === 'accuse' && s.intent.target === wolf)
   return {
-    claims_agree: claims.filter(agrees).length,
-    claims_disagree: claims.some((c) => !agrees(c)),
+    claims_hit: claims.filter((c) => c.isWolf && c.target === wolf).length,
+    claims_cleared: claims.filter((c) => !c.isWolf && c.target === wolf).length,
     accused_wolf: accused.length,
     late_accused_wolf: accused.filter((s) => s.day > 1).length,
     defended_wolf: own.some((s) => s.intent.type === 'defend' && s.intent.target === wolf),

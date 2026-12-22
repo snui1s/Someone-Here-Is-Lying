@@ -88,6 +88,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .avatar[data-tint='5'] { --tint: #8fc4e8; }
 .avatar[data-tint='6'] { --tint: #b9d3d0; }
 .avatar[data-tint='7'] { --tint: #f2a7b5; }
+.avatar[data-tint='8'] { --tint: #f4c06a; }
+.avatar[data-tint='9'] { --tint: #d9c3e0; }
 .avatar-cross { stroke: var(--night); stroke-width: 3; }
 /* Keeps the pale discs visible on paper. */
 :is(.notebook, .clues) .avatar { border: 1px solid var(--paper-edge); }
@@ -155,6 +157,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .watch-head h1 { font-size: 1.125rem; white-space: nowrap; }
 .case-id { flex: 1; min-width: 0; color: var(--ink-soft); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster { grid-area: roster; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 0.25rem 0.5rem 0.5rem; }
+.roster[data-size='10'] { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 .roster li { display: grid; justify-items: center; font-size: 0.8125rem; line-height: 1.5; text-align: center; }
 .roster small { font-size: 0.75rem; }
 .roster .avatar { width: 2.5rem; height: 2.5rem; }
@@ -185,6 +188,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .speeds label { position: relative; display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 0.375rem; border-radius: calc(var(--radius-s) - 1px); color: var(--ink-soft); }
 .speeds label:has(:checked) { background: var(--night-high); color: var(--ink); font-weight: 600; }
 
+/* Ten faces do not fit side by side on a phone. Two rows do, and the cross still shows who is out. */
+@container (max-width: 40em) {
+  .roster[data-size='10'] { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 0.25rem; }
+  .roster[data-size='10'] .avatar { width: 2.25rem; height: 2.25rem; }
+  .roster[data-size='10'] small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 @container (max-height: 33em) and (max-width: 59.99em) {
   .watch-head { padding-block: max(0px, env(safe-area-inset-top)) 0; }
   .roster { padding-block: 0 0.25rem; }
@@ -259,12 +268,38 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @container (min-width: 60rem) {
   .watch {
     grid-template: 'head notebook' auto 'roster notebook' auto 'main notebook' minmax(0, 1fr) 'controls notebook' auto / minmax(0, 1fr) 25rem;
+    position: relative;
+    overflow: hidden;
+    transition: grid-template-columns 200ms var(--ease-out);
   }
   .tabs { display: none; }
-  .fold { display: block; white-space: nowrap; }
+  /* A small round handle on the edge between the game and the notebook. */
+  .fold {
+    position: absolute;
+    top: 50%;
+    right: 25rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    translate: 50% -50%;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--paper-edge);
+    border-radius: 50%;
+    background: var(--paper-high);
+    color: var(--paper-ink);
+    cursor: pointer;
+    transition: right 200ms var(--ease-out);
+  }
+  .fold svg { width: 0.5rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .watch[data-tab] :is(.feed-pane, .notebook-pane, .unread) { display: block; }
-  .watch[data-notebook='folded'] { grid-template: 'head' auto 'roster' auto 'main' minmax(0, 1fr) 'controls' auto / minmax(0, 1fr); }
-  .watch[data-notebook='folded'] .notebook-pane { display: none; }
+  .watch[data-notebook='folded'] { grid-template-columns: minmax(0, 1fr) 0rem; }
+  /* Clear of the scrollbar at the edge of the screen. */
+  .watch[data-notebook='folded'] .fold { right: 2.25rem; }
+  .watch[data-notebook='folded'] .fold svg { rotate: 180deg; }
+  /* Hidden only once it is out of view, and out of reach of Tab. */
+  .notebook-pane { width: 25rem; transition: visibility 200ms; }
+  .watch[data-notebook='folded'] .notebook-pane { visibility: hidden; }
   .notebook-pane { grid-area: notebook; }
   .roster { border-bottom: 1px solid var(--line); }
   .roster li { font-size: 0.875rem; }
@@ -281,10 +316,29 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .answer-list strong { margin-left: auto; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; }
 
-/* Player stats */
-.stats { display: grid; justify-items: center; gap: 0.25rem; margin-top: 0.75rem; }
-.stats .avatar { width: 7rem; height: 7rem; }
-.stats ul { width: 100%; display: grid; gap: 0.75rem; margin: 0.75rem 0; }
+/* Player stats: floats beside the picture that opened it */
+.stats-card {
+  position: fixed;
+  z-index: 1;
+  width: 17rem;
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  color: var(--ink);
+  color-scheme: dark;
+  background: var(--night-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--night) 60%, transparent);
+  animation: arrive var(--fast) var(--ease-out);
+}
+.stats-card header { display: flex; align-items: center; gap: 0.75rem; }
+.stats-card header div { display: grid; line-height: 1.5; }
+.stats-card .avatar { width: 4rem; height: 4rem; }
+.stats-card ul { display: grid; gap: 0.5rem; font-size: 0.9375rem; }
 .meter { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; font-variant-numeric: tabular-nums; }
 .meter-bar { grid-column: 1 / -1; height: 0.625rem; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); }
 .meter-bar span { display: block; height: 100%; background: var(--good); }
@@ -323,6 +377,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .clue-mark { display: inline-block; padding: 0 0.5rem; font-size: 0.8125rem; font-weight: 600; background: var(--lamp); color: var(--lamp-ink); border-radius: var(--radius-pill); }
 @media (hover: hover) and (pointer: fine) {
   .level:not(:has(:checked)):hover, .tabs button[aria-pressed='false']:hover, .speeds label:not(:has(:checked)):hover { background: var(--night-raised); }
+  .fold:hover { background: var(--lamp); color: var(--lamp-ink); }
   .profile:hover { outline: 2px solid currentColor; outline-offset: 2px; }
   .suspects select:hover { border-color: var(--paper-ink); }
   .reveal summary:hover { color: var(--lamp); }
@@ -332,4 +387,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
   @keyframes arrive { from { opacity: 0; } }
   .button { transition: background-color var(--fast) var(--ease-out); }
   .button:active, .profile:active { scale: none; }
+  .watch, .notebook-pane, .fold { transition: none; }
 }

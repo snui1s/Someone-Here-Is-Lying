@@ -14,14 +14,14 @@ function games(level: Difficulty): PlayedGame[] {
 const opening = (g: PlayedGame) => g.state.events.slice(0, g.state.events.findIndex((e) => e.type === 'dawn')) as Speech[]
 
 describe('the morning before the first night', () => {
-  it('lets all eight introduce themselves, then chat, with no death and no vote', () => {
+  it('lets everyone introduce themselves, then chat, with no death and no vote', () => {
     for (const g of games('normal')) {
       const first = opening(g)
       expect(first.every((e) => e.type === 'speech' && e.day === 0)).toBe(true)
-      expect(first.slice(0, 8).every((s) => s.round === 'intro' && s.intent.type === 'introduce')).toBe(true)
-      expect(first.slice(0, 8).map((s) => s.speaker).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
-      expect(first.slice(8).every((s) => s.round === 'chat' && s.intent.type !== 'introduce')).toBe(true)
-      expect(first.length - 8).toBeGreaterThanOrEqual(5)
+      expect(first.slice(0, 10).every((s) => s.round === 'intro' && s.intent.type === 'introduce')).toBe(true)
+      expect(first.slice(0, 10).map((s) => s.speaker).sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+      expect(first.slice(10).every((s) => s.round === 'chat' && s.intent.type !== 'introduce')).toBe(true)
+      expect(first.length - 10).toBeGreaterThanOrEqual(5)
     }
   })
 
@@ -42,11 +42,11 @@ describe('the morning before the first night', () => {
       const said = String(intent.role)
       by.set(said, [...(by.get(said) ?? []), g.state.players[speaker]!.role])
     }
-    const roles = level === 'easy' ? 4 : 5
+    const roles = new Set(games(level)[0]!.state.players.map((p) => p.role)).size
     expect(new Set(by.get('villager')).size).toBe(roles)
     expect(new Set(by.get('null')).size).toBe(roles)
     expect(new Set(by.get('seer')).size).toBeGreaterThanOrEqual(3)
-    expect(by.get('villager')!.length / (400 * 8)).toBeGreaterThan(0.6)
+    expect(by.get('villager')!.length / (400 * games(level)[0]!.state.players.length)).toBeGreaterThan(0.6)
     expect(by.has('wolf')).toBe(false)
     if (level === 'easy') expect(by.has('bodyguard')).toBe(false)
   })
@@ -69,7 +69,7 @@ describe('the morning before the first night', () => {
 
   it('is enforced by the engine', () => {
     const roles: Role[] = ['wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager']
-    const fresh = createGameWithRoles('full', roles)
+    const fresh = createGameWithRoles('normal', roles)
     expect(fresh).toMatchObject({ day: 0, phase: 'intro' })
     expect(() => resolveNight(fresh, { kill: 7, guard: 6, inspect: 5 })).toThrow()
     expect(() => say(fresh, 1, 'intro', { type: 'vote', target: 2, reason: { kind: 'gut' }, from: null })).toThrow()

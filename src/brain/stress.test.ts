@@ -11,7 +11,7 @@ const dawn = (day: number, died: number | null): PublicEvent => ({ type: 'dawn',
 const accuse = (target: number): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'gut' } })
 const game = (events: PublicEvent[]): PublicGame => {
   const gone = events.flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : []))
-  return { mode: 'full', events, players: NAMES.map((name, id) => ({ id, name, alive: !gone.includes(id) })) }
+  return { mode: 'normal', events, players: NAMES.slice(0, 8).map((name, id) => ({ id, name, alive: !gone.includes(id) })) }
 }
 const stress = (events: PublicEvent[], p = calm, id = 0) => stressOf(game(events), id, p)
 
