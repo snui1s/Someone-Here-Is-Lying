@@ -1,0 +1,222 @@
+import { createRng, shuffle, type Rng } from './rng.ts'
+import type {
+  Difficulty,
+  GameState,
+  Mode,
+  NightActions,
+  Player,
+  PlayerId,
+  PlayerView,
+  PublicEvent,
+  PublicGame,
+  Role,
+  Round,
+  SpeechIntent,
+  Vote,
+  Winner,
+} from './types.ts'
+
+export const NAMES = ['ต้นกล้า', 'มะลิ', 'ภูผา', 'ใบเตย', 'ขุนเขา', 'ฟ้าใส', 'สายลม', 'น้ำหวาน'] as const
+
+const villagers = (n: number) => Array<Role>(n).fill('villager')
+export const ROLE_SETS: Record<Mode, readonly Role[]> = {
+  full: ['wolf', 'seer', 'bodyguard', 'jester', ...villagers(4)],
+  easy: ['wolf', 'seer', 'jester', ...villagers(5)],
+}
+
+export function createGame(seed: string, difficulty: Difficulty): GameState {
+  const mode: Mode = difficulty === 'easy' ? 'easy' : 'full'
+  return createGameWithRoles(mode, shuffle(createRng(seed, 'roles'), ROLE_SETS[mode]))
+}
+
+export function createGameWithRoles(mode: Mode, roles: readonly Role[]): GameState {
+  return {
+    mode,
+    players: roles.map((role, id) => ({ id, name: NAMES[id]!, role, alive: true })),
+    day: 0,
+    phase: 'intro',
+    events: [],
+    seerResults: [],
+    lastGuard: null,
+    guardSave: null,
+    winner: null,
+  }
+}
+
+const living = (players: readonly Player[]) => players.filter((p) => p.alive)
+const livingRole = (s: GameState, role: Role) => living(s.players).find((p) => p.role === role)
+const kill = (players: readonly Player[], id: PlayerId) =>
+  players.map((p) => (p.id === id ? { ...p, alive: false } : p))
+
+function requirePhase(s: GameState, phase: GameState['phase']): void {
+  if (s.phase !== phase) throw new Error(`expected phase ${phase}, got ${s.phase}`)
+}
+
+function requireLiving(s: GameState, id: PlayerId): Player {
+  const player = s.players[id]
+  if (!player?.alive) throw new Error(`player ${id} is not alive`)
+  return player
+}
+
+/** A role that is alive must act, a dead or absent one must not. */
+function actionOf(s: GameState, role: Role, target: PlayerId | undefined) {
+  const actor = livingRole(s, role)
+  if (!actor) {
+    if (target !== undefined) throw new Error(`no living ${role} to act`)
+    return null
+  }
+  if (target === undefined) throw new Error(`${role} must choose a target`)
+  requireLiving(s, target)
+  return { actor, target }
+}
+
+const wolfOutnumbers = (players: readonly Player[]) =>
+  living(players).length <= 2 && living(players).some((p) => p.role === 'wolf')
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    Object.values(value).forEach(deepFreeze)
+  }
+  return value
+}
+
+/** Events never change once written, so every view can share them safely without copying each one. */
+const logged = (s: GameState, event: PublicEvent): readonly PublicEvent[] => [...s.events, deepFreeze(structuredClone(event))]
+
+function finish(s: GameState, winner: Winner): GameState {
+  return { ...s, phase: 'over', winner, events: logged(s, { type: 'gameOver', day: s.day }) }
+}
+
+export function resolveNight(s: GameState, actions: NightActions): GameState {
+  requirePhase(s, 'night')
+  const attack = actionOf(s, 'wolf', actions.kill)
+  const guard = actionOf(s, 'bodyguard', actions.guard)
+  const inspect = actionOf(s, 'seer', actions.inspect)
+  if (!attack) throw new Error('the game has no living wolf')
+  if (attack.target === attack.actor.id) throw new Error('wolf cannot target itself')
+  if (inspect && inspect.target === inspect.actor.id) throw new Error('seer cannot inspect themself')
+  if (guard && guard.target === s.lastGuard) throw new Error('cannot guard the same player twice in a row')
+
+  let died: PlayerId | null = attack.target
+  let guardSave = s.guardSave
+  if (guard && guard.target === attack.target) {
+    if (guardSave) died = guard.actor.id
+    else {
+      died = null
+      guardSave = { day: s.day, target: attack.target }
+    }
+  }
+  const players = died === null ? s.players : kill(s.players, died)
+
+  const seerResults =
+    inspect && inspect.actor.id !== died
+      ? [...s.seerResults, { day: s.day, target: inspect.target, isWolf: s.players[inspect.target]!.role === 'wolf' }]
+      : s.seerResults
+
+  const next: GameState = {
+    ...s,
+    players,
+    seerResults,
+    guardSave,
+    lastGuard: guard ? guard.target : null,
+    phase: 'discussion',
+    events: logged(s, { type: 'dawn', day: s.day, died }),
+  }
+  return wolfOutnumbers(players) ? finish(next, 'wolf') : next
+}
+
+export function speakingOrder(s: GameState, rng: Rng): PlayerId[] {
+  return shuffle(rng, living(s.players).map((p) => p.id))
+}
+
+/** The first night falls once everyone has met. */
+export function endIntro(s: GameState): GameState {
+  requirePhase(s, 'intro')
+  return { ...s, phase: 'night', day: 1 }
+}
+
+export function say(s: GameState, speaker: PlayerId, round: Round, intent: SpeechIntent): GameState {
+  if (s.phase === 'night' || s.phase === 'over') throw new Error(`expected a phase for talking, got ${s.phase}`)
+  requireLiving(s, speaker)
+  if (intent.type === 'vote') {
+    requirePhase(s, 'vote')
+    requireLiving(s, intent.target)
+    if (intent.target === speaker) throw new Error('cannot vote for yourself')
+    const earlier = declaredVotes(s).filter((v) => v.voter === speaker)
+    if (earlier.length > 1) throw new Error('a vote can change only once')
+    if ((earlier[0]?.target ?? null) !== intent.from) throw new Error('a change must name the earlier vote')
+    if (intent.from === intent.target) throw new Error('a change must name someone else')
+  }
+  return { ...s, events: logged(s, { type: 'speech', day: s.day, round, speaker, intent }) }
+}
+
+/** Today's votes in the order they were declared, changes included. */
+function declaredVotes(s: GameState): Vote[] {
+  return s.events.flatMap((e) =>
+    e.type === 'speech' && e.day === s.day && e.intent.type === 'vote' ? [{ voter: e.speaker, target: e.intent.target }] : [],
+  )
+}
+
+export function endDiscussion(s: GameState): GameState {
+  requirePhase(s, 'discussion')
+  return { ...s, phase: 'vote' }
+}
+
+export function resolveVote(s: GameState, votes: readonly Vote[]): GameState {
+  requirePhase(s, 'vote')
+  const voters = new Set(votes.map((v) => v.voter))
+  if (votes.length !== living(s.players).length || voters.size !== votes.length) {
+    throw new Error('every living player votes exactly once')
+  }
+  const declared = new Map(declaredVotes(s).map((v) => [v.voter, v.target]))
+  if (votes.some((v) => declared.has(v.voter) && declared.get(v.voter) !== v.target)) {
+    throw new Error('a counted vote differs from the declared one')
+  }
+  const tally = new Map<PlayerId, number>()
+  for (const { voter, target } of votes) {
+    requireLiving(s, voter)
+    requireLiving(s, target)
+    if (voter === target) throw new Error('cannot vote for yourself')
+    tally.set(target, (tally.get(target) ?? 0) + 1)
+  }
+  const top = Math.max(...tally.values())
+  const leaders = [...tally].filter(([, n]) => n === top).map(([id]) => id)
+  const eliminated = leaders.length === 1 ? leaders[0]! : null
+  const players = eliminated === null ? s.players : kill(s.players, eliminated)
+  const next: GameState = {
+    ...s,
+    players,
+    events: logged(s, { type: 'vote', day: s.day, votes: [...votes], eliminated }),
+  }
+
+  const role = eliminated === null ? null : s.players[eliminated]!.role
+  if (role === 'wolf') return finish(next, 'village')
+  // The wolf's condition outranks the jester's when both are met.
+  if (wolfOutnumbers(players)) return finish(next, 'wolf')
+  if (role === 'jester') return finish(next, 'jester')
+  return { ...next, phase: 'night', day: s.day + 1 }
+}
+
+export function publicGame(s: GameState): PublicGame {
+  return {
+    mode: s.mode,
+    players: s.players.map(({ id, name, alive }) => ({ id, name, alive })),
+    events: [...s.events],
+  }
+}
+
+/** Built by listing what a brain may know, never by deleting from the full state. */
+export function playerView(s: GameState, id: PlayerId): PlayerView {
+  const self = s.players[id]
+  if (!self) throw new Error(`unknown player ${id}`)
+  return {
+    ...publicGame(s),
+    self: id,
+    role: self.role,
+    day: s.day,
+    phase: s.phase,
+    ...(self.role === 'seer' && { seerResults: structuredClone(s.seerResults) }),
+    ...(self.role === 'bodyguard' && { bodyguard: structuredClone({ lastGuard: s.lastGuard, save: s.guardSave }) }),
+  }
+}
