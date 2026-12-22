@@ -1,0 +1,160 @@
+import { useState, type RefObject } from 'react'
+import { Avatar } from './Avatar.tsx'
+import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
+import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
+
+interface Props {
+  headingRef: RefObject<HTMLHeadingElement | null>
+  session: Session
+  reveal: RevealData
+  onRestart: () => void
+}
+
+export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
+  const { players } = session
+  const [copyStatus, setCopyStatus] = useState('')
+  const copySeed = async () => {
+    try {
+      await navigator.clipboard.writeText(session.seed)
+      setCopyStatus(`คัดลอกแล้ว บอกเพื่อนให้เลือกระดับ${DIFFICULTY_LABEL[session.difficulty]}ด้วย`)
+    } catch {
+      setCopyStatus('คัดลอกไม่ได้ เลือกรหัสด้านบนแล้วคัดลอกเอง')
+    }
+  }
+  const name = (id: number) => players[id]!.name
+  const days = [...new Set(reveal.timeline.map((t) => t.day))]
+  const suspects = players
+    .filter(({ id }) => reveal.roles[id] !== 'villager')
+    .sort((a, b) => ROLE_ORDER.indexOf(reveal.roles[a.id]!) - ROLE_ORDER.indexOf(reveal.roles[b.id]!))
+
+  return (
+    <main className="reveal">
+      <header>
+        <p className="score">
+          ถูก {reveal.correct}<span> จาก 8</span>
+        </p>
+        <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : 'ยังจับไม่หมด'}</h1>
+        <p>
+          ในเกมนี้ <strong>{WINNER_LABEL[reveal.winner]}ชนะ</strong> · ระดับ{DIFFICULTY_LABEL[session.difficulty]} · รหัส {session.seed}
+        </p>
+        <div className="reveal-actions">
+          <button className="button primary" type="button" onClick={onRestart}>
+            เล่นเกมใหม่
+          </button>
+          <button className="button" type="button" onClick={copySeed}>
+            คัดลอกรหัส
+          </button>
+        </div>
+        <p role="status">{copyStatus}</p>
+      </header>
+
+      <section>
+        <h2>บทจริง</h2>
+        <table className="answers">
+          <thead>
+            <tr>
+              <th scope="col">ชื่อ</th>
+              <th scope="col">บทจริง</th>
+              <th scope="col">คุณทาย</th>
+            </tr>
+          </thead>
+          <tbody>
+            {players.map(({ id }) => {
+              const right = reveal.roles[id] === reveal.guess[id]
+              return (
+                <tr key={id} data-right={right}>
+                  <th scope="row">
+                    <Avatar id={id} /> {name(id)}
+                  </th>
+                  <td>{ROLE_LABEL[reveal.roles[id]!]}</td>
+                  <td>
+                    {right ? '✓ ถูก' : `✗ ${ROLE_LABEL[reveal.guess[id]!]}`}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>เบาะแสสำคัญ</h2>
+        <div className="clues">
+          {suspects.map(({ id }) => (
+            <article key={id}>
+              <h3>
+                <Avatar id={id} /> {name(id)} คือ{ROLE_LABEL[reveal.roles[id]!]}
+              </h3>
+              <ul>
+                {reveal.clues
+                  .filter((clue) => clue.player === id)
+                  .map((clue) => (
+                    <li key={clue.text}>{clue.text}</li>
+                  ))}
+              </ul>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>คำพูดเทียบกับความคิดในใจ</h2>
+        {days.map((day) => (
+          <details key={day} open={day === 1}>
+            <summary>คืนและวันที่ {day}</summary>
+            <ol className="timeline">
+              {reveal.timeline
+                .filter((t) => t.day === day)
+                .map((entry, index) => (
+                  <Entry key={index} entry={entry} name={name} />
+                ))}
+            </ol>
+          </details>
+        ))}
+      </section>
+    </main>
+  )
+}
+
+function describe(entry: TimelineEntry, name: (id: number) => string): string {
+  const target = entry.target === null ? null : name(entry.target)
+  switch (entry.kind) {
+    case 'speech':
+    case 'vote':
+      return entry.text!
+    case 'kill':
+      return `เลือกฆ่า ${target}`
+    case 'guard':
+      return entry.target === entry.player ? 'เลือกกันตัวเอง' : `เลือกกัน ${target}`
+    case 'inspect':
+      return `เลือกตรวจ ${target}`
+    case 'dawn':
+      return target === null ? 'เช้านี้ไม่มีใครตาย' : `เช้านี้ ${target} ตาย`
+    case 'result':
+      return target === null ? 'คะแนนเสมอ ไม่มีใครออก' : `${target} โดนโหวตออก`
+  }
+}
+
+function Entry({ entry, name }: { entry: TimelineEntry; name: (id: number) => string }) {
+  const mark = entry.clue && <span className="clue-mark">เบาะแส</span>
+  if (entry.player === null) {
+    return (
+      <li className="milestone" data-clue={entry.clue || undefined}>
+        {describe(entry, name)} {mark}
+      </li>
+    )
+  }
+  const night = entry.kind === 'kill' || entry.kind === 'guard' || entry.kind === 'inspect'
+  return (
+    <li data-clue={entry.clue || undefined}>
+      <Avatar id={entry.player} />
+      <div>
+        <b>{name(entry.player)}</b> {night && <small>กลางคืน</small>} {mark}
+        <p className="said">{describe(entry, name)}</p>
+        <p className="thought">
+          <span>ในใจ</span> {entry.thought}
+        </p>
+      </div>
+    </li>
+  )
+}

@@ -1,0 +1,201 @@
+import { accusersOf, attackedBy, mismatches, readFacts, type Facts } from '../brain/facts.ts'
+import type { PlayerId, PublicEvent, PublicGame } from '../engine/types.ts'
+
+/**
+ * Observable behaviour a careful viewer could point at. Everything here comes from the
+ * public game. How much each item says about a role is learned in `weights.ts`.
+ */
+export const SOLO = [
+  'accuse_rate', 'question_rate', 'remark_rate', 'deny_rate', 'defend_no_reason',
+  'gut_accuse_early', 'gut_accuse_late', 'nervous', 'defended_top_suspect',
+  'claimed_result', 'claimed_wolf_result', 'claim_proved_false', 'claimed_guard', 'claimed_guard_no_save', 'hinted_at_save',
+  'mismatch', 'consistent_vote', 'vote_with_crowd', 'lone_vote', 'vote_unheated',
+  'killed_first_night', 'killed_later', 'killed_after_claim', 'died_after_save', 'voted_out', 'ended_game_by_vote',
+  'victims_accused_them', 'they_targeted_victims', 'called_wolf_by_claimant', 'called_wolf_by_dead_claimant', 'counter_claimed', 'silent',
+  'claimed_twice', 'claimed_older_night', 'claimed_first', 'claimed_early', 'claimed_jester', 'claimed_jester_unpressed',
+  'press_rate', 'accept_rate', 'side_rate', 'dispute_rate', 'disputed_claimant', 'gut_vote', 'crowd_vote',
+  'moved_vote', 'moved_to_innocent', 'moved_when_threatened', 'attacked_rate',
+] as const
+export const SEER_WOLF = [
+  'claims_agree', 'claims_disagree', 'accused_wolf', 'defended_wolf', 'voted_wolf', 'passed_over_wolf_vote', 'late_accused_wolf', 'defended_others',
+  'claimant_killed_by_wolf', 'pressed_wolf', 'sided_against_wolf', 'disputed_wolf',
+] as const
+export const GUARD_WOLF = ['save_hint_on_wolf', 'save_hint_on_other'] as const
+
+export interface Features {
+  /** [player][feature] */
+  readonly solo: readonly (readonly number[])[]
+  /** [seer][wolf][feature] */
+  readonly seerWolf: readonly (readonly (readonly number[])[])[]
+  /** [bodyguard][wolf][feature] */
+  readonly guardWolf: readonly (readonly (readonly number[])[])[]
+}
+
+type SpeechEvent = Extract<PublicEvent, { type: 'speech' }>
+type VoteEvent = Extract<PublicEvent, { type: 'vote' }>
+
+export function featuresOf(game: PublicGame): Features {
+  const facts = readFacts(game)
+  const ids = game.players.map((p) => p.id)
+  const speeches = game.events.filter((e): e is SpeechEvent => e.type === 'speech')
+  const votes = game.events.filter((e): e is VoteEvent => e.type === 'vote')
+  const quietNights = game.events.flatMap((e) => (e.type === 'dawn' && e.died === null ? [e.day] : []))
+  return {
+    solo: ids.map((id) => {
+      const values = soloOf(id, game, facts, speeches, votes, quietNights)
+      return SOLO.map((name) => Number(values[name]))
+    }),
+    seerWolf: ids.map((seer) =>
+      ids.map((wolf) => {
+        const values = seerWolfOf(seer, wolf, facts, speeches, votes)
+        return SEER_WOLF.map((name) => Number(values[name]))
+      }),
+    ),
+    guardWolf: ids.map((guard) =>
+      ids.map((wolf) => {
+        const hints = speeches.flatMap(({ speaker, intent }) =>
+          speaker === guard && (intent.type === 'claim_guard' || (intent.type === 'defend' && intent.reason.kind === 'no_death'))
+            ? [intent.target]
+            : [],
+        )
+        const values = { save_hint_on_wolf: hints.includes(wolf), save_hint_on_other: hints.some((t) => t !== wolf) }
+        return GUARD_WOLF.map((name) => Number(values[name]))
+      }),
+    ),
+  }
+}
+
+function soloOf(
+  id: PlayerId,
+  game: PublicGame,
+  facts: Facts,
+  speeches: readonly SpeechEvent[],
+  votes: readonly VoteEvent[],
+  quietNights: readonly number[],
+): Record<(typeof SOLO)[number], number | boolean> {
+  const own = speeches.filter((s) => s.speaker === id && s.intent.type !== 'vote')
+  const ballotsSaid = speeches.flatMap((s) => (s.speaker === id && s.intent.type === 'vote' ? [s.intent] : []))
+  const count = (test: (s: SpeechEvent) => boolean) => own.filter(test).length
+  const rate = (test: (s: SpeechEvent) => boolean) => (own.length === 0 ? 0 : count(test) / own.length)
+  const claims = facts.claims.filter((c) => c.speaker === id)
+  const death = facts.victims.find((v) => v.victim === id)
+  const claimedGuard = facts.guardClaimers.has(id)
+  const claimsAgainst = facts.claims.filter((c) => c.target === id && c.isWolf && c.speaker !== id)
+  const off = mismatches(facts, id)
+
+  let crowd = 0
+  let lone = 0
+  let unheated = 0
+  let ballots = 0
+  for (const event of votes) {
+    const target = event.votes.find((v) => v.voter === id)?.target
+    if (target === undefined) continue
+    ballots++
+    const same = event.votes.filter((v) => v.target === target).length
+    if (event.eliminated === target) crowd++
+    if (same === 1) lone++
+    if (accusersOf(facts, target, event.day).every((a) => a === id)) unheated++
+  }
+  const per = (n: number) => (ballots === 0 ? 0 : n / ballots)
+  const lastVote = votes.at(-1)
+  const alive = game.players.filter((p) => p.alive).length
+  const lastBeforeEnd = game.events.at(-2)
+
+  // Everything the victims did or suffered on the day before they were killed.
+  const victimsAccusedThem = facts.victims.filter((v) => accusersOf(facts, id, v.day - 1).includes(v.victim)).length
+  const targetedVictims = facts.victims.filter((v) => accusersOf(facts, v.victim, v.day - 1).includes(id)).length
+
+  const firstClaim = own.find((s) => s.intent.type === 'claim_result')
+  const jesterClaim = own.find((s) => s.intent.type === 'claim_role' && s.intent.role === 'jester')
+  const moves = facts.moves.filter((m) => m.voter === id)
+  const threatened = moves.filter((m) => speeches.filter((s) => s.day === m.day && s.round === 'ballot' && s.intent.type === 'vote' && s.intent.target === id).length >= 2)
+
+  return {
+    claimed_twice: claims.length > 1,
+    claimed_older_night: own.some((s) => s.intent.type === 'claim_result' && s.intent.night < s.day),
+    claimed_first: claims.length > 0 && facts.claims[0]!.speaker === id,
+    claimed_early: firstClaim?.day === 1,
+    claimed_jester: jesterClaim !== undefined,
+    claimed_jester_unpressed: jesterClaim !== undefined && new Set(accusersOf(facts, id, jesterClaim.day)).size < 2,
+    press_rate: rate((s) => s.intent.type === 'press'),
+    accept_rate: rate((s) => s.intent.type === 'accept'),
+    side_rate: rate((s) => s.intent.type === 'side'),
+    dispute_rate: rate((s) => s.intent.type === 'dispute'),
+    disputed_claimant: claims.length > 0 && speeches.some((s) => s.intent.type === 'dispute' && s.intent.target === id),
+    gut_vote: ballotsSaid.filter((b) => b.reason.kind === 'gut').length,
+    crowd_vote: ballotsSaid.filter((b) => b.reason.kind === 'crowd').length,
+    moved_vote: moves.length,
+    moved_to_innocent: moves.filter((m) => facts.notWolf.has(m.to)).length,
+    moved_when_threatened: threatened.length,
+    attacked_rate: own.length === 0 ? 0 : speeches.filter((s) => attackedBy(s.intent) === id).length / own.length,
+    accuse_rate: rate((s) => s.intent.type === 'accuse'),
+    question_rate: rate((s) => s.intent.type === 'question'),
+    remark_rate: rate((s) => s.intent.type === 'remark'),
+    deny_rate: rate((s) => s.intent.type === 'deny'),
+    defend_no_reason: count((s) => s.intent.type === 'defend' && s.intent.reason.kind === 'gut'),
+    gut_accuse_early: count((s) => s.day === 1 && s.intent.type === 'accuse' && s.intent.reason.kind === 'gut'),
+    gut_accuse_late: count((s) => s.day > 1 && s.intent.type === 'accuse' && s.intent.reason.kind === 'gut'),
+    nervous: count((s) => s.intent.type === 'deny' && s.intent.accuser === null),
+    defended_top_suspect: count(
+      (s) => s.intent.type === 'defend' && accusersOf(facts, s.intent.target, s.day).length >= 2,
+    ),
+    claimed_result: claims.length > 0,
+    claimed_wolf_result: claims.some((c) => c.isWolf),
+    claim_proved_false: claims.some((c) => c.isWolf && facts.notWolf.has(c.target)),
+    claimed_guard: claimedGuard,
+    claimed_guard_no_save: claimedGuard && !own.some((s) => s.intent.type === 'claim_guard'),
+    hinted_at_save: own.some((s) => s.intent.type === 'defend' && s.intent.reason.kind === 'no_death'),
+    mismatch: off.length,
+    consistent_vote: own.length === 0 ? 0 : per(ballots - off.length),
+    vote_with_crowd: per(crowd),
+    lone_vote: per(lone),
+    vote_unheated: per(unheated),
+    killed_first_night: death?.day === 1,
+    killed_later: death !== undefined && death.day > 1,
+    killed_after_claim: death !== undefined && claims.length > 0,
+    died_after_save: death !== undefined && quietNights.some((night) => night < death.day),
+    voted_out: votes.some((v) => v.eliminated === id),
+    ended_game_by_vote: lastBeforeEnd?.type === 'vote' && lastVote?.eliminated === id && alive > 2,
+    victims_accused_them: victimsAccusedThem,
+    they_targeted_victims: targetedVictims,
+    called_wolf_by_claimant: claimsAgainst.length > 0,
+    called_wolf_by_dead_claimant: claimsAgainst.some((c) => facts.victims.some((v) => v.victim === c.speaker)),
+    counter_claimed: claims.some((c) => c.isWolf && facts.claims.some((o) => o.speaker === c.target && o.target === id)),
+    silent: own.length === 0,
+  }
+}
+
+function seerWolfOf(
+  seer: PlayerId,
+  wolf: PlayerId,
+  facts: Facts,
+  speeches: readonly SpeechEvent[],
+  votes: readonly VoteEvent[],
+): Record<(typeof SEER_WOLF)[number], number | boolean> {
+  const own = speeches.filter((s) => s.speaker === seer)
+  const claims = facts.claims.filter((c) => c.speaker === seer)
+  const agrees = (c: (typeof claims)[number]) => c.isWolf === (c.target === wolf)
+  let votedWolf = 0
+  let passedOver = 0
+  for (const event of votes) {
+    const target = event.votes.find((v) => v.voter === seer)?.target
+    if (target === undefined) continue
+    if (target === wolf) votedWolf++
+    else if (event.votes.some((v) => v.target === wolf)) passedOver++
+  }
+  const accused = own.filter((s) => s.intent.type === 'accuse' && s.intent.target === wolf)
+  return {
+    claims_agree: claims.filter(agrees).length,
+    claims_disagree: claims.some((c) => !agrees(c)),
+    accused_wolf: accused.length,
+    late_accused_wolf: accused.filter((s) => s.day > 1).length,
+    defended_wolf: own.some((s) => s.intent.type === 'defend' && s.intent.target === wolf),
+    defended_others: own.filter((s) => s.intent.type === 'defend' && s.intent.target !== wolf).length,
+    voted_wolf: votedWolf,
+    passed_over_wolf_vote: passedOver,
+    pressed_wolf: own.filter((s) => s.intent.type === 'press' && s.intent.target === wolf).length,
+    sided_against_wolf: own.filter((s) => s.intent.type === 'side' && s.intent.against === wolf).length,
+    disputed_wolf: own.some((s) => s.intent.type === 'dispute' && s.intent.target === wolf),
+    claimant_killed_by_wolf: claims.some((c) => c.target === wolf && c.isWolf) && facts.victims.some((v) => v.victim === seer),
+  }
+}
