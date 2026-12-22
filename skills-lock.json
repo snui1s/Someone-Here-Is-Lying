@@ -1,0 +1,68 @@
+{
+  "skills": {
+    "audit-code": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "858da02408730cbbb3eddfc3e08f38cfce0901faa80d66427c1aad1cfd2ab3bd",
+      "skillPath": "skills/audit-code/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "backend-fastapi": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "36c655cd10f66436f9457ef8c8f64bcbf9b1bf20002b4ee76d81f8b5a42630f4",
+      "skillPath": "skills/backend-fastapi/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "cut-code": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "0da1e9f0b8584665b4a360db170056c76e84b6665cc5ed7628e2bf7614f7c130",
+      "skillPath": "skills/cut-code/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "frontend-nextjs": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "9dee482516b136c3142f335bf5d16ff520dad028b805ed9900a9e370d785d824",
+      "skillPath": "skills/frontend-nextjs/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "frontend-react": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "bbef62e1db1c30b5c749ad4baae6f5ee0eda91f1f4a8f10a4de40a4c1cbbae02",
+      "skillPath": "skills/frontend-react/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "no-shortcuts": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "93656745b8b8f2a26827ac406861376144fcbc7911b2c59b697976c6a7b41ab6",
+      "skillPath": "skills/no-shortcuts/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "quickstart": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "49ad3df5a8a8604f312754db866bdeeb4d21cb9b008083d7766fb5f61c4576a6",
+      "skillPath": "skills/quickstart/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "setup-guardrails": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "3bceb048e9f5776a9ee3b1635683f3140e7ea566c523a4bbe8239663aeb6ceb8",
+      "skillPath": "skills/setup-guardrails/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    },
+    "ui-design": {
+      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
+      "computedHash": "b34731bd34737696fcec3d726ab79f5ba24344dc3a5681cf9b0932ffe9a03016",
+      "skillPath": "skills/ui-design/SKILL.md",
+      "source": "snui1s/NoCorners",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
