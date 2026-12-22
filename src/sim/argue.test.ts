@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createGameWithRoles, endDiscussion, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, resolveNight, resolveVote, say } from '../engine/game.ts'
 import type { Difficulty, PublicEvent, Role } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
 
@@ -50,7 +50,7 @@ describe('voting out loud', () => {
 
   it('is enforced by the engine', () => {
     const roles: Role[] = ['wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager']
-    const day = resolveNight(createGameWithRoles('full', roles), { kill: 7, guard: 6, inspect: 0 })
+    const day = resolveNight(endIntro(createGameWithRoles('full', roles)), { kill: 7, guard: 6, inspect: 0 })
     const vote = (target: number, from: number | null = null) => ({ type: 'vote', target, reason: { kind: 'gut' }, from }) as const
     expect(() => say(day, 1, 'ballot', vote(2))).toThrow()
     const open = endDiscussion(day)
@@ -115,7 +115,7 @@ describe('arguing', () => {
         }
         if (intent.type === 'dispute') {
           expect(all.slice(0, index).some((s) => s.speaker === intent.target &&
-            (intent.role === 'seer' ? s.intent.type === 'claim_result' : s.intent.type === 'claim_role' && s.intent.role === intent.role))).toBe(true)
+            ((intent.role === 'seer' && s.intent.type === 'claim_result') || ((s.intent.type === 'claim_role' || s.intent.type === 'introduce') && s.intent.role === intent.role)))).toBe(true)
         }
       })
     }

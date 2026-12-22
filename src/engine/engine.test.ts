@@ -3,6 +3,7 @@ import {
   createGame,
   createGameWithRoles,
   endDiscussion,
+  endIntro,
   playerView,
   publicGame,
   resolveNight,
@@ -15,7 +16,7 @@ import type { GameState, NightActions, PlayerId, Role, Vote } from './types.ts'
 // 0 wolf, 1 seer, 2 bodyguard, 3 jester, 4-7 villagers
 const FULL: Role[] = ['wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager']
 
-const start = () => createGameWithRoles('full', FULL)
+const start = () => endIntro(createGameWithRoles('full', FULL))
 const night = (s: GameState, a: NightActions) => resolveNight(s, a)
 const alive = (s: GameState) => s.players.filter((p) => p.alive).map((p) => p.id)
 
@@ -136,7 +137,7 @@ describe('night', () => {
 
   it('does not ask dead or absent roles to act', () => {
     expect(() => night(withDead(start(), 1, 2), { kill: 4 })).not.toThrow()
-    expect(() => night(createGameWithRoles('easy', ['wolf', 'seer', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']), { kill: 4, inspect: 0 })).not.toThrow()
+    expect(() => night(endIntro(createGameWithRoles('easy', ['wolf', 'seer', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager'])), { kill: 4, inspect: 0 })).not.toThrow()
   })
 })
 
@@ -243,7 +244,7 @@ describe('game end', () => {
   it('always ends within seven nights under random legal play', () => {
     for (let game = 0; game < 500; game++) {
       const rng = createRng(`random-${game}`, 'test')
-      let s = createGame(`random-${game}`, game % 2 ? 'normal' : 'easy')
+      let s = endIntro(createGame(`random-${game}`, game % 2 ? 'normal' : 'easy'))
       while (s.phase !== 'over') {
         expect(s.day).toBeLessThanOrEqual(7)
         const others = (self: Role) => alive(s).filter((id) => s.players[id]!.role !== self)
@@ -266,7 +267,7 @@ describe('game end', () => {
 
 describe('secrecy', () => {
   const played = (roles: Role[]) =>
-    night(createGameWithRoles('full', roles), { kill: 7, guard: 6, inspect: 0 })
+    night(endIntro(createGameWithRoles('full', roles)), { kill: 7, guard: 6, inspect: 0 })
 
   it('a view holds only public facts plus own role', () => {
     const view = playerView(played(FULL), 4)
@@ -276,8 +277,8 @@ describe('secrecy', () => {
 
   it('a view does not change when hidden roles are swapped', () => {
     const swapped: Role[] = ['jester', 'bodyguard', 'seer', 'wolf', 'villager', 'villager', 'villager', 'villager']
-    const a = night(createGameWithRoles('full', FULL), { kill: 7, guard: 6, inspect: 5 })
-    const b = night(createGameWithRoles('full', swapped), { kill: 7, guard: 6, inspect: 5 })
+    const a = night(endIntro(createGameWithRoles('full', FULL)), { kill: 7, guard: 6, inspect: 5 })
+    const b = night(endIntro(createGameWithRoles('full', swapped)), { kill: 7, guard: 6, inspect: 5 })
     expect(playerView(a, 4)).toEqual(playerView(b, 4))
     expect(publicGame(a)).toEqual(publicGame(b))
   })

@@ -10,7 +10,7 @@ export interface SavedGame {
 }
 
 /** Change the number whenever old codes start to give different games. */
-const KEY = 'watched-game-2'
+const KEY = 'watched-game-4'
 const DIFFICULTIES: readonly unknown[] = ['easy', 'normal', 'hard'] satisfies Difficulty[]
 const GUESSES: readonly unknown[] = [null, 'wolf', 'seer', 'bodyguard', 'jester', 'villager'] satisfies (Role | null)[]
 

@@ -79,7 +79,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 /* Avatars */
-.avatar { width: 2.5rem; height: 2.5rem; flex: none; --tint: #d8d2b8; }
+.avatar { width: 3rem; height: 3rem; flex: none; border-radius: 50%; background: var(--tint); --tint: #d8d2b8; }
 .avatar[data-tint='0'] { --tint: #a9cf86; }
 .avatar[data-tint='1'] { --tint: #f3ecdc; }
 .avatar[data-tint='2'] { --tint: #c9a98a; }
@@ -88,12 +88,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .avatar[data-tint='5'] { --tint: #8fc4e8; }
 .avatar[data-tint='6'] { --tint: #b9d3d0; }
 .avatar[data-tint='7'] { --tint: #f2a7b5; }
-.avatar-disc { fill: var(--tint); }
-.avatar-emblem { fill: none; stroke: var(--night); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .avatar-cross { stroke: var(--night); stroke-width: 3; }
 /* Keeps the pale discs visible on paper. */
-:is(.notebook, .clues) .avatar-disc { stroke: var(--paper-edge); stroke-width: 1.5; }
-.avatar[data-out] .avatar-disc { fill: color-mix(in srgb, var(--tint) 35%, var(--line)); }
+:is(.notebook, .clues) .avatar { border: 1px solid var(--paper-edge); }
+.avatar[data-out] { background: color-mix(in srgb, var(--tint) 35%, var(--line)); }
+.avatar[data-out] .avatar-person { filter: grayscale(1); opacity: 0.55; }
+
+/* Opens a player's stats */
+.profile { position: relative; display: grid; place-items: center; align-self: start; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; }
+.profile:active { scale: 0.95; }
+/* Keeps the target at 44px where the picture is smaller. */
+.profile::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%; }
 
 /* Start */
 .start { max-width: 60rem; margin: 0 auto; padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem 4rem; display: grid; gap: 2.5rem; }
@@ -152,8 +157,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .roster { grid-area: roster; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 0.25rem 0.5rem 0.5rem; }
 .roster li { display: grid; justify-items: center; font-size: 0.8125rem; line-height: 1.5; text-align: center; }
 .roster small { font-size: 0.75rem; }
-.roster .avatar { width: 2rem; height: 2rem; }
+.roster .avatar { width: 2.5rem; height: 2.5rem; }
 .roster li[data-out] span { text-decoration: line-through; color: var(--ink-soft); }
+.fold { display: none; }
 .tabs { grid-area: tabs; display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--line); }
 .tabs button { min-height: 44px; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; }
 .tabs button:first-child[aria-pressed='true'] { background: var(--night-high); color: var(--ink); font-weight: 600; }
@@ -215,6 +221,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .speech > div { justify-self: start; }
 .speech b { font-size: 0.9375rem; }
 .speech .ballot { margin-left: 0.5rem; padding: 0.0625rem 0.5rem; border: 1px solid currentColor; border-radius: var(--radius-m); color: var(--ink); font-size: 0.8125rem; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.625rem; }
+.rise { color: var(--bad); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .speech p { padding: 0.375rem 0.875rem; background: var(--night-raised); border: 1px solid var(--line); border-radius: 2px var(--radius-m) var(--radius-m); }
 .vote table { width: 100%; border-collapse: collapse; margin-bottom: 0.5rem; }
 .vote th, .vote td, .answers th, .answers td { padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); font-weight: 400; }
@@ -253,7 +261,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
     grid-template: 'head notebook' auto 'roster notebook' auto 'main notebook' minmax(0, 1fr) 'controls notebook' auto / minmax(0, 1fr) 25rem;
   }
   .tabs { display: none; }
+  .fold { display: block; white-space: nowrap; }
   .watch[data-tab] :is(.feed-pane, .notebook-pane, .unread) { display: block; }
+  .watch[data-notebook='folded'] { grid-template: 'head' auto 'roster' auto 'main' minmax(0, 1fr) 'controls' auto / minmax(0, 1fr); }
+  .watch[data-notebook='folded'] .notebook-pane { display: none; }
   .notebook-pane { grid-area: notebook; }
   .roster { border-bottom: 1px solid var(--line); }
   .roster li { font-size: 0.875rem; }
@@ -266,9 +277,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dialog p { margin-top: 0.375rem; color: var(--ink-soft); }
 .answer-list { margin-top: 0.75rem; }
 .answer-list li { display: flex; align-items: center; gap: 0.625rem; padding: 0.25rem 0; }
-.answer-list .avatar { width: 1.75rem; height: 1.75rem; }
+.answer-list .avatar { width: 2.25rem; height: 2.25rem; }
 .answer-list strong { margin-left: auto; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; }
+
+/* Player stats */
+.stats { display: grid; justify-items: center; gap: 0.25rem; margin-top: 0.75rem; }
+.stats .avatar { width: 7rem; height: 7rem; }
+.stats ul { width: 100%; display: grid; gap: 0.75rem; margin: 0.75rem 0; }
+.meter { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; font-variant-numeric: tabular-nums; }
+.meter-bar { grid-column: 1 / -1; height: 0.625rem; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); }
+.meter-bar span { display: block; height: 100%; background: var(--good); }
+.meter[data-stress] .meter-bar span { background: var(--bad); }
 
 /* Reveal */
 .reveal { max-width: 48rem; margin: 0 auto; padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem 4rem; display: grid; gap: 2.5rem; }
@@ -281,7 +301,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .answers { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
 .answers tbody th { white-space: nowrap; }
 .answers td { vertical-align: middle; }
-.answers .avatar, .clues .avatar { width: 1.75rem; height: 1.75rem; vertical-align: middle; margin-right: 0.375rem; }
+.answers .avatar, .clues .avatar { width: 2.25rem; height: 2.25rem; vertical-align: middle; margin-right: 0.375rem; }
 .answers tr[data-right='true'] td:last-child { color: var(--good); }
 .answers tr[data-right='false'] td:last-child { color: var(--bad); }
 .clues { margin-top: 0.75rem; padding: 0.25rem 1.25rem; background: var(--paper); color: var(--paper-ink); border-radius: var(--radius-s); }
@@ -297,9 +317,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .milestone { padding: 0.5rem 0.75rem; font-weight: 600; border-block: 1px solid var(--line); border-left: 3px solid transparent; }
 .thought { color: var(--ink-soft); }
 .thought span { color: var(--lamp); }
+.stress { display: flex; align-items: center; gap: 0.5rem; color: var(--ink-soft); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.stress-bar { width: 5rem; height: 0.375rem; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-m); }
+.stress-bar span { display: block; height: 100%; background: var(--bad); }
 .clue-mark { display: inline-block; padding: 0 0.5rem; font-size: 0.8125rem; font-weight: 600; background: var(--lamp); color: var(--lamp-ink); border-radius: var(--radius-pill); }
 @media (hover: hover) and (pointer: fine) {
   .level:not(:has(:checked)):hover, .tabs button[aria-pressed='false']:hover, .speeds label:not(:has(:checked)):hover { background: var(--night-raised); }
+  .profile:hover { outline: 2px solid currentColor; outline-offset: 2px; }
   .suspects select:hover { border-color: var(--paper-ink); }
   .reveal summary:hover { color: var(--lamp); }
 }
@@ -307,5 +331,5 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   @keyframes arrive { from { opacity: 0; } }
   .button { transition: background-color var(--fast) var(--ease-out); }
-  .button:active { scale: none; }
+  .button:active, .profile:active { scale: none; }
 }

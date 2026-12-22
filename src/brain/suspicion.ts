@@ -51,6 +51,13 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (intent.type === 'deny' && intent.accuser === null) add(speaker, 0.2)
   }
 
+  for (const p of view.players) {
+    const was = facts.introduced.get(p.id)
+    const now = facts.story.get(p.id)
+    if (was === null && now === undefined) add(p.id, 0.15)
+    if (was && now && was !== now) add(p.id, 0.3)
+  }
+
   for (const v of facts.votes) {
     if (v.voter === me) continue
     if (v.target === me) add(v.voter, 0.3 + personality.paranoia * 0.5)

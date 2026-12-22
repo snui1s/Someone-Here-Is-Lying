@@ -1,8 +1,10 @@
-import { Avatar } from './Avatar.tsx'
-import type { Round } from '../engine/types.ts'
+import type { PlayerId, Round } from '../engine/types.ts'
 import type { FeedItem, Session } from './session.ts'
+import { ProfileButton } from './Stats.tsx'
 
 const ROUND_LABEL: Readonly<Record<Round, string>> = {
+  intro: 'แนะนำตัว',
+  chat: 'คุยกันก่อนคืนแรก',
   1: 'คุยกันรอบที่ 1',
   2: 'คุยกันรอบที่ 2',
   clash: 'เถียงกัน',
@@ -11,12 +13,35 @@ const ROUND_LABEL: Readonly<Record<Round, string>> = {
   recount: 'เปลี่ยนใจ ย้ายโหวต',
 }
 
-export function Feed({ items, players }: { items: readonly FeedItem[]; players: Session['players'] }) {
+/** Speech runs names into the sentence, as Thai does, so they are set in bold to stay easy to spot. */
+function Speech({ text, players }: { text: string; players: Session['players'] }) {
+  const names = players.map((p) => p.name)
+  return (
+    <p>
+      {text.split(new RegExp(`(${names.join('|')})`)).map((part, index) => (names.includes(part) ? <strong key={index}>{part}</strong> : part))}
+    </p>
+  )
+}
+
+interface Props {
+  items: readonly FeedItem[]
+  players: Session['players']
+  onOpenProfile: (id: PlayerId) => void
+}
+
+export function Feed({ items, players, onOpenProfile }: Props) {
   const name = (id: number) => players[id]!.name
   return (
     <ol className="feed" aria-live="polite">
       {items.map((item, index) => {
         switch (item.kind) {
+          case 'meeting':
+            return (
+              <li key={index} className="dawn">
+                <h2>เช้าก่อนเริ่มเกม</h2>
+                <p>ทั้ง 8 คนเพิ่งเจอกัน ยังไม่มีใครตาย</p>
+              </li>
+            )
           case 'dawn':
             return (
               <li key={index} className="dawn">
@@ -30,11 +55,14 @@ export function Feed({ items, players }: { items: readonly FeedItem[]; players: 
             return (
               <li key={index} className="speech">
                 {opens && <h3>{ROUND_LABEL[item.round]}</h3>}
-                <Avatar id={item.speaker} />
+                <ProfileButton id={item.speaker} name={name(item.speaker)} onOpen={onOpenProfile} />
                 <div>
                   <b>{name(item.speaker)}</b>
                   {item.vote !== null && <small className="ballot">โหวต {name(item.vote)}</small>}
-                  <p>{item.text}</p>
+                  <div className="line">
+                    <Speech text={item.text} players={players} />
+                    {item.rise > 0 && <small className="rise">+{item.rise} ความเครียด</small>}
+                  </div>
                 </div>
               </li>
             )

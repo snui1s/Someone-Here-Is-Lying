@@ -1,7 +1,7 @@
-import { decideArgument, decideBallot, decideNightTarget, decideRecount, decideSpeech, type Decision } from '../brain/decide.ts'
+import { decideArgument, decideBallot, decideChat, decideIntroduction, decideNightTarget, decideRecount, decideSpeech, type Decision } from '../brain/decide.ts'
 import { createPersonalities, type Personality } from '../brain/personality.ts'
 import type { Suspicion } from '../brain/suspicion.ts'
-import { createGame, endDiscussion, playerView, publicGame, resolveNight, resolveVote, say, speakingOrder } from '../engine/game.ts'
+import { createGame, endDiscussion, endIntro, playerView, publicGame, resolveNight, resolveVote, say, speakingOrder } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, Role, Round, SpeechIntent } from '../engine/types.ts'
 import { argumentLength, nextToArgue } from './argue.ts'
@@ -23,6 +23,7 @@ export interface Thought {
   readonly target?: PlayerId
   readonly text: string
   readonly suspicion: Suspicion
+  readonly stress: number
 }
 
 export interface PlayedGame {
@@ -51,26 +52,42 @@ export function playGame(
   const names = state.players.map((p) => p.name)
   const brainRng = (id: PlayerId, what: string) => createRng(seed, `brain:${id}:${state.day}:${what}`)
   const record = (kind: Thought['kind'], player: PlayerId, d: Decision<unknown>, extra: Partial<Thought> = {}) =>
-    thoughts.push({ kind, day: state.day, player, text: d.thought, suspicion: d.suspicion, ...extra })
+    thoughts.push({ kind, day: state.day, player, text: d.thought, suspicion: d.suspicion, stress: d.stress, ...extra })
 
   const speak = (round: Round, id: PlayerId, d: Decision<SpeechIntent>) => {
     const heard = state.events.filter((e) => e.type === 'speech')
-    const text = renderer.render(d.value, { speaker: id, personality: personalities[id]!, names, day: state.day, heard })
+    const text = renderer.render(d.value, {
+      speaker: id,
+      personality: personalities[id]!,
+      names,
+      day: state.day,
+      heard,
+      stress: d.stress,
+      living: state.players.filter((p) => p.alive).length,
+      died: state.events.findLast((e) => e.type === 'dawn')?.died ?? null,
+    })
     if (d.value.type === 'vote') record('vote', id, d, { round, target: d.value.target })
     else record('speech', id, d, { round })
     lines.push({ day: state.day, round, speaker: id, text })
     state = say(state, id, round, d.value)
   }
-  const quarrel = (round: 'clash' | 'rebuttal') => {
+  const quarrel = (round: 'chat' | 'clash' | 'rebuttal') => {
+    const decide = round === 'chat' ? decideChat : decideArgument
     const spoken: PlayerId[] = []
     const rng = createRng(seed, `order:${state.day}:${round}`)
-    const turns = argumentLength(round, state.players.filter((p) => p.alive).length)
+    const turns = argumentLength(state.players.filter((p) => p.alive).length)
     for (let turn = 0; turn < turns; turn++) {
       const id = nextToArgue(publicGame(state), state.day, personalities, spoken, rng)
       spoken.push(id)
-      speak(round, id, decideArgument(playerView(state, id), personalities[id]!, brainRng(id, `${round}${turn}`)))
+      speak(round, id, decide(playerView(state, id), personalities[id]!, brainRng(id, `${round}${turn}`)))
     }
   }
+
+  for (const id of speakingOrder(state, createRng(seed, 'order:0:intro'))) {
+    speak('intro', id, decideIntroduction(playerView(state, id), personalities[id]!, brainRng(id, 'intro')))
+  }
+  quarrel('chat')
+  state = endIntro(state)
 
   while (state.phase !== 'over') {
     const actions: { kill?: PlayerId; guard?: PlayerId; inspect?: PlayerId } = {}

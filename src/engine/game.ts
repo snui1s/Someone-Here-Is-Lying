@@ -33,8 +33,8 @@ export function createGameWithRoles(mode: Mode, roles: readonly Role[]): GameSta
   return {
     mode,
     players: roles.map((role, id) => ({ id, name: NAMES[id]!, role, alive: true })),
-    day: 1,
-    phase: 'night',
+    day: 0,
+    phase: 'intro',
     events: [],
     seerResults: [],
     lastGuard: null,
@@ -130,8 +130,14 @@ export function speakingOrder(s: GameState, rng: Rng): PlayerId[] {
   return shuffle(rng, living(s.players).map((p) => p.id))
 }
 
+/** The first night falls once everyone has met. */
+export function endIntro(s: GameState): GameState {
+  requirePhase(s, 'intro')
+  return { ...s, phase: 'night', day: 1 }
+}
+
 export function say(s: GameState, speaker: PlayerId, round: Round, intent: SpeechIntent): GameState {
-  if (s.phase !== 'discussion' && s.phase !== 'vote') throw new Error(`expected a phase for talking, got ${s.phase}`)
+  if (s.phase === 'night' || s.phase === 'over') throw new Error(`expected a phase for talking, got ${s.phase}`)
   requireLiving(s, speaker)
   if (intent.type === 'vote') {
     requirePhase(s, 'vote')

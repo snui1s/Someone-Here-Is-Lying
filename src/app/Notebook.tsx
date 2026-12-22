@@ -1,7 +1,7 @@
 import type { PlayerId, Role } from '../engine/types.ts'
-import { Avatar } from './Avatar.tsx'
 import { ROLE_LABEL, ROLE_ORDER } from './labels.ts'
 import { countRoles, type Session } from './session.ts'
+import { ProfileButton } from './Stats.tsx'
 
 export interface Notes {
   readonly guesses: readonly (Role | null)[]
@@ -16,11 +16,12 @@ interface Props {
   complaint: string | null
   onChange: (notes: Notes) => void
   onShowRoles: () => void
+  onOpenProfile: (id: PlayerId) => void
 }
 
 const replace = <T,>(list: readonly T[], index: number, value: T) => list.map((old, i) => (i === index ? value : old))
 
-export function Notebook({ players, roleCounts, departures, notes, complaint, onChange, onShowRoles }: Props) {
+export function Notebook({ players, roleCounts, departures, notes, complaint, onChange, onShowRoles, onOpenProfile }: Props) {
   const placed = countRoles(notes.guesses)
   const roles = ROLE_ORDER.filter((role) => roleCounts[role] > 0)
   return (
@@ -46,7 +47,7 @@ export function Notebook({ players, roleCounts, departures, notes, complaint, on
       <ul className="suspects">
         {players.map(({ id, name }) => (
           <li key={id}>
-            <Avatar id={id} out={departures.has(id)} />
+            <ProfileButton id={id} name={name} out={departures.has(id)} onOpen={onOpenProfile} />
             <div className="suspect-name">
               <b>{name}</b>
               <small>{departures.get(id) ?? 'ยังอยู่'}</small>

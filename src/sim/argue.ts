@@ -4,7 +4,7 @@ import type { Rng } from '../engine/rng.ts'
 import type { PlayerId, PublicGame } from '../engine/types.ts'
 
 /** How many lines an open argument runs, given how many are still in the game. */
-export const argumentLength = (round: 'clash' | 'rebuttal', living: number): number => (round === 'clash' ? living : Math.max(2, living - 1))
+export const argumentLength = (living: number): number => Math.max(2, living - 1)
 
 const MAX_TURNS = 3
 

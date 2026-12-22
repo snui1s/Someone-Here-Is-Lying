@@ -1,7 +1,7 @@
 export type Role = 'wolf' | 'seer' | 'bodyguard' | 'jester' | 'villager'
 export type Difficulty = 'easy' | 'normal' | 'hard'
 export type Mode = 'easy' | 'full'
-type Phase = 'night' | 'discussion' | 'vote' | 'over'
+type Phase = 'intro' | 'night' | 'discussion' | 'vote' | 'over'
 export type Winner = 'wolf' | 'village' | 'jester'
 export type PlayerId = number
 
@@ -26,6 +26,8 @@ export type Reason =
   | { readonly kind: 'no_death'; readonly day: number }
   | { readonly kind: 'crowd' }
   | { readonly kind: 'moved_vote'; readonly day: number; readonly from: PlayerId; readonly to: PlayerId }
+  | { readonly kind: 'hid_role' }
+  | { readonly kind: 'changed_story'; readonly was: ClaimedRole; readonly now: ClaimedRole }
   | { readonly kind: 'false_claim'; readonly about: PlayerId }
 
 /** Roles people say out loud that they hold, true or not. */
@@ -33,6 +35,8 @@ export type ClaimedRole = Exclude<Role, 'wolf'>
 
 /** What a speaker means. It never says whether the content is true. */
 export type SpeechIntent =
+  /** Before the first night. Null keeps the role to oneself. */
+  | { readonly type: 'introduce'; readonly role: ClaimedRole | null }
   | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'question'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
@@ -53,10 +57,10 @@ export type SpeechIntent =
   | { readonly type: 'vote'; readonly target: PlayerId; readonly reason: Reason; readonly from: PlayerId | null }
 
 /**
- * Two rounds where everyone speaks, an open argument, one declared vote each, an argument
+ * Day 0 has introductions and a chat. Every later day has two rounds where everyone speaks, an open argument, one declared vote each, an argument
  * about those votes, then a last chance to change.
  */
-export type Round = 1 | 2 | 'clash' | 'ballot' | 'rebuttal' | 'recount'
+export type Round = 'intro' | 'chat' | 1 | 2 | 'clash' | 'ballot' | 'rebuttal' | 'recount'
 
 export type PublicEvent =
   | { readonly type: 'speech'; readonly day: number; readonly round: Round; readonly speaker: PlayerId; readonly intent: SpeechIntent }

@@ -17,7 +17,7 @@ if (curated && !curated.found) throw new Error(`no passing game in ${curated.att
 const { state, lines, thoughts } = curated?.found ? curated.game : playGame(seed, level as Difficulty)
 const name = (id: number) => state.players[id]!.name
 const said = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
-const ROUND = { 1: 'รอบ 1', 2: 'รอบ 2', clash: 'เถียงกัน', ballot: 'ประกาศโหวต', rebuttal: 'เถียงก่อนนับคะแนน', recount: 'ย้ายโหวต' }
+const ROUND = { intro: 'แนะนำตัว', chat: 'คุยก่อนคืนแรก', 1: 'รอบ 1', 2: 'รอบ 2', clash: 'เถียงกัน', ballot: 'ประกาศโหวต', rebuttal: 'เถียงก่อนนับคะแนน', recount: 'ย้ายโหวต' }
 
 console.log(`seed=${seed} ระดับ=${level}`)
 let lineIndex = 0

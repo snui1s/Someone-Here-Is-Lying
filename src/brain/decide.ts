@@ -1,5 +1,5 @@
 import { pick, type Rng } from '../engine/rng.ts'
-import type { PlayerId, PlayerView, Reason, SpeechIntent } from '../engine/types.ts'
+import type { ClaimedRole, PlayerId, PlayerView, Reason, Role, SpeechIntent } from '../engine/types.ts'
 import {
   accusersOf,
   answersTo,
@@ -14,6 +14,7 @@ import {
   type Said,
 } from './facts.ts'
 import type { Personality } from './personality.ts'
+import { stressOf } from './stress.ts'
 import { ranked, suspicionOf, type Suspicion } from './suspicion.ts'
 
 export interface Decision<T> {
@@ -21,6 +22,8 @@ export interface Decision<T> {
   /** What the character was really thinking at this moment. Secret until the reveal. */
   readonly thought: string
   readonly suspicion: Suspicion
+  /** From 0 to 1. */
+  readonly stress: number
 }
 
 interface Mind {
@@ -30,6 +33,7 @@ interface Mind {
   readonly p: Personality
   readonly rng: Rng
   readonly score: Suspicion
+  readonly stress: number
   /** Living players other than me. */
   readonly others: readonly PlayerId[]
 }
@@ -37,7 +41,7 @@ interface Mind {
 function think(view: PlayerView, p: Personality, rng: Rng): Mind {
   const facts = readFacts(view)
   const me = view.self
-  return { view, facts, me, p, rng, score: suspicionOf(view, facts, p), others: facts.alive.filter((id) => id !== me) }
+  return { view, facts, me, p, rng, score: suspicionOf(view, facts, p), stress: stressOf(view, me, p), others: facts.alive.filter((id) => id !== me) }
 }
 
 const nameOf = (m: Mind, id: PlayerId) => m.view.players[id]!.name
@@ -69,7 +73,9 @@ const isAlive = (m: Mind, id: PlayerId) => m.facts.alive.includes(id)
 
 const accusedToday = (m: Mind) => accusersOf(m.facts, m.me, m.view.day).filter((id) => isAlive(m, id))
 const hasClaimed = (m: Mind) =>
-  m.facts.said.some((s) => s.speaker === m.me && (s.intent.type === 'claim_role' || s.intent.type === 'claim_result' || s.intent.type === 'claim_guard'))
+  m.facts.story.has(m.me) || ['seer', 'bodyguard', 'jester'].includes(m.facts.introduced.get(m.me) ?? '')
+/** Called themself the seer when everyone met. */
+const metAsSeer = (m: Mind) => m.facts.introduced.get(m.me) === 'seer'
 const deniedToday = (m: Mind) =>
   m.facts.said.some((s) => s.day === m.view.day && s.speaker === m.me && s.intent.type === 'deny')
 
@@ -78,7 +84,7 @@ function bluffRole(m: Mind): Line | null {
   const { role } = m.view
   if (role === 'bodyguard' || role === 'seer' || hasClaimed(m)) return null
   const jester = { wolf: 0.08 + m.p.deceit * 0.2, jester: 0.1, villager: m.p.deceit > 0.5 ? 0.06 : 0 }[role]
-  if (chance(m, jester)) {
+  if (chance(m, jester * (0.7 + m.stress))) {
     if (role === 'jester') return [{ type: 'claim_role', role: 'jester' }, 'บอกความจริงไปเลยว่าเป็นตัวตลก คนจะได้คิดว่าเราโกหกแล้วโหวตเรา']
     return [{ type: 'claim_role', role: 'jester' }, 'โดนรุมแล้ว แกล้งเป็นตัวตลก คนจะได้ไม่กล้าโหวตเรา']
   }
@@ -100,7 +106,7 @@ function villagerPose(m: Mind): Line | null {
 /** Whoever posed as the seer needs a new result each day, or the story falls apart. */
 function keepPosing(m: Mind): Line | null {
   const mine = myClaims(m)
-  if (m.view.role === 'seer' || mine.length === 0 || mine.some((c) => c.night === m.view.day) || !chance(m, 0.35)) return null
+  if (m.view.role === 'seer' || (mine.length === 0 && !metAsSeer(m)) || mine.some((c) => c.night === m.view.day) || !chance(m, 0.35)) return null
   const fresh = m.others.filter((id) => !mine.some((c) => c.target === id))
   if (fresh.length === 0) return null
   const target = pick(m.rng, fresh)
@@ -119,7 +125,7 @@ function villagerTalk(m: Mind): Line {
   }
 
   // Jumpy people do this too, so an unprompted denial never proves a jester.
-  if (accusers.length === 0 && chance(m, 0.01 + m.p.paranoia * 0.03)) {
+  if (accusers.length === 0 && chance(m, 0.01 + m.p.paranoia * 0.02 + m.stress * 0.02)) {
     return [{ type: 'deny', accuser: null }, 'กลัวโดนเพ่งเล็ง เลยรีบออกตัวไว้ก่อน']
   }
 
@@ -149,12 +155,12 @@ const plainVillagerTalk = (m: Mind): Line => keepPosing(m) ?? villagerPose(m) ??
 function seerTalk(m: Mind): Line {
   const results = m.view.seerResults ?? []
   const wolf = results.find((r) => r.isWolf && isAlive(m, r.target))
-  const claimed = myClaims(m).length > 0
+  const claimed = myClaims(m).length > 0 || metAsSeer(m)
   const rival = [...m.facts.seerClaimers].some((id) => id !== m.me)
   const reveal =
     claimed ||
     (wolf !== undefined && (m.p.boldness > 0.8 || m.view.day >= 3)) ||
-    (results.length > 0 && (rival || accusedToday(m).length > 1 || m.view.day >= 3))
+    (results.length > 0 && (rival || accusedToday(m).length > 1 || m.view.day >= 3 || m.stress > 0.7))
 
   const opening = !m.facts.said.some((s) => s.day === m.view.day && s.speaker === m.me)
   if (reveal && (opening || claimed || rival || accusedToday(m).length > 1)) {
@@ -230,7 +236,7 @@ function wolfTalk(m: Mind): Line {
 function bodyguardTalk(m: Mind): Line {
   const accusers = accusedToday(m)
   const save = m.view.bodyguard?.save
-  const claimed = m.facts.guardClaimers.has(m.me)
+  const claimed = m.facts.story.get(m.me) === 'bodyguard'
   if (!claimed && (accusers.length > 1 || (accusers.length === 1 && chance(m, m.p.boldness * 0.4)))) {
     return save
       ? [{ type: 'claim_guard', night: save.day, target: save.target }, 'โดนสงสัยหนัก เปิดตัวพร้อมหลักฐานว่ากันสำเร็จ']
@@ -265,12 +271,69 @@ function jesterTalk(m: Mind): Line {
   return villagerTalk(m)
 }
 
+/** How likely each role is to give each answer when asked who they are. The rest call themselves villagers. */
+const INTRODUCTIONS: Readonly<Record<Role, Readonly<Partial<Record<ClaimedRole | 'hidden', number>>>>> = {
+  villager: { hidden: 0.14, seer: 0.02, jester: 0.02, bodyguard: 0.02 },
+  wolf: { hidden: 0.12, seer: 0.04, jester: 0.03, bodyguard: 0.04 },
+  seer: { hidden: 0.24, seer: 0.05, jester: 0.01, bodyguard: 0.02 },
+  bodyguard: { hidden: 0.24, seer: 0.02, jester: 0.01, bodyguard: 0.05 },
+  jester: { hidden: 0.18, seer: 0.07, jester: 0.1, bodyguard: 0.03 },
+}
+const ROLE_THOUGHT: Readonly<Record<ClaimedRole, string>> = { villager: 'ชาวบ้าน', seer: 'ผู้หยั่งรู้', bodyguard: 'บอดี้การ์ด', jester: 'ตัวตลก' }
+
+export function decideIntroduction(view: PlayerView, p: Personality, rng: Rng): Decision<SpeechIntent> {
+  const m = think(view, p, rng)
+  let roll = rng()
+  let role: ClaimedRole | null = 'villager'
+  for (const [answer, share] of Object.entries(INTRODUCTIONS[view.role]) as [ClaimedRole | 'hidden', number][]) {
+    if (answer === 'bodyguard' && view.mode === 'easy') continue
+    roll -= share
+    if (roll < 0) {
+      role = answer === 'hidden' ? null : answer
+      break
+    }
+  }
+  const thought =
+    role === null ? 'ยังไม่อยากให้ใครรู้บท เลี่ยงไว้ก่อน'
+    : role === view.role ? `บอกไปตามจริงว่าเป็น${ROLE_THOUGHT[role]}`
+    : `บอกว่าเป็น${ROLE_THOUGHT[role]}ไปก่อน ของจริงเก็บไว้`
+  return { value: { type: 'introduce', role }, thought, suspicion: m.score, stress: m.stress }
+}
+
+/** Small talk before the first night. Nothing has happened yet, so nobody is accused. */
+export function decideChat(view: PlayerView, p: Personality, rng: Rng): Decision<SpeechIntent> {
+  const m = think(view, p, rng)
+  const [value, thought] = chat(m)
+  return { value, thought, suspicion: m.score, stress: m.stress }
+}
+
+function chat(m: Mind): Line {
+  const asked = unanswered(m.facts, m.me, m.view.day).at(-1)
+  if (asked) return [{ type: 'deny', accuser: asked.speaker }, `${nameOf(m, asked.speaker)} ถามมา ต้องตอบ`]
+  const reply = answersTo(m.facts, m.me, m.view.day).at(-1)
+  const point = reply && myPointAgainst(m, reply.speaker)
+  if (reply && point && point.kind !== 'gut' && chance(m, 0.4)) {
+    return [{ type: 'press', target: reply.speaker, reason: point }, `${nameOf(m, reply.speaker)} ตอบเลี่ยงไปหน่อย ถามต่อ`]
+  }
+
+  const quiet = m.others.find((id) => m.facts.introduced.get(id) === null && doneToday(m, (i) => 'target' in i && i.target === id) === 0)
+  if (quiet !== undefined && chance(m, 0.55)) return [{ type: 'question', target: quiet, reason: { kind: 'hid_role' } }, `${nameOf(m, quiet)} ไม่ยอมบอกบท น่าถามต่อ`]
+  const doubt = disputeClaim(m)
+  if (doubt) return doubt
+  const other = pick(m.rng, m.others)
+  if (m.facts.introduced.get(other) === 'villager' && chance(m, 0.25)) {
+    return [{ type: 'dispute', target: other, role: 'villager' }, `ใครๆ ก็บอกว่าเป็นชาวบ้าน ลองแหย่ ${nameOf(m, other)} ดู`]
+  }
+  if (chance(m, 0.5)) return [{ type: 'question', target: other, reason: { kind: 'gut' } }, `อยากรู้ว่า ${nameOf(m, other)} คิดยังไง`]
+  return [{ type: 'remark' }, 'ยังไม่มีอะไรให้จับ คุยเล่นไปก่อน']
+}
+
 const TALK = { wolf: wolfTalk, seer: seerTalk, bodyguard: bodyguardTalk, jester: jesterTalk, villager: plainVillagerTalk }
 
 export function decideSpeech(view: PlayerView, p: Personality, rng: Rng): Decision<SpeechIntent> {
   const m = think(view, p, rng)
   const [value, thought] = TALK[view.role](m)
-  return { value, thought, suspicion: m.score }
+  return { value, thought, suspicion: m.score, stress: m.stress }
 }
 
 /** Counts how often I already did this today. */
@@ -284,7 +347,7 @@ function answerAttack(m: Mind, attack: Said): Line {
   // "You accused me" is only worth saying about another day. Today everyone just heard it.
   const ammunition = reasonsAgainst(m.facts, m.me, attacker).filter((r) => r.kind !== 'accused_me' || r.day < m.view.day)
   const answered = doneToday(m, (i) => i.type === 'deny' && i.accuser === attacker)
-  const temper = 0.2 + m.p.boldness * 0.35 + answered * 0.25
+  const temper = 0.2 + m.p.boldness * 0.25 + answered * 0.2 + m.stress * 0.35
   if (ammunition.length > 0 && chance(m, temper)) return [{ type: 'accuse', target: attacker, reason: reasonFrom(m, ammunition, attacker) }, `${name} มาว่าเราก่อน ต้องสวนกลับ`]
   return [{ type: 'deny', accuser: attacker }, answered > 0 ? `${name} ยังไม่เลิก ต้องเถียงให้จบ` : `${name} เล่นงานเรา ปล่อยไว้ไม่ได้`]
 }
@@ -301,11 +364,11 @@ function judgeAnswer(m: Mind, reply: Said): Line | null {
   const other = reply.speaker
   const name = nameOf(m, other)
   const point = myPointAgainst(m, other)
-  const convinced = m.view.role !== 'wolf' && m.score[other]! < 1.4 && chance(m, 0.45 - m.p.paranoia * 0.25)
+  const convinced = m.view.role !== 'wolf' && m.score[other]! < 1.4 && chance(m, 0.55 - m.p.paranoia * 0.25 - m.stress * 0.3)
   if (convinced && doneToday(m, (i) => i.type === 'accept' && i.target === other) === 0) {
     return [{ type: 'accept', target: other }, `${name} อธิบายแล้วฟังขึ้น ลดความสงสัยลงหน่อย`]
   }
-  if (point && chance(m, 0.55 + m.p.boldness * 0.4)) return [{ type: 'press', target: other, reason: point }, `คำตอบของ ${name} ยังไม่น่าพอใจ ต้องจี้ต่อ`]
+  if (point && chance(m, 0.45 + m.p.boldness * 0.35 + m.stress * 0.3)) return [{ type: 'press', target: other, reason: point }, `คำตอบของ ${name} ยังไม่น่าพอใจ ต้องจี้ต่อ`]
   return null
 }
 
@@ -332,7 +395,7 @@ function disputeClaim(m: Mind): Line | null {
 export function decideArgument(view: PlayerView, p: Personality, rng: Rng): Decision<SpeechIntent> {
   const m = think(view, p, rng)
   const [value, thought] = argue(m)
-  return { value, thought, suspicion: m.score }
+  return { value, thought, suspicion: m.score, stress: m.stress }
 }
 
 function argue(m: Mind): Line {
@@ -367,7 +430,8 @@ function tallyOf(m: Mind): Map<PlayerId, number> {
 const heatOn = (m: Mind, id: PlayerId) => new Set(accusersOf(m.facts, id, m.view.day)).size
 /** Nobody but the jester gains from voting a jester out, so the claim protects whoever makes it. */
 const shield = (m: Mind, id: PlayerId) => (m.view.role !== 'wolf' && m.facts.jesterClaimers.has(id) ? 1.2 - m.p.paranoia * 0.8 : 0)
-const herdOf = (m: Mind) => 1 - m.p.boldness * 0.6
+/** Stressed people lean on the crowd. */
+const herdOf = (m: Mind) => 0.8 - m.p.boldness * 0.6 + m.stress * 0.5
 
 function reasonToVote(m: Mind, target: PlayerId): Reason {
   const reason = reasonFor(m, target)
@@ -379,7 +443,7 @@ function reasonToVote(m: Mind, target: PlayerId): Reason {
 export function decideBallot(view: PlayerView, p: Personality, rng: Rng): Decision<VoteIntent> {
   const m = think(view, p, rng)
   const [target, thought] = chooseVote(m)
-  return { value: { type: 'vote', target, reason: reasonToVote(m, target), from: null }, thought, suspicion: m.score }
+  return { value: { type: 'vote', target, reason: reasonToVote(m, target), from: null }, thought, suspicion: m.score, stress: m.stress }
 }
 
 function chooseVote(m: Mind): readonly [PlayerId, string] {
@@ -390,7 +454,7 @@ function chooseVote(m: Mind): readonly [PlayerId, string] {
 
   if (view.role === 'wolf') {
     const own = mine.at(-1)
-    if (own !== undefined && chance(m, 0.6 + p.deceit * 0.4)) return [own, `โหวตตามที่พูดไว้ จะได้ดูคงเส้นคงวา`]
+    if (own !== undefined && chance(m, 0.7 + p.deceit * 0.4 - m.stress * 0.35)) return [own, `โหวตตามที่พูดไว้ จะได้ดูคงเส้นคงวา`]
     const target = best(m, m.others, (id) => heatOn(m, id) + rng() * 0.5)
     return [target, `เกาะกระแสโหวต ${nameOf(m, target)} ให้คนอื่นออกแทน`]
   }
@@ -398,7 +462,7 @@ function chooseVote(m: Mind): readonly [PlayerId, string] {
     const target = pick(rng, m.others)
     return [target, `โหวต ${nameOf(m, target)} แบบไม่เข้ากับที่พูด ให้ดูมีพิรุธ`]
   }
-  const target = best(m, m.others, (id) => m.score[id]! - shield(m, id) + (mine.includes(id) ? 1 : 0) + heatOn(m, id) * herdOf(m) * 0.25 + rng() * 1.2)
+  const target = best(m, m.others, (id) => m.score[id]! - shield(m, id) + (mine.includes(id) ? 1 : 0) + heatOn(m, id) * herdOf(m) * 0.25 + rng() * (0.9 + m.stress * 0.8))
   return [target, `รวมทุกอย่างแล้ว ${nameOf(m, target)} น่าสงสัยที่สุด`]
 }
 
@@ -410,7 +474,7 @@ export function decideRecount(view: PlayerView, p: Personality, rng: Rng): Decis
   const move = betterVote(m, from.target)
   if (!move) return null
   const [target, thought] = move
-  return { value: { type: 'vote', target, reason: reasonToVote(m, target), from: from.target }, thought, suspicion: m.score }
+  return { value: { type: 'vote', target, reason: reasonToVote(m, target), from: from.target }, thought, suspicion: m.score, stress: m.stress }
 }
 
 function betterVote(m: Mind, current: PlayerId): readonly [PlayerId, string] | null {
@@ -427,15 +491,15 @@ function betterVote(m: Mind, current: PlayerId): readonly [PlayerId, string] | n
   const value = (id: PlayerId) => m.score[id]! - shield(m, id) + votes(id) * herdOf(m) * 0.45
   const target = best(m, rivals, value)
   // A vote nobody shares decides nothing, so it is easier to give up.
-  const wasted = votes(current) < 2 ? 1.2 : 0
-  if (value(target) - value(current) + wasted < 0 || !chance(m, 0.4 + herdOf(m) * 0.5)) return null
+  const wasted = votes(current) < 2 ? 1.5 : 0
+  if (value(target) - value(current) + wasted < 0 || !chance(m, 0.6 + herdOf(m) * 0.5)) return null
   return [target, `ฟังที่เถียงกันแล้ว ${nameOf(m, target)} น่าสงสัยกว่า ${nameOf(m, current)}`]
 }
 
 /** The wolf's kill, the bodyguard's guard or the seer's inspection. */
 export function decideNightTarget(view: PlayerView, p: Personality, rng: Rng): Decision<PlayerId> {
   const m = think(view, p, rng)
-  const done = (value: PlayerId, thought: string) => ({ value, thought, suspicion: m.score })
+  const done = (value: PlayerId, thought: string) => ({ value, thought, suspicion: m.score, stress: m.stress })
 
   if (view.role === 'wolf') {
     const target = best(

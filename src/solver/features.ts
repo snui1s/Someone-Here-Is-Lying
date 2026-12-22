@@ -14,6 +14,7 @@ export const SOLO = [
   'victims_accused_them', 'they_targeted_victims', 'called_wolf_by_claimant', 'called_wolf_by_dead_claimant', 'counter_claimed', 'silent',
   'claimed_twice', 'claimed_older_night', 'claimed_first', 'claimed_early', 'claimed_jester', 'claimed_jester_unpressed',
   'press_rate', 'accept_rate', 'side_rate', 'dispute_rate', 'disputed_claimant', 'gut_vote', 'crowd_vote',
+  'introduced_villager', 'introduced_seer', 'introduced_jester', 'introduced_guard', 'hid_role', 'changed_story', 'story_seer_after_villager',
   'moved_vote', 'moved_to_innocent', 'moved_when_threatened', 'attacked_rate',
 ] as const
 export const SEER_WOLF = [
@@ -73,7 +74,7 @@ function soloOf(
   votes: readonly VoteEvent[],
   quietNights: readonly number[],
 ): Record<(typeof SOLO)[number], number | boolean> {
-  const own = speeches.filter((s) => s.speaker === id && s.intent.type !== 'vote')
+  const own = speeches.filter((s) => s.speaker === id && s.day > 0 && s.intent.type !== 'vote')
   const ballotsSaid = speeches.flatMap((s) => (s.speaker === id && s.intent.type === 'vote' ? [s.intent] : []))
   const count = (test: (s: SpeechEvent) => boolean) => own.filter(test).length
   const rate = (test: (s: SpeechEvent) => boolean) => (own.length === 0 ? 0 : count(test) / own.length)
@@ -105,12 +106,21 @@ function soloOf(
   const victimsAccusedThem = facts.victims.filter((v) => accusersOf(facts, id, v.day - 1).includes(v.victim)).length
   const targetedVictims = facts.victims.filter((v) => accusersOf(facts, v.victim, v.day - 1).includes(id)).length
 
+  const was = facts.introduced.get(id)
+  const now = facts.story.get(id)
   const firstClaim = own.find((s) => s.intent.type === 'claim_result')
   const jesterClaim = own.find((s) => s.intent.type === 'claim_role' && s.intent.role === 'jester')
   const moves = facts.moves.filter((m) => m.voter === id)
   const threatened = moves.filter((m) => speeches.filter((s) => s.day === m.day && s.round === 'ballot' && s.intent.type === 'vote' && s.intent.target === id).length >= 2)
 
   return {
+    introduced_villager: was === 'villager',
+    introduced_seer: was === 'seer',
+    introduced_jester: was === 'jester',
+    introduced_guard: was === 'bodyguard',
+    hid_role: was === null,
+    changed_story: was !== null && now !== undefined && was !== now,
+    story_seer_after_villager: was === 'villager' && now === 'seer',
     claimed_twice: claims.length > 1,
     claimed_older_night: own.some((s) => s.intent.type === 'claim_result' && s.intent.night < s.day),
     claimed_first: claims.length > 0 && facts.claims[0]!.speaker === id,

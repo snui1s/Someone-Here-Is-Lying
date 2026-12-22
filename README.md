@@ -16,7 +16,7 @@ node scripts/print-game.ts <seed> <easy|normal|hard> --thoughts --curated
 |---|---|
 | `src/engine` | กติกา, RNG, `PlayerView` |
 | `src/brain` | นิสัย ความสงสัย และการตัดสินใจ เห็นแค่ `PlayerView` |
-| `src/speech` | `SpeechRenderer` แปลง intent เป็นข้อความ |
+| `src/speech` | `SpeechRenderer` แปลง intent เป็นข้อความ ประโยคกลางอยู่ใน `phrases.ts` เสียงของแต่ละตัวอยู่ใน `voices.ts` |
 | `src/solver` | ให้คะแนนการจัดบททุกแบบจากข้อมูลสาธารณะ |
 | `src/sim` | เล่นเกมจนจบ และคัดเกมที่ทายได้ |
 | `src/app` | หน้าเว็บ ความลับอยู่ใน closure ของ `Session` จนกว่าจะส่งคำตอบ |

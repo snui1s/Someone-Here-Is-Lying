@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { decideBallot, decideSpeech } from '../brain/decide.ts'
 import { attackedBy } from '../brain/facts.ts'
+import { stressOf } from '../brain/stress.ts'
 import { createPersonalities } from '../brain/personality.ts'
-import { createGameWithRoles, endDiscussion, playerView, resolveNight, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
 import { playGame } from './play.ts'
@@ -109,11 +110,17 @@ describe('full games', () => {
           }
           case 'quiet': {
             // One empty remark is not yet a habit.
-            const own = said.filter((s) => s.speaker === target && s.intent.type !== 'vote')
+            const own = said.filter((s) => s.speaker === target && s.day > 0 && s.intent.type !== 'vote')
             expect(own.length).toBeGreaterThanOrEqual(2)
             expect(own.every((s) => s.intent.type === 'remark')).toBe(true)
             break
           }
+          case 'hid_role':
+            expect(said.some((s) => s.speaker === target && s.intent.type === 'introduce' && s.intent.role === null)).toBe(true)
+            break
+          case 'changed_story':
+            expect(said.some((s) => s.speaker === target && s.intent.type === 'introduce' && s.intent.role === reason.was)).toBe(true)
+            break
           case 'crowd':
             expect(new Set(said.flatMap((s) => (s.day === event.day && s.speaker !== event.speaker && s.intent.type !== 'vote' && attackedBy(s.intent) === target ? [s.speaker] : []))).size).toBeGreaterThanOrEqual(2)
             break
@@ -141,7 +148,7 @@ describe('renderer', () => {
     for (const [index, [intent, context, ...rest]] of calls.entries()) {
       expect(rest).toEqual([])
       expect(intent).toEqual(speeches(state.events)[index]!.intent)
-      expect(Object.keys(context as object).sort()).toEqual(['day', 'heard', 'names', 'personality', 'speaker'])
+      expect(Object.keys(context as object).sort()).toEqual(['day', 'died', 'heard', 'living', 'names', 'personality', 'speaker', 'stress'])
       expect((context as { heard: unknown }).heard).toEqual(speeches(state.events).slice(0, index))
     }
   })
@@ -208,16 +215,17 @@ describe('brains', () => {
   const rng = () => createRng('p', 'brain')
 
   it('decides the same way whatever the hidden roles are', () => {
-    const at = (r: Role[]) => resolveNight(createGameWithRoles('full', r), { kill: 7, guard: 6, inspect: 5 })
+    const at = (r: Role[]) => resolveNight(endIntro(createGameWithRoles('full', r)), { kill: 7, guard: 6, inspect: 5 })
     const a = at(roles)
     const b = at(swapped)
     expect(decideSpeech(playerView(a, 4), personality, rng())).toEqual(decideSpeech(playerView(b, 4), personality, rng()))
+    for (const id of [0, 1, 2, 3, 4]) expect(stressOf(playerView(a, id), id, personality)).toBe(stressOf(playerView(b, id), id, personality))
     const vote = (s: typeof a) => decideBallot(playerView(endDiscussion(s), 4), personality, rng())
     expect(vote(a)).toEqual(vote(b))
   })
 
   it('a seer who found the wolf votes for them', () => {
-    const s = resolveNight(createGameWithRoles('full', roles), { kill: 7, guard: 6, inspect: 0 })
+    const s = resolveNight(endIntro(createGameWithRoles('full', roles)), { kill: 7, guard: 6, inspect: 0 })
     expect(decideBallot(playerView(endDiscussion(s), 1), personality, rng()).value.target).toBe(0)
   })
 
@@ -233,7 +241,7 @@ describe('brains', () => {
   })
 
   it('refuses speech from the dead or outside discussion', () => {
-    const night = createGameWithRoles('full', roles)
+    const night = endIntro(createGameWithRoles('full', roles))
     expect(() => say(night, 1, 1, { type: 'remark' })).toThrow()
     const day = resolveNight(night, { kill: 7, guard: 6, inspect: 0 })
     expect(() => say(day, 7, 1, { type: 'remark' })).toThrow()

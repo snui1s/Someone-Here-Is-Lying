@@ -19,7 +19,7 @@ describe('before the answer', () => {
     const session = open('one')
     const { roleCounts, ...rest } = session
     const visible = JSON.stringify(rest)
-    for (const word of ['wolf', 'seer', 'bodyguard', 'jester', 'villager', 'winner', 'thought', 'suspicion', 'intent', 'personalit']) {
+    for (const word of ['wolf', 'seer', 'bodyguard', 'jester', 'villager', 'winner', 'thought', 'suspicion', 'intent']) {
       expect(visible).not.toContain(word)
     }
     for (const t of truthOf('one').thoughts) expect(visible).not.toContain(t.text)
@@ -32,6 +32,59 @@ describe('before the answer', () => {
 
   it('reports a search that found nothing', () => {
     expect(openCase('one', 'normal', 0)).toEqual({ found: false, attempts: 0 })
+  })
+})
+
+describe('stats', () => {
+  const pressure = (seed: string) => {
+    const { feed, stress } = open(seed)
+    const last = new Map<number, number>()
+    return feed.flatMap((item, index) => {
+      if (item.kind !== 'speech') return []
+      const now = stress[index]![item.speaker]!
+      const before = last.get(item.speaker) ?? 0
+      last.set(item.speaker, now)
+      return [{ rise: item.rise, now, before }]
+    })
+  }
+
+  it('gives every player a stress level in percent at every step', () => {
+    const { feed, stress } = open('one')
+    expect(stress).toHaveLength(feed.length)
+    for (const row of stress) {
+      expect(row).toHaveLength(8)
+      for (const level of row) expect(Number.isInteger(level) && level >= 0 && level <= 100).toBe(true)
+    }
+    expect(stress[0]).toEqual(Array(8).fill(0))
+  })
+
+  it('marks a line with how much the speaker’s stress rose since they last spoke, and never with a fall', () => {
+    const all = ['one', 'two', 'three'].flatMap(pressure)
+    for (const { rise, now, before } of all) expect(rise).toBe(Math.max(0, now - before))
+    expect(all.some((l) => l.rise > 0)).toBe(true)
+    expect(all.some((l) => l.rise === 0)).toBe(true)
+  })
+
+  it('shows the same stress the reveal reports later', () => {
+    const { feed, stress, submit } = open('one')
+    const spoken = feed.flatMap((item, index) => (item.kind === 'speech' ? [stress[index]![item.speaker]] : []))
+    const revealed = submit(truthOf('one').roles).timeline.flatMap((t) => (t.text !== null ? [Math.round(t.stress! * 100)] : []))
+    expect(spoken).toEqual(revealed)
+  })
+
+  it('stops moving once a player has left', () => {
+    const { feed, stress } = open('one')
+    feed.forEach((item, index) => {
+      const gone = item.kind === 'dawn' ? item.died : item.kind === 'vote' ? item.eliminated : null
+      if (gone !== null) for (const row of stress.slice(index)) expect(row[gone]).toBe(stress[index - 1]![gone])
+    })
+  })
+
+  it('gives each player four traits in percent', () => {
+    for (const { traits } of open('one').players) {
+      expect(Object.keys(traits).sort()).toEqual(['boldness', 'deceit', 'paranoia', 'talkative'])
+      for (const level of Object.values(traits)) expect(Number.isInteger(level) && level >= 0 && level <= 100).toBe(true)
+    }
   })
 })
 

@@ -23,6 +23,10 @@ export interface Facts {
   readonly seerClaimers: ReadonlySet<PlayerId>
   readonly guardClaimers: ReadonlySet<PlayerId>
   readonly jesterClaimers: ReadonlySet<PlayerId>
+  /** What each player called themself before the first night. Null when they would not say. */
+  readonly introduced: ReadonlyMap<PlayerId, ClaimedRole | null>
+  /** The latest role each player claimed since then. */
+  readonly story: ReadonlyMap<PlayerId, ClaimedRole>
   /** Votes changed after they were declared. */
   readonly moves: readonly { readonly day: number; readonly voter: PlayerId; readonly from: PlayerId; readonly to: PlayerId }[]
   /** Players who left while the game went on, so none of them was the wolf. */
@@ -38,6 +42,8 @@ export function readFacts(game: PublicGame): Facts {
   const guardClaimers = new Set<PlayerId>()
   const jesterClaimers = new Set<PlayerId>()
   const moves: { day: number; voter: PlayerId; from: PlayerId; to: PlayerId }[] = []
+  const introduced = new Map<PlayerId, ClaimedRole | null>()
+  const story = new Map<PlayerId, ClaimedRole>()
   const gone: PlayerId[] = []
   let over = false
 
@@ -55,15 +61,15 @@ export function readFacts(game: PublicGame): Facts {
     const { speaker, intent, day } = event
     said.push({ day, speaker, intent })
     if (intent.type === 'claim_result') {
-      seerClaimers.add(speaker)
       claims.push({ speaker, night: intent.night, target: intent.target, isWolf: intent.isWolf })
     }
-    if (intent.type === 'claim_role' && intent.role === 'seer') seerClaimers.add(speaker)
-    if (intent.type === 'claim_role' && intent.role === 'jester') jesterClaimers.add(speaker)
+    if (intent.type === 'introduce') introduced.set(speaker, intent.role)
+    const role = claimedIn(intent)
+    if (role !== null && intent.type !== 'introduce') story.set(speaker, role)
+    if (role === 'seer') seerClaimers.add(speaker)
+    if (role === 'jester') jesterClaimers.add(speaker)
+    if (role === 'bodyguard') guardClaimers.add(speaker)
     if (intent.type === 'vote' && intent.from !== null) moves.push({ day, voter: speaker, from: intent.from, to: intent.target })
-    if (intent.type === 'claim_guard' || (intent.type === 'claim_role' && intent.role === 'bodyguard')) {
-      guardClaimers.add(speaker)
-    }
   }
   // The last departure may be the one that ended the game.
   if (over) gone.pop()
@@ -77,6 +83,8 @@ export function readFacts(game: PublicGame): Facts {
     seerClaimers,
     guardClaimers,
     jesterClaimers,
+    introduced,
+    story,
     moves,
     notWolf: new Set(gone),
   }
@@ -94,6 +102,21 @@ export const accusersOf = (facts: Facts, target: PlayerId, day: number): PlayerI
   facts.said.flatMap((s) =>
     s.day === day && s.intent.type !== 'vote' && s.intent.type !== 'dispute' && attackedBy(s.intent) === target ? [s.speaker] : [],
   )
+
+/** The role a sentence claims for its speaker, if any. */
+function claimedIn(intent: SpeechIntent): ClaimedRole | null {
+  switch (intent.type) {
+    case 'introduce':
+    case 'claim_role':
+      return intent.role
+    case 'claim_result':
+      return 'seer'
+    case 'claim_guard':
+      return 'bodyguard'
+    default:
+      return null
+  }
+}
 
 /** Who a sentence is aimed against, if anyone. */
 export function attackedBy(intent: SpeechIntent): PlayerId | null {
@@ -146,7 +169,7 @@ export function quarrelWithout(facts: Facts, id: PlayerId, day: number): Quarrel
 export function claimants(facts: Facts, id: PlayerId): { player: PlayerId; role: ClaimedRole }[] {
   const of = (players: ReadonlySet<PlayerId>, role: ClaimedRole) =>
     [...players].filter((p) => p !== id && facts.alive.includes(p)).map((player) => ({ player, role }))
-  return [...of(new Set(facts.claims.map((c) => c.speaker)), 'seer'), ...of(facts.jesterClaimers, 'jester')]
+  return [...of(facts.seerClaimers, 'seer'), ...of(facts.jesterClaimers, 'jester')]
 }
 
 /** Accused one player, then voted for another on the same day. */
@@ -199,7 +222,11 @@ export function reasonsAgainst(facts: Facts, speaker: PlayerId, target: PlayerId
     if (c.speaker === target && c.isWolf && facts.notWolf.has(c.target)) reasons.push({ kind: 'false_claim', about: c.target })
   }
   for (const m of mismatches(facts, target)) reasons.push({ kind: 'mismatch', ...m })
-  const own = facts.said.filter((s) => s.speaker === target && s.intent.type !== 'vote')
+  const was = facts.introduced.get(target)
+  const now = facts.story.get(target)
+  if (was === null && now === undefined) reasons.push({ kind: 'hid_role' })
+  if (was && now && was !== now) reasons.push({ kind: 'changed_story', was, now })
+  const own = facts.said.filter((s) => s.speaker === target && s.day > 0 && s.intent.type !== 'vote')
   if (own.length >= 2 && own.every((s) => s.intent.type === 'remark')) reasons.push({ kind: 'quiet' })
   return reasons
 }

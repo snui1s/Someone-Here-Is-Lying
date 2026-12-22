@@ -2,6 +2,7 @@ import { useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
 import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
 import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
+import { moodOf } from './Stats.tsx'
 
 interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
@@ -100,8 +101,8 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
       <section>
         <h2>คำพูดเทียบกับความคิดในใจ</h2>
         {days.map((day) => (
-          <details key={day} open={day === 1}>
-            <summary>คืนและวันที่ {day}</summary>
+          <details key={day} open={day === 0}>
+            <summary>{day === 0 ? 'เช้าก่อนเริ่มเกม' : `คืนและวันที่ ${day}`}</summary>
             <ol className="timeline">
               {reveal.timeline
                 .filter((t) => t.day === day)
@@ -135,6 +136,18 @@ function describe(entry: TimelineEntry, name: (id: number) => string): string {
   }
 }
 
+function Stress({ level }: { level: number }) {
+  const percent = Math.round(level * 100)
+  return (
+    <p className="stress">
+      <span className="stress-bar" aria-hidden="true">
+        <span style={{ width: `${percent}%` }} />
+      </span>
+      ความเครียด {percent}% ({moodOf(percent)})
+    </p>
+  )
+}
+
 function Entry({ entry, name }: { entry: TimelineEntry; name: (id: number) => string }) {
   const mark = entry.clue && <span className="clue-mark">เบาะแส</span>
   if (entry.player === null) {
@@ -154,6 +167,7 @@ function Entry({ entry, name }: { entry: TimelineEntry; name: (id: number) => st
         <p className="thought">
           <span>ในใจ</span> {entry.thought}
         </p>
+        {entry.stress !== null && <Stress level={entry.stress} />}
       </div>
     </li>
   )

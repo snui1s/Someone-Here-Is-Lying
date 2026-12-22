@@ -186,7 +186,7 @@ describe('coming back after a reload', () => {
   })
 
   it.each(['{', '{}', '{"seed":"x","difficulty":"normal","count":-1,"guesses":[],"texts":[]}'])('ignores damaged data %s', (data) => {
-    localStorage.setItem('watched-game-2', data)
+    localStorage.setItem('watched-game-4', data)
     render(<App />)
     expect(screen.getByRole('button', { name: 'เริ่มดูเกม' })).toBeTruthy()
   })
@@ -246,6 +246,60 @@ describe('role powers', () => {
     const before = document.querySelectorAll('.feed > li').length
     await pass(60_000)
     expect(document.querySelectorAll('.feed > li').length).toBe(before)
+  })
+})
+
+describe('player stats', () => {
+  const roster = () => within(screen.getByRole('list', { name: 'สถานะผู้เล่น' }))
+
+  it('open from the roster, a message or the notebook, and hold the game', async () => {
+    await startGame()
+    fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    for (const area of [roster(), within(document.querySelector<HTMLElement>('.feed')!), within(document.querySelector<HTMLElement>('.notebook')!)]) {
+      const [button] = area.getAllByRole('button', { name: /^ดูสเตตัสของ/ })
+      const name = button!.getAttribute('aria-label')!.replace('ดูสเตตัสของ ', '')
+      fireEvent.click(button!)
+      const dialog = screen.getByRole('dialog', { name })
+      expect(within(dialog).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['ความเครียด', 'ความกล้า', 'ความระแวง', 'ความช่างพูด', 'ความเจ้าเล่ห์'])
+      const before = document.querySelectorAll('.feed > li').length
+      await pass(60_000)
+      expect(document.querySelectorAll('.feed > li').length).toBe(before)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'กลับไปดูเกม' }))
+    }
+  })
+
+  it('writes the rise in stress after a line, only when there is one', async () => {
+    await startGame()
+    watchToEnd()
+    const lines = [...document.querySelectorAll('.feed > .speech')]
+    const marks = lines.flatMap((l) => l.querySelector('.rise')?.textContent ?? [])
+    expect(marks.length).toBeGreaterThan(0)
+    expect(marks.length).toBeLessThan(lines.length)
+    for (const mark of marks) expect(mark).toMatch(/^\+[1-9]\d* ความเครียด$/)
+  })
+})
+
+describe('folding the notebook', () => {
+  const watch = () => document.querySelector('.watch')!
+
+  it('hides it, brings it back and keeps the notes', async () => {
+    await startGame()
+    fireEvent.change(screen.getByLabelText('โน้ตเรื่อง มะลิ'), { target: { value: 'แปลก' } })
+    const toggle = screen.getByRole('button', { name: 'ซ่อนสมุดจด' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(toggle)
+    expect(watch().getAttribute('data-notebook')).toBe('folded')
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดสมุดจด' }))
+    expect(watch().getAttribute('data-notebook')).toBe('open')
+    expect(screen.getByDisplayValue('แปลก')).toBeTruthy()
+  })
+
+  it('opens by itself when the answer still needs something in it', async () => {
+    await startGame()
+    fireEvent.click(screen.getByRole('button', { name: 'ซ่อนสมุดจด' }))
+    watchToEnd()
+    fireEvent.click(submitButton())
+    expect(watch().getAttribute('data-notebook')).toBe('open')
   })
 })
 
