@@ -18,7 +18,7 @@ const HIDE_AFTER = 200
 /** Space around the card, in pixels. */
 const GAP = 8
 
-export const moodOf = (stress: number) => (stress < 35 ? 'นิ่ง' : stress < 65 ? 'กดดัน' : 'เครียดจัด')
+export const moodOf = (stress: number) => (stress < 35 ? 'นิ่ง' : stress < 65 ? 'กดดัน' : stress < 100 ? 'เครียดจัด' : 'สติแตก')
 
 interface Opened {
   readonly id: PlayerId
@@ -119,11 +119,13 @@ interface CardProps {
   player: Session['players'][number]
   /** In percent, as of what has been shown. */
   stress: number
+  /** The name of their friend, if they came with one. */
+  friend: string | undefined
   /** How the player left, if they did. */
   departure: string | undefined
 }
 
-export function StatsCard({ anchor, controls, player: { id, name, traits }, stress, departure }: CardProps) {
+export function StatsCard({ anchor, controls, player: { id, name, traits }, stress, friend, departure }: CardProps) {
   const ref = useRef<HTMLDivElement>(null)
   // Placed once when it opens. New messages move the picture, but the card stays put to be read.
   useLayoutEffect(() => {
@@ -150,6 +152,7 @@ export function StatsCard({ anchor, controls, player: { id, name, traits }, stre
         <div>
           <b>{name}</b>
           <small>{departure ?? 'ยังอยู่'}</small>
+          {friend && <small>เพื่อนกับ{friend}</small>}
         </div>
       </header>
       <ul>

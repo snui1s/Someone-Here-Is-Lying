@@ -1,14 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import type { PlayerId, Role } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
 import { Feed } from './Feed.tsx'
 import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
-import { Notebook, type Notes } from './Notebook.tsx'
+import { Notebook, withGuess, type Notes } from './Notebook.tsx'
+import { Roster } from './Roster.tsx'
 import { RoleList } from './RoleList.tsx'
 import { saveGame, type SavedGame } from './saved.ts'
 import { countRoles, type FeedItem, type Session } from './session.ts'
-import { ProfileButton, StatsCard, useStatsCard } from './Stats.tsx'
+import { StatsCard, useStatsCard } from './Stats.tsx'
+import { Web } from './Web.tsx'
 
 const SPEEDS = [
   { label: 'ช้า', factor: 1.7 },
@@ -19,6 +21,7 @@ const SPEEDS = [
 /** Long enough to read the item that was just shown. */
 function readingTime(item: FeedItem): number {
   if (item.kind === 'speech') return 900 + item.text.length * 28
+  if (item.kind === 'whisper') return 1100 + item.words.reduce((sum, word) => sum + (word?.length ?? 6), 0) * 28
   return item.kind === 'vote' ? 4000 : 1800
 }
 
@@ -44,6 +47,18 @@ function complaintAbout(guesses: Notes['guesses'], roleCounts: Session['roleCoun
   return wrong.length > 0 ? `จำนวนบทยังไม่ตรง: ${wrong.join(', ')}` : null
 }
 
+type Side = 'notebook' | 'web'
+const SIDE_LABEL: Readonly<Record<Side, string>> = { web: 'ใยความสัมพันธ์', notebook: 'สมุดจด' }
+
+/** Where the notebook has room beside the game. The same width is written out in app.css. */
+const WIDE = '(min-width: 60rem)'
+const onWidth = (changed: () => void) => {
+  const query = window.matchMedia?.(WIDE)
+  query?.addEventListener('change', changed)
+  return () => query?.removeEventListener('change', changed)
+}
+const useWide = () => useSyncExternalStore(onWidth, () => window.matchMedia?.(WIDE).matches ?? false)
+
 interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
   session: Session
@@ -54,11 +69,15 @@ interface Props {
 }
 
 export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) {
-  const { feed, players, roleCounts } = session
+  const { feed, players, friends, roleCounts } = session
   const [count, setCount] = useState(saved ? Math.min(saved.count, feed.length) : 1)
   const [playing, setPlaying] = useState(saved === null)
   const [speed, setSpeed] = useState(1)
-  const [tab, setTab] = useState<'feed' | 'notebook'>('feed')
+  /** What covers a small screen. */
+  const [tab, setTab] = useState<'feed' | Side>('feed')
+  /** What lies beside the game on a wide one. */
+  const [side, setSide] = useState<Side>('notebook')
+  const wide = useWide()
   const [notes, setNotes] = useState<Notes>(
     saved?.notes ?? { guesses: players.map(() => null), texts: players.map(() => '') },
   )
@@ -104,11 +123,21 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     if (over && document.activeElement === document.body) closing.current?.focus()
   }, [over])
 
+  const changeNotes = (next: Notes) => {
+    setNotes(next)
+    setComplaint(null)
+  }
+
+  const openSide = (next: Side) => {
+    setTab(next)
+    setSide(next)
+  }
+
   const trySubmit = () => {
     const problem = complaintAbout(notes.guesses, roleCounts)
     setComplaint(problem)
     if (problem) {
-      setTab('notebook')
+      openSide('notebook')
       setNotebookOpen(true)
     } else setDialog('submit')
   }
@@ -137,31 +166,33 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           </button>
         </header>
 
-        <ul className="roster" data-size={players.length} aria-label="สถานะผู้เล่น">
-          {players.map(({ id, name }) => (
-            <li key={id} data-out={out.has(id) || undefined}>
-              <ProfileButton id={id} name={name} out={out.has(id)} controls={stats} />
-              <span>{name}</span>
-              <small>{out.has(id) ? 'ออกแล้ว' : 'ยังอยู่'}</small>
-            </li>
-          ))}
-        </ul>
+        <Roster
+          players={players}
+          roleCounts={roleCounts}
+          departures={out}
+          guesses={notes.guesses}
+          onGuess={(id, role) => changeNotes(withGuess(notes, id, role))}
+          stats={stats}
+        />
 
         <div className="tabs" role="group" aria-label="เลือกหน้าที่จะดู">
           <button type="button" aria-pressed={tab === 'feed'} onClick={() => setTab('feed')}>
             เหตุการณ์
           </button>
-          <button
-            type="button"
-            aria-pressed={tab === 'notebook'}
-            onClick={() => {
-              setTab('notebook')
-              // These tabs exist only on small screens, where the notebook covers the game.
-              setPlaying(false)
-            }}
-          >
-            สมุดจด
-          </button>
+          {(['web', 'notebook'] as const).map((which) => (
+            <button
+              key={which}
+              type="button"
+              aria-pressed={(wide ? side : tab) === which}
+              onClick={() => {
+                openSide(which)
+                // On a small screen it covers the game, so the game waits.
+                if (!wide) setPlaying(false)
+              }}
+            >
+              {SIDE_LABEL[which]}
+            </button>
+          ))}
         </div>
 
         <div
@@ -178,7 +209,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             setReadTo((old) => (following.current ? null : (old ?? count)))
           }}
         >
-          <Feed items={shown} players={players} stats={stats} />
+          <Feed items={shown} players={players} friends={friends} stats={stats} />
         </div>
         {unread > 0 && (
           <button
@@ -198,7 +229,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
         <button
           className="fold"
           type="button"
-          aria-label={notebookOpen ? 'ซ่อนสมุดจด' : 'เปิดสมุดจด'}
+          aria-label={`${notebookOpen ? 'ซ่อน' : 'เปิด'}${SIDE_LABEL[side]}`}
           aria-expanded={notebookOpen}
           aria-controls="notebook"
           onClick={() => setNotebookOpen(!notebookOpen)}
@@ -207,20 +238,21 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             <path d="m3 5 6 7-6 7" />
           </svg>
         </button>
-        <div className="notebook-pane" id="notebook">
-          <Notebook
-            players={players}
-            roleCounts={roleCounts}
-            departures={out}
-            notes={notes}
-            complaint={complaint}
-            onChange={(next) => {
-              setNotes(next)
-              setComplaint(null)
-            }}
-            onShowRoles={() => setDialog('roles')}
-            stats={stats}
-          />
+        <div className="notebook-pane" id="notebook" data-side={side}>
+          {side === 'web' ? (
+            <Web players={players} friends={friends} departures={out} ties={session.ties(count)} />
+          ) : (
+            <Notebook
+              players={players}
+              roleCounts={roleCounts}
+              departures={out}
+              notes={notes}
+              complaint={complaint}
+              onChange={changeNotes}
+              onShowRoles={() => setDialog('roles')}
+              stats={stats}
+            />
+          )}
         </div>
 
         <footer className="controls">
@@ -282,6 +314,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             controls={stats}
             player={players[opened.id]!}
             stress={session.stress[count - 1]![opened.id]!}
+            friend={friends.find((pair) => pair.includes(opened.id))?.flatMap((id) => (id === opened.id ? [] : [players[id]!.name]))[0]}
             departure={out.get(opened.id)}
           />
         )}

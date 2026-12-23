@@ -1,4 +1,4 @@
-import type { Round } from '../engine/types.ts'
+import type { FriendPair, Round } from '../engine/types.ts'
 import type { FeedItem, Session } from './session.ts'
 import { ProfileButton, type StatsControls } from './Stats.tsx'
 
@@ -23,13 +23,23 @@ function Speech({ text, players }: { text: string; players: Session['players'] }
   )
 }
 
+/** The mask is the same for every writer, and the bar the same length for every name. */
+const Mask = () => (
+  <svg className="mask" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M3.5 2 9 7.5h6L20.5 2 21 12c-.4 3.6-3.4 5.4-5.6 7.2L12 22l-3.4-2.8C6.4 17.4 3.4 15.6 3 12Z" />
+    <path className="mask-eyes" d="m6 11 4.5 2.2-3.6.8Zm12 0-4.5 2.2 3.6.8Z" />
+  </svg>
+)
+const Redacted = () => <span className="redacted" role="img" aria-label="ชื่อถูกปิดไว้" />
+
 interface Props {
   items: readonly FeedItem[]
   players: Session['players']
+  friends: readonly FriendPair[]
   stats: StatsControls
 }
 
-export function Feed({ items, players, stats }: Props) {
+export function Feed({ items, players, friends, stats }: Props) {
   const name = (id: number) => players[id]!.name
   return (
     <ol className="feed" aria-live="polite">
@@ -39,9 +49,21 @@ export function Feed({ items, players, stats }: Props) {
             return (
               <li key={index} className="dawn">
                 <h2>เช้าก่อนเริ่มเกม</h2>
-                <p>ทั้ง {players.length} คนเพิ่งเจอกัน ยังไม่มีใครตาย</p>
+                <p>ทั้ง {players.length} คนมาเจอกัน ยังไม่มีใครตาย</p>
+                <p>เพื่อนกันมาก่อน: {friends.map(([a, b]) => `${name(a)}กับ${name(b)}`).join(', ')} (สุ่มแยกจากบท เพื่อนจึงเป็นหมาป่าได้)</p>
               </li>
             )
+          case 'whisper': {
+            const opens = items[index - 1]?.kind !== 'whisper'
+            return (
+              <li key={index} className="whisper">
+                {opens && <h3>คืนที่ {item.day}</h3>}
+                {opens && <p className="night-note">{item.alone ? 'หมาป่านั่งคิดอยู่ตัวเดียว' : 'หมาป่าแอบคุยกัน'} ชื่อทุกชื่อโดนปิดไว้</p>}
+                <Mask />
+                <p>{item.words.map((word, i) => (word === null ? <Redacted key={i} /> : word))}</p>
+              </li>
+            )
+          }
           case 'dawn':
             return (
               <li key={index} className="dawn">
@@ -53,14 +75,15 @@ export function Feed({ items, players, stats }: Props) {
             const before = items[index - 1]
             const opens = before?.kind !== 'speech' || before.round !== item.round
             return (
-              <li key={index} className="speech">
+              <li key={index} className="speech" data-snapped={item.snapped || undefined}>
                 {opens && <h3>{ROUND_LABEL[item.round]}</h3>}
                 <ProfileButton id={item.speaker} name={name(item.speaker)} controls={stats} />
                 <div>
                   <b>{name(item.speaker)}</b>
-                  {item.vote !== null && <small className="ballot">โหวต {name(item.vote)}</small>}
                   <div className="line">
                     <Speech text={item.text} players={players} />
+                    {item.snapped && <small className="burst">สติแตก!</small>}
+                    {item.vote !== null && <small className="ballot">โหวต {name(item.vote)}</small>}
                     {item.rise > 0 && <small className="rise">+{item.rise} ความเครียด</small>}
                   </div>
                 </div>

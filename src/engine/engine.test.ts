@@ -265,7 +265,7 @@ describe('secrecy', () => {
 
   it('a view holds only public facts plus own role', () => {
     const view = playerView(played(FULL), 4)
-    expect(Object.keys(view).sort()).toEqual(['day', 'events', 'mode', 'phase', 'players', 'role', 'self'])
+    expect(Object.keys(view).sort()).toEqual(['day', 'events', 'friends', 'mode', 'phase', 'players', 'role', 'self'])
     expect(view.players.every((p) => Object.keys(p).sort().join() === 'alive,id,name')).toBe(true)
   })
 
@@ -285,7 +285,7 @@ describe('secrecy', () => {
   })
 
   it('the public game carries no roles or winner', () => {
-    expect(Object.keys(publicGame(played(FULL))).sort()).toEqual(['events', 'mode', 'players'])
+    expect(Object.keys(publicGame(played(FULL))).sort()).toEqual(['events', 'friends', 'mode', 'players'])
   })
 })
 

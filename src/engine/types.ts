@@ -5,6 +5,8 @@ export type Mode = Difficulty
 type Phase = 'intro' | 'night' | 'discussion' | 'vote' | 'drag' | 'over'
 export type Winner = 'wolf' | 'village' | 'jester'
 export type PlayerId = number
+/** Two people who knew each other before the game. Everyone at the table knows it too. */
+export type FriendPair = readonly [PlayerId, PlayerId]
 
 export interface Vote {
   readonly voter: PlayerId
@@ -31,22 +33,70 @@ export type Reason =
   | { readonly kind: 'changed_story'; readonly was: ClaimedRole; readonly now: ClaimedRole }
   | { readonly kind: 'defended_wolf'; readonly day: number; readonly wolf: PlayerId }
   | { readonly kind: 'claimed_cub' }
+  /** Was asked what they think, answered without an answer, and named nobody since. */
+  | { readonly kind: 'dodged'; readonly day: number }
+  /** Went after one player all day and nobody else. */
+  | { readonly kind: 'hounded'; readonly day: number; readonly against: PlayerId }
+  | { readonly kind: 'vouched'; readonly day: number; readonly for: PlayerId }
+  /** These two keep standing up for each other. */
+  | { readonly kind: 'cosy'; readonly with: PlayerId }
+  | { readonly kind: 'switched'; readonly day: number; readonly from: PlayerId; readonly to: PlayerId }
+  /** Went after the first victim before the first night. */
+  | { readonly kind: 'asked_victim'; readonly day: number; readonly victim: PlayerId }
+  /** Lays claim to a role only one player can hold, and so does `with`. */
+  | { readonly kind: 'same_role'; readonly role: ClaimedRole; readonly with: PlayerId }
+  | { readonly kind: 'snapped'; readonly day: number }
+  /** Shouted that they are the wolf. Sarcasm or a slip, nobody can tell. */
+  | { readonly kind: 'blurted_wolf'; readonly day: number }
   | { readonly kind: 'false_claim'; readonly about: PlayerId }
+  /** Voted for the same player as `wolf`, on the day everyone else voted that wolf out. */
+  | { readonly kind: 'voted_with_wolf'; readonly day: number; readonly wolf: PlayerId }
+  /** Voted for, or spoke up against, the seer a later vote proved right. */
+  | { readonly kind: 'voted_seer'; readonly day: number; readonly seer: PlayerId }
+  | { readonly kind: 'doubted_seer'; readonly day: number; readonly seer: PlayerId }
+  /** Took up a role only after `after`, who claimed it first, had left the game. */
+  | { readonly kind: 'late_claim'; readonly role: ClaimedRole; readonly after: PlayerId }
+  /** Took back a role only one player can hold. */
+  | { readonly kind: 'retracted'; readonly role: ClaimedRole }
+  /** Claims to be the seer although `seer` has been proven right. */
+  | { readonly kind: 'fake_seer'; readonly seer: PlayerId }
+  /** `seer` says an inspection found them to be no wolf. */
+  | { readonly kind: 'cleared'; readonly seer: PlayerId }
+  /** The speaker is their friend, and goes by that alone. */
+  | { readonly kind: 'friend' }
+  /** Stood up for a friend of theirs. */
+  | { readonly kind: 'shielded'; readonly day: number; readonly for: PlayerId }
+  /** Their friend was voted out and was a wolf. */
+  | { readonly kind: 'friend_was_wolf'; readonly wolf: PlayerId }
+  /** Not even their friend `by` stands by them. */
+  | { readonly kind: 'friend_doubts'; readonly day: number; readonly by: PlayerId }
+  /** They are the speaker's friend, and went after the speaker all the same. */
+  | { readonly kind: 'betrayed_me'; readonly day: number }
+  /** Helped to vote out the speaker's friend, who was no wolf. */
+  | { readonly kind: 'voted_out_friend'; readonly day: number; readonly friend: PlayerId }
 
 /** Roles people say out loud that they hold, true or not. */
 export type ClaimedRole = Exclude<Role, 'wolf'>
+
+/** How a friend left: killed at night, voted out as innocent or as a wolf, or taken along by the cub. */
+export type Loss = 'killed' | 'innocent' | 'wolf' | 'dragged'
 
 /** What a speaker means. It never says whether the content is true. */
 export type SpeechIntent =
   /** Before the first night. Null keeps the role to oneself. */
   | { readonly type: 'introduce'; readonly role: ClaimedRole | null }
-  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason }
+  /** `betrays` marks an attack on the speaker's own friend. */
+  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true }
   | { readonly type: 'question'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
-  /** `also` holds others who said something against the speaker and are answered in the same breath. */
-  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[] }
+  /**
+   * `also` holds others who said something against the speaker and are answered in the same breath.
+   * `clearedBy` is the proven seer who inspected the speaker and found no wolf.
+   */
+  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId }
   | { readonly type: 'claim_role'; readonly role: ClaimedRole }
-  | { readonly type: 'claim_result'; readonly night: number; readonly target: PlayerId; readonly isWolf: boolean }
+  /** `rival` is someone who already claims to be the seer, and is called a fake in the same breath. */
+  | { readonly type: 'claim_result'; readonly night: number; readonly target: PlayerId; readonly isWolf: boolean; readonly rival?: PlayerId }
   | { readonly type: 'claim_guard'; readonly night: number; readonly target: PlayerId }
   | { readonly type: 'remark' }
   /** Not satisfied with the answer to an earlier attack. */
@@ -55,12 +105,26 @@ export type SpeechIntent =
   | { readonly type: 'accept'; readonly target: PlayerId }
   /** Claims to be the cub, and names who will die with it. True or not. */
   | { readonly type: 'threaten'; readonly target: PlayerId }
+  /** "That role is mine, and you are a fake." True or not. */
+  | { readonly type: 'contest'; readonly target: PlayerId; readonly role: ClaimedRole }
+  /** Loses control. `target` pushed them over the edge, and `blurt` is what slips out, true or not. */
+  | { readonly type: 'snap'; readonly target: PlayerId; readonly blurt: ClaimedRole | 'wolf' | null }
   /** Takes a side in someone else's quarrel. */
   | { readonly type: 'side'; readonly with: PlayerId; readonly against: PlayerId }
   /** Does not believe the role someone claimed. */
   | { readonly type: 'dispute'; readonly target: PlayerId; readonly role: ClaimedRole }
+  /** Says that `target` was right about `wolf`, and so is the real seer. */
+  | { readonly type: 'credit'; readonly target: PlayerId; readonly wolf: PlayerId }
+  /** Points out that voting for someone who may be the jester would lose the game. */
+  | { readonly type: 'warn'; readonly target: PlayerId }
+  /** Under attack, and begs a friend to speak up. */
+  | { readonly type: 'plead'; readonly target: PlayerId }
+  /** Tells a friend who begged for help that there will be none. */
+  | { readonly type: 'refuse'; readonly target: PlayerId }
+  /** Speaks of a friend who has left the game since everyone last met. */
+  | { readonly type: 'mourn'; readonly target: PlayerId; readonly how: Loss }
   /** A vote declared out loud. `from` is the earlier choice when it is a change of mind. */
-  | { readonly type: 'vote'; readonly target: PlayerId; readonly reason: Reason; readonly from: PlayerId | null }
+  | { readonly type: 'vote'; readonly target: PlayerId; readonly reason: Reason; readonly from: PlayerId | null; readonly betrays?: true }
 
 /**
  * Day 0 has introductions and a chat. Every later day has two rounds where everyone speaks, an open argument, one declared vote each, an argument
@@ -105,12 +169,15 @@ interface GuardSave {
 export interface GameState {
   readonly mode: Mode
   readonly players: readonly Player[]
+  readonly friends: readonly FriendPair[]
   readonly day: number
   readonly phase: Phase
   readonly events: readonly PublicEvent[]
   readonly seerResults: readonly SeerResult[]
   readonly lastGuard: PlayerId | null
   readonly guardSave: GuardSave | null
+  /** Whom the wolves went for on the latest night, dead or not. */
+  readonly lastAttack: PlayerId | null
   readonly winner: Winner | null
 }
 
@@ -130,6 +197,7 @@ interface PublicPlayer {
 export interface PublicGame {
   readonly mode: Mode
   readonly players: readonly PublicPlayer[]
+  readonly friends: readonly FriendPair[]
   readonly events: readonly PublicEvent[]
 }
 
@@ -141,6 +209,8 @@ export interface PlayerView extends PublicGame {
   readonly phase: Phase
   /** The other wolves, dead or alive. Only wolves see this. */
   readonly pack?: readonly PlayerId[]
+  /** Whom the pack went for last night, dead or not. Only wolves see this. */
+  readonly lastAttack?: PlayerId | null
   readonly seerResults?: readonly SeerResult[]
   readonly bodyguard?: { readonly lastGuard: PlayerId | null; readonly save: GuardSave | null }
 }

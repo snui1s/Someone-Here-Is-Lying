@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attackedBy } from '../brain/facts.ts'
+import { attackedBy, mayBeSeer, readFacts } from '../brain/facts.ts'
 import type { Difficulty, PublicEvent, SpeechIntent } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
 
@@ -16,7 +16,7 @@ const mentions = (i: SpeechIntent): (number | null | undefined)[] => [
   'target' in i ? i.target : null, 'against' in i ? i.against : null, 'with' in i ? i.with : null,
   ...(i.type === 'deny' ? [i.accuser, ...(i.also ?? [])] : []),
 ]
-const claims = (i: SpeechIntent) => i.type === 'claim_result' || i.type === 'claim_role' || i.type === 'claim_guard'
+const claims = (i: SpeechIntent) => i.type === 'claim_result' || i.type === 'claim_role' || i.type === 'claim_guard' || i.type === 'contest' || i.type === 'snap'
 /** Whether `s` is `target` dealing with what `attacker` said. */
 const answers = (s: Speech, target: number, attacker: number) =>
   s.speaker === target && ((s.intent.type === 'deny' && mentions(s.intent).includes(attacker)) || (s.intent.type !== 'vote' && attackedBy(s.intent) === attacker) || claims(s.intent))
@@ -59,6 +59,9 @@ describe('keeping to the subject', () => {
       const all = speeches(g)
       return all.flatMap(({ intent, speaker, day }) => {
         if (intent.type !== 'claim_result' || !intent.isWolf) return []
+        // Once the one who said it is exposed as a liar, repeating it would be the odd thing to do.
+        const known = g.state.events.slice(0, g.state.events.findIndex((e) => e.type === 'dawn' && e.day === day + 1) + 1)
+        if (!mayBeSeer(readFacts({ ...g.state, events: known }), speaker)) return []
         const morning = all.filter((l) => l.day === day + 1 && l.round === 1)
         if (!morning.some((l) => l.speaker === intent.target)) return []
         return [morning.some((l) => mentions(l.intent).includes(intent.target) || (l.speaker === intent.target && mentions(l.intent).includes(speaker)))]
@@ -70,17 +73,21 @@ describe('keeping to the subject', () => {
   it.each(LEVELS)('still leaves room for more than one suspect in %s', (level) => {
     const accused: number[] = []
     const split: boolean[] = []
+    const agreed: boolean[] = []
     for (const g of games(level)) {
       for (const e of g.state.events) {
         if (e.type !== 'vote') continue
         const talk = speeches(g).filter((s) => s.day === e.day && (s.intent.type === 'accuse' || s.intent.type === 'question'))
         accused.push(new Set(talk.map((s) => ('target' in s.intent ? s.intent.target : -1))).size)
+        const top = Math.max(...e.votes.map((v) => e.votes.filter((o) => o.target === v.target).length))
+        agreed.push(top >= e.votes.length - 1)
         split.push(new Set(e.votes.map((v) => v.target)).size > 2)
       }
     }
     expect(accused.reduce((a, b) => a + b, 0) / accused.length).toBeGreaterThan(2.2)
-    // About what it was before talk followed topics: 24 to 30 percent.
-    expect(share(split)).toBeGreaterThan(0.22)
+    // Two players fighting over one role draw most votes to themselves, so many days come down to a pair.
+    expect(share(split)).toBeGreaterThan(0.18)
+    expect(share(agreed)).toBeLessThan(0.65)
   })
 
   it.each(LEVELS)('moves on from a small matter instead of circling it all day in %s', (level) => {
@@ -103,7 +110,8 @@ describe('keeping to the subject', () => {
     for (const g of games(level)) {
       const all = speeches(g)
       all.forEach((s, i) => {
-        if (s.intent.type !== 'defend') return
+        // An inspection is news, and news may change a mind.
+        if (s.intent.type !== 'defend' || s.intent.reason.kind === 'cleared') return
         const { target } = s.intent
         const before = all.slice(0, i).filter((e) => e.day === s.day && e.speaker === s.speaker && attackedBy(e.intent) === target)
         expect(before.filter((e) => !(e.intent.type === 'question' && e.intent.reason.kind === 'gut'))).toEqual([])
@@ -124,5 +132,39 @@ describe('keeping to the subject', () => {
       })
     }
     expect(crowds).toBeGreaterThan(50)
+  })
+})
+
+describe('things to argue about on the first day', () => {
+  const reasons = (level: Difficulty) =>
+    games(level).flatMap((g) =>
+      speeches(g).flatMap(({ day, intent }) =>
+        day === 1 && (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'press') ? [intent.reason.kind] : [],
+      ),
+    )
+
+  it.each(LEVELS)('does not circle around who kept their role to themselves in %s', (level) => {
+    expect(share(reasons(level).map((kind) => kind === 'hid_role'))).toBeLessThan(0.15)
+  })
+
+  it.each(LEVELS)('offers many different reasons in %s', (level) => {
+    const all = reasons(level)
+    const common = [...new Set(all)].filter((kind) => kind !== 'gut' && share(all.map((k) => k === kind)) > 0.02)
+    expect(common.length).toBeGreaterThanOrEqual(8)
+  })
+
+  it.each(LEVELS)('drops a hidden role or a vague answer once it was explained, apart from whoever asked, in %s', (level) => {
+    for (const kind of ['hid_role', 'dodged']) for (const g of games(level)) {
+      const all = speeches(g)
+      all.forEach(({ speaker, intent }, i) => {
+        if (!('reason' in intent) || intent.reason.kind !== kind) return
+        const { target } = intent
+        const asked = all.findIndex((s) => 'reason' in s.intent && s.intent.reason.kind === kind && s.intent.target === target)
+        const answered = all.findIndex((s, k) => k > asked && s.speaker === target && s.intent.type === 'deny')
+        if (asked < 0 || answered < 0 || answered > i) return
+        const before = all.slice(0, i).some((s) => s.speaker === speaker && 'reason' in s.intent && s.intent.reason.kind === kind && s.intent.target === target)
+        expect(before).toBe(true)
+      })
+    }
   })
 })

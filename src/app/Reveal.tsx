@@ -103,6 +103,20 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
         {days.map((day) => (
           <details key={day} open={day === 0}>
             <summary>{day === 0 ? 'เช้าก่อนเริ่มเกม' : `คืนและวันที่ ${day}`}</summary>
+            {reveal.chat.some((line) => line.day === day) && (
+              <div className="den">
+                <h3>แชทของหมาป่าคืนนั้น</h3>
+                <ul>
+                  {reveal.chat
+                    .filter((line) => line.day === day)
+                    .map((line, index) => (
+                      <li key={index}>
+                        <b>{name(line.by)}</b> {line.text}
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
             <ol className="timeline">
               {reveal.timeline
                 .filter((t) => t.day === day)

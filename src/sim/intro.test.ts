@@ -32,7 +32,15 @@ describe('the morning before the first night', () => {
   })
 
   it('makes no accusation out of nothing before anything has happened', () => {
-    for (const g of games('hard')) for (const { intent } of opening(g)) expect(['introduce', 'question', 'deny', 'dispute', 'press', 'accept', 'remark']).toContain(intent.type)
+    for (const g of games('hard')) {
+      const fought = opening(g).some((s) => s.intent.type === 'contest')
+      for (const { intent } of opening(g)) {
+        // Two people calling themselves the same thing is the one quarrel that needs no night.
+        if (intent.type === 'accuse') expect(intent.reason.kind).toBe('same_role')
+        else if (intent.type === 'side' || intent.type === 'claim_role') expect(fought).toBe(true)
+        else expect(['introduce', 'question', 'deny', 'dispute', 'press', 'accept', 'remark', 'contest']).toContain(intent.type)
+      }
+    }
   })
 
   it.each(LEVELS)('never settles a role by what someone calls themself in %s', (level) => {
@@ -61,7 +69,7 @@ describe('the morning before the first night', () => {
         const { was, now } = intent.reason
         const own = all.slice(0, index).filter((s) => s.speaker === intent.target).map((s) => s.intent)
         expect(own.some((i) => i.type === 'introduce' && i.role === was)).toBe(true)
-        expect(own.some((i) => (i.type === 'claim_role' && i.role === now) || (i.type === 'claim_result' && now === 'seer') || (i.type === 'claim_guard' && now === 'bodyguard'))).toBe(true)
+        expect(own.some((i) => ((i.type === 'claim_role' || i.type === 'contest') && i.role === now) || (i.type === 'threaten' && now === 'cub') || (i.type === 'snap' && i.blurt === now) || (i.type === 'claim_result' && now === 'seer') || (i.type === 'claim_guard' && now === 'bodyguard'))).toBe(true)
       })
     }
     expect(seen).toBeGreaterThan(20)

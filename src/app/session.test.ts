@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Difficulty, Role } from '../engine/types.ts'
 import { curate } from '../sim/curate.ts'
 import { openCase, type Session } from './session.ts'
+import { tiesOf } from './ties.ts'
 
 function open(seed: string, difficulty: Difficulty = 'normal'): Session {
   const result = openCase(seed, difficulty)
@@ -11,7 +12,7 @@ function open(seed: string, difficulty: Difficulty = 'normal'): Session {
 function truthOf(seed: string, difficulty: Difficulty = 'normal') {
   const result = curate(seed, difficulty)
   if (!result.found) throw new Error('expected a game')
-  return { roles: result.game.state.players.map((p) => p.role), thoughts: result.game.thoughts }
+  return { roles: result.game.state.players.map((p) => p.role), thoughts: result.game.thoughts, whispers: result.game.whispers, state: result.game.state }
 }
 
 describe('before the answer', () => {
@@ -32,6 +33,69 @@ describe('before the answer', () => {
 
   it('reports a search that found nothing', () => {
     expect(openCase('one', 'normal', 0)).toEqual({ found: false, attempts: 0 })
+  })
+})
+
+describe('the wolves’ night chat', () => {
+  const chat = (seed: string) => open(seed).feed.flatMap((item, index) => (item.kind === 'whisper' ? [{ item, index }] : []))
+
+  it('comes before the morning it leads to, every night', () => {
+    const { feed } = open('one')
+    feed.forEach((item, index) => {
+      if (item.kind !== 'dawn') return
+      expect(feed[index - 1]).toMatchObject({ kind: 'whisper', day: item.day })
+    })
+  })
+
+  it('holds a gap where a name was, and nothing about who wrote it or whom it names', () => {
+    for (const seed of ['one', 'two', 'three']) {
+      const { whispers, state } = truthOf(seed)
+      const items = chat(seed)
+      expect(items).toHaveLength(whispers.length)
+      items.forEach(({ item }, i) => {
+        expect(Object.keys(item).sort()).toEqual(['alone', 'day', 'kind', 'words'])
+        expect(item.words).toEqual(whispers[i]!.words.map((w) => (typeof w === 'number' ? null : w)))
+        for (const { name } of state.players) expect(item.words.join('')).not.toContain(name)
+      })
+      expect(items.some(({ item }) => item.words.includes(null))).toBe(true)
+    }
+  })
+
+  it('says whether one wolf is left to write, which everyone can work out', () => {
+    for (const { item } of open('one', 'easy').feed.flatMap((i) => (i.kind === 'whisper' ? [{ item: i }] : []))) expect(item.alone).toBe(true)
+    const { feed } = open('one')
+    let caught = 0
+    for (const item of feed) {
+      if (item.kind === 'vote' && item.guilty) caught++
+      if (item.kind === 'whisper') expect(item.alone).toBe(caught > 0)
+    }
+  })
+
+  it('is uncovered, writers and all, once the answer is in', () => {
+    const { whispers, roles, state } = truthOf('one')
+    const { chat: revealed } = open('one').submit(roles)
+    expect(revealed.map((c) => [c.day, c.by])).toEqual(whispers.map((w) => [w.day, w.by]))
+    revealed.forEach(({ text }, i) => {
+      for (const word of whispers[i]!.words) expect(text).toContain(typeof word === 'number' ? state.players[word]!.name : word)
+    })
+  })
+})
+
+describe('friends and ties', () => {
+  it('shows the friendships everyone at the table knows about', () => {
+    expect(open('one').friends).toEqual(truthOf('one').state.friends)
+  })
+
+  it('draws the web from what has been shown so far, and nothing later', () => {
+    const { feed, ties } = open('one')
+    expect(ties(1)).toEqual([])
+    const { state } = truthOf('one')
+    let heard = 0
+    feed.forEach((item, index) => {
+      if (item.kind !== 'meeting' && item.kind !== 'whisper') heard++
+      expect(ties(index + 1)).toEqual(tiesOf(state.events.slice(0, heard)))
+    })
+    expect(ties(feed.length).length).toBeGreaterThan(5)
   })
 })
 

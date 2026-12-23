@@ -1,4 +1,4 @@
-import { mismatches, readFacts } from '../brain/facts.ts'
+import { claimedIn, mismatches, readFacts } from '../brain/facts.ts'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PublicGame, Role } from '../engine/types.ts'
 
@@ -72,6 +72,13 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
       )
       const loyal = favours.find((f) => pack.includes(f.friend))
       if (loyal) add(`วันที่ ${loyal.day} พูดช่วย ${name(loyal.friend)} ซึ่งเป็นหมาป่าด้วยกัน`, loyal.index)
+    }
+
+    const stood = facts.held.get(player)
+    const rivals = stood?.role === 'bodyguard' ? [...facts.held].flatMap(([id, h]) => (id !== player && h.role === 'bodyguard' ? [id] : [])) : []
+    if (rivals.length > 0) {
+      const claimed = own.find((s) => claimedIn(s.intent) === 'bodyguard')!
+      add(`อ้างเป็นบอดี้การ์ดชนกับ ${rivals.map(name).join(', ')} ซึ่งเป็นจริงได้ไม่เกิน 1 คน`, claimed.index)
     }
 
     if (isWolf(role) || role === 'jester') {

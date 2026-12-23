@@ -14,16 +14,19 @@ if (!['easy', 'normal', 'hard'].includes(level)) throw new Error(`unknown diffic
 
 const curated = args.includes('--curated') ? curate(seed, level as Difficulty) : null
 if (curated && !curated.found) throw new Error(`no passing game in ${curated.attempts} attempts, try another seed`)
-const { state, lines, thoughts } = curated?.found ? curated.game : playGame(seed, level as Difficulty)
+const { state, lines, thoughts, whispers } = curated?.found ? curated.game : playGame(seed, level as Difficulty)
 const name = (id: number) => state.players[id]!.name
 const said = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
 const ROUND = { intro: 'แนะนำตัว', chat: 'คุยก่อนคืนแรก', 1: 'รอบ 1', 2: 'รอบ 2', clash: 'เถียงกัน', ballot: 'ประกาศโหวต', rebuttal: 'เถียงก่อนนับคะแนน', recount: 'ย้ายโหวต' }
 
 console.log(`seed=${seed} ระดับ=${level}`)
+console.log(`เพื่อนกัน: ${state.friends.map((pair) => pair.map(name).join('-')).join(' ')}`)
 let lineIndex = 0
 let heading = ''
 for (const event of state.events) {
   if (event.type === 'dawn') {
+    console.log(`\n-- คืนที่ ${event.day} --`)
+    for (const w of whispers) if (w.day === event.day) console.log(`  [แชทลับ] ${showThoughts ? `${name(w.by)}: ` : ''}${w.words.map((x) => (typeof x !== 'number' ? x : showThoughts ? name(x) : '███')).join('')}`)
     if (showThoughts) for (const t of thoughts) {
       if (t.day === event.day && (t.kind === 'kill' || t.kind === 'guard' || t.kind === 'inspect')) {
         console.log(`  [คืน] ${name(t.player)} ${t.kind} → ${name(t.target!)} (${t.text})`)

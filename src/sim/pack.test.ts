@@ -66,7 +66,7 @@ describe('threats', () => {
       if (isWolf(roleOf(g, s.speaker))) expect(pack(g)).not.toContain(target)
       const before = speeches(g).slice(0, i)
       const named = before.some((e) => e.intent.type === 'claim_result' && e.intent.isWolf && e.intent.target === s.speaker)
-      const against = new Set(before.filter((e) => e.day === s.day && 'target' in e.intent && e.intent.target === s.speaker).map((e) => e.speaker))
+      const against = new Set(before.filter((e) => e.day === s.day && (('target' in e.intent && e.intent.target === s.speaker) || (e.intent.type === 'claim_result' && e.intent.rival === s.speaker))).map((e) => e.speaker))
       const sided = before.filter((e) => e.day === s.day && e.intent.type === 'side' && e.intent.against === s.speaker).length
       expect(named || against.size + sided >= 3).toBe(true)
     }

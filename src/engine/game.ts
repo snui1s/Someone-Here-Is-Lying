@@ -1,6 +1,7 @@
 import { createRng, shuffle, type Rng } from './rng.ts'
 import type {
   Difficulty,
+  FriendPair,
   GameState,
   Mode,
   NightActions,
@@ -26,19 +27,29 @@ export const ROLE_SETS: Record<Mode, readonly Role[]> = {
 }
 
 export function createGame(seed: string, difficulty: Difficulty): GameState {
-  return createGameWithRoles(difficulty, shuffle(createRng(seed, 'roles'), ROLE_SETS[difficulty]))
+  return createGameWithRoles(difficulty, shuffle(createRng(seed, 'roles'), ROLE_SETS[difficulty]), drawFriends(seed, difficulty))
 }
 
-export function createGameWithRoles(mode: Mode, roles: readonly Role[]): GameState {
+const FRIEND_PAIRS: Record<Mode, number> = { easy: 2, normal: 3, hard: 3 }
+
+/** Drawn from its own stream, so friendship can never hint at a role. Some people know nobody. */
+function drawFriends(seed: string, mode: Mode): FriendPair[] {
+  const seats = shuffle(createRng(seed, 'friends'), ROLE_SETS[mode].map((_, id) => id))
+  return Array.from({ length: FRIEND_PAIRS[mode] }, (_, i) => [seats[i * 2]!, seats[i * 2 + 1]!])
+}
+
+export function createGameWithRoles(mode: Mode, roles: readonly Role[], friends: readonly FriendPair[] = []): GameState {
   return {
     mode,
     players: roles.map((role, id) => ({ id, name: NAMES[id]!, role, alive: true })),
+    friends: deepFreeze(friends),
     day: 0,
     phase: 'intro',
     events: [],
     seerResults: [],
     lastGuard: null,
     guardSave: null,
+    lastAttack: null,
     winner: null,
   }
 }
@@ -59,8 +70,13 @@ function requireLiving(s: GameState, id: PlayerId): Player {
   return player
 }
 
-/** Who chooses the pack's kill. A grown wolf decides while there is one. */
+/** Who carries out the pack's kill. A grown wolf does while there is one. */
 export const packLeader = (s: GameState) => livingRole(s, 'wolf') ?? livingRole(s, 'cub')
+/** Every living wolf, the leader first. */
+export const livingPack = (s: GameState): PlayerId[] => {
+  const leader = packLeader(s)?.id
+  return living(s.players).flatMap((p) => (isWolf(p.role) ? [p.id] : [])).sort((a, b) => Number(b === leader) - Number(a === leader))
+}
 
 /** A role that is alive must act, a dead or absent one must not. */
 function actionOf(s: GameState, actor: Player | undefined, what: string, target: PlayerId | undefined) {
@@ -124,6 +140,7 @@ export function resolveNight(s: GameState, actions: NightActions): GameState {
     seerResults,
     guardSave,
     lastGuard: guard ? guard.target : null,
+    lastAttack: attack.target,
     phase: 'discussion',
     events: logged(s, { type: 'dawn', day: s.day, died }),
   }
@@ -217,6 +234,7 @@ export function publicGame(s: GameState): PublicGame {
   return {
     mode: s.mode,
     players: s.players.map(({ id, name, alive }) => ({ id, name, alive })),
+    friends: s.friends,
     events: [...s.events],
   }
 }
@@ -231,7 +249,7 @@ export function playerView(s: GameState, id: PlayerId): PlayerView {
     role: self.role,
     day: s.day,
     phase: s.phase,
-    ...(isWolf(self.role) && { pack: s.players.filter((p) => p.id !== id && isWolf(p.role)).map((p) => p.id) }),
+    ...(isWolf(self.role) && { pack: s.players.filter((p) => p.id !== id && isWolf(p.role)).map((p) => p.id), lastAttack: s.lastAttack }),
     ...(self.role === 'seer' && { seerResults: structuredClone(s.seerResults) }),
     ...(self.role === 'bodyguard' && { bodyguard: structuredClone({ lastGuard: s.lastGuard, save: s.guardSave }) }),
   }
