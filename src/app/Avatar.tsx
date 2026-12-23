@@ -106,6 +106,31 @@ const PORTRAITS: readonly ReactNode[] = [
     <path fill="none" stroke="#8e1229" strokeWidth=".6" strokeLinecap="round" d="M21 28.1c2 .5 4 .5 6 0" />
     <Mole x={28.9} y={25.8} />
   </g>,
+  // ตะวัน: plays to win. Spiky bleached hair, a sweatband, a confident grin and a jersey
+  <g key="8">
+    <Skin tone="#c98a57" shade="#b07240" />
+    <path fill="#c8372d" d={SHOULDERS} />
+    <path fill="#fff" d="M18.5 35.5 24 43l5.5-7.5 1.7.6L24 46.5 16.8 36.1Z" />
+    <path fill="none" stroke="#fff" strokeWidth="1.6" d="M9.5 41.5 11 50M38.5 41.5 37 50" />
+    <path fill="#e9c66b" d="M14.5 17 12.5 11l3.7 1.5L16 7l4 3 1.5-5 3 4 3-4.5 1 5 4-2-.5 5 3.5-.5-2.5 5Z" />
+    <path fill="#2b4c9b" d="M14.8 14.5c6-2 12.4-2 18.4 0l.2 3.2c-6-1.9-12.8-1.9-18.8 0Z" />
+    <path fill="#8f3a2f" d="M20.5 27c2.6.9 5.2.7 7.8-.6-.3 3-1.7 4.6-3.9 4.6s-3.6-1.4-3.9-4Z" />
+    <path fill="#fff" d="M21.3 27.7c2.1.6 4.2.4 6.3-.5l-.4 1.2c-1.9.7-3.7.8-5.6.4Z" />
+  </g>,
+  // ข้าวหอม: everyone's aunt. Grey bun, earrings, warm lips, a chin mole and a knitted cardigan
+  <g key="9">
+    <circle cx="24" cy="6.5" r="4.5" fill="#8c8790" />
+    <Skin tone="#f0c9a8" shade="#dcae89" />
+    <path fill="#7a4b7d" d={SHOULDERS} />
+    <path fill="#fbeedd" d="M18.5 36c1.5 3 3.5 4.5 5.5 4.5s4-1.5 5.5-4.5l1 14h-13Z" />
+    <g fill="#e2726b"><circle cx="21.5" cy="44" r="1" /><circle cx="26" cy="46" r="1" /><circle cx="24.5" cy="42.3" r=".8" /></g>
+    <path fill="none" stroke="#613863" strokeWidth="1" d="M11 42v8M37 42v8" />
+    <path fill="#8c8790" d="M14.5 21C12.5 11.5 17.5 7.5 24 7.5S35.5 11.5 33.5 21c-.8-5-3-8-9.5-10-6.5 2-8.7 5-9.5 10Z" />
+    <circle cx="14.7" cy="25" r="1.1" fill="#f4c542" />
+    <circle cx="33.3" cy="25" r="1.1" fill="#f4c542" />
+    <path fill="#b8434f" d="M20.5 27.7c1.2-.9 2.3-1.1 3.5-.5 1.2-.6 2.3-.4 3.5.5-.9 2-2 2.9-3.5 2.9s-2.6-.9-3.5-2.9Z" />
+    <Mole x={21} y={32} />
+  </g>,
 ]
 
 export function Avatar({ id, out = false }: { id: PlayerId; out?: boolean }) {

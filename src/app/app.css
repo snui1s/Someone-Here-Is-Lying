@@ -21,6 +21,14 @@
   --paper-soft: #645a41;
   --paper-bad: #9c2a1b;
   --paper-good: #2c6136;
+  /* Den: what the wolves write at night, torn out of their chat */
+  --den: #d8c8c1;
+  --den-ink: #2b1517;
+  --den-bar: #0d0708;
+  /* Thread: the red web between people */
+  --thread: #ef4f53;
+  --thread-soft: #ffb4ad;
+  --thread-dim: #6d3a3b;
   /* Status */
   --bad: #ff9a86;
   --good: #97d6a1;
@@ -88,6 +96,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .avatar[data-tint='5'] { --tint: #8fc4e8; }
 .avatar[data-tint='6'] { --tint: #b9d3d0; }
 .avatar[data-tint='7'] { --tint: #f2a7b5; }
+.avatar[data-tint='8'] { --tint: #f4c06a; }
+.avatar[data-tint='9'] { --tint: #d9c3e0; }
 .avatar-cross { stroke: var(--night); stroke-width: 3; }
 /* Keeps the pale discs visible on paper. */
 :is(.notebook, .clues) .avatar { border: 1px solid var(--paper-edge); }
@@ -155,19 +165,26 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .watch-head h1 { font-size: 1.125rem; white-space: nowrap; }
 .case-id { flex: 1; min-width: 0; color: var(--ink-soft); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .roster { grid-area: roster; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); padding: 0.25rem 0.5rem 0.5rem; }
+.roster[data-size='10'] { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 .roster li { display: grid; justify-items: center; font-size: 0.8125rem; line-height: 1.5; text-align: center; }
-.roster small { font-size: 0.75rem; }
 .roster .avatar { width: 2.5rem; height: 2.5rem; }
-.roster li[data-out] span { text-decoration: line-through; color: var(--ink-soft); }
+.roster li[data-out] .name { text-decoration: line-through; color: var(--ink-soft); }
+/* The name and the guess are one target: an unseen select covers both. */
+.pick { position: relative; display: grid; justify-items: center; align-content: start; width: 100%; min-height: 44px; border-radius: var(--radius-s); }
+.pick select { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 1rem; cursor: pointer; }
+.pick:has(:focus-visible) { outline: 3px solid var(--lamp); outline-offset: 1px; }
+.chip { max-width: 100%; padding: 0 0.375rem; border: 1px dashed var(--line-strong); border-radius: var(--radius-pill); color: var(--ink-soft); font-size: 0.75rem; white-space: nowrap; }
+.chip[data-set] { border: 1px solid var(--lamp); background: var(--lamp); color: var(--lamp-ink); font-weight: 600; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .fold { display: none; }
-.tabs { grid-area: tabs; display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--line); }
-.tabs button { min-height: 44px; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; }
-.tabs button:first-child[aria-pressed='true'] { background: var(--night-high); color: var(--ink); font-weight: 600; }
+.tabs { grid-area: tabs; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-block: 1px solid var(--line); }
+.tabs button { min-height: 44px; padding: 0 0.25rem; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.tabs button[aria-pressed='true']:not(:last-child) { background: var(--night-high); color: var(--ink); font-weight: 600; }
 .tabs button:last-child[aria-pressed='true'] { background: var(--paper); color: var(--paper-ink); font-weight: 600; }
 .feed-pane, .notebook-pane { grid-area: main; overflow-y: auto; overscroll-behavior: contain; }
 .unread { grid-area: main; place-self: end center; margin-bottom: 0.75rem; background: var(--night-high); }
 .feed-pane:focus-visible { outline-offset: -3px; }
-.watch[data-tab='feed'] .notebook-pane, .watch[data-tab='notebook'] :is(.feed-pane, .unread) { display: none; }
+.watch[data-tab='feed'] .notebook-pane, .watch:not([data-tab='feed']) :is(.feed-pane, .unread) { display: none; }
 .controls {
   grid-area: controls;
   display: flex;
@@ -185,12 +202,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .speeds label { position: relative; display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 0.375rem; border-radius: calc(var(--radius-s) - 1px); color: var(--ink-soft); }
 .speeds label:has(:checked) { background: var(--night-high); color: var(--ink); font-weight: 600; }
 
+/* Ten faces do not fit side by side on a phone. Two rows do, and the cross still shows who is out. */
+@container (max-width: 40em) {
+  .roster[data-size='10'] { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 0.25rem; }
+  .roster[data-size='10'] .avatar { width: 2.25rem; height: 2.25rem; }
+}
 @container (max-height: 33em) and (max-width: 59.99em) {
   .watch-head { padding-block: max(0px, env(safe-area-inset-top)) 0; }
   .roster { padding-block: 0 0.25rem; }
   .roster li { grid-template-columns: auto auto; align-items: center; justify-content: center; column-gap: 0.375rem; }
   .roster .avatar { width: 1.5rem; height: 1.5rem; }
-  .roster small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Ten names leave no room for faces here. The faces beside the messages still open the stats. */
+  .roster[data-size='10'] li { grid-template-columns: minmax(0, 1fr); }
+  .roster[data-size='10'] .profile { display: none; }
   .controls { padding-block: 0.25rem max(0.25rem, env(safe-area-inset-bottom)); }
 }
 /* Too little room for eight names side by side. The notebook shows the same status. */
@@ -220,10 +244,23 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .speech h3, .vote h3 { grid-column: 1 / -1; margin: 0.5rem 0 0.75rem; color: var(--ink-soft); }
 .speech > div { justify-self: start; }
 .speech b { font-size: 0.9375rem; }
-.speech .ballot { margin-left: 0.5rem; padding: 0.0625rem 0.5rem; border: 1px solid currentColor; border-radius: var(--radius-m); color: var(--ink); font-size: 0.8125rem; }
+.speech .ballot { padding: 0.0625rem 0.5rem; border: 1px solid currentColor; border-radius: var(--radius-m); color: var(--ink); font-size: 0.8125rem; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.625rem; }
+.burst { padding: 0.0625rem 0.5rem; border-radius: var(--radius-pill); background: var(--bad); color: var(--night); font-size: 0.8125rem; font-weight: 600; white-space: nowrap; }
+.speech[data-snapped] p { border-color: var(--bad); font-weight: 600; }
+.speech[data-snapped] .line { animation: shake 420ms var(--ease-out); }
+@keyframes shake { 20% { translate: -6px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
 .rise { color: var(--bad); font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .speech p { padding: 0.375rem 0.875rem; background: var(--night-raised); border: 1px solid var(--line); border-radius: 2px var(--radius-m) var(--radius-m); }
+/* The wolves' chat: one mask and one bar for everybody, so nothing tells them apart */
+.whisper { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.75rem; align-items: center; }
+.whisper :is(h3, .night-note) { grid-column: 1 / -1; }
+.whisper h3 { margin-top: 0.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); font: 400 1.375rem/1.4 var(--display); }
+.night-note { margin-bottom: 0.75rem; color: var(--ink-soft); }
+.whisper p:last-child { justify-self: start; padding: 0.375rem 0.875rem; background: var(--den); color: var(--den-ink); border-radius: 2px var(--radius-m) var(--radius-m); }
+.mask { width: 3rem; height: 3rem; padding: 0.625rem; border-radius: 50%; background: var(--thread-dim); fill: var(--den); }
+.mask-eyes { fill: var(--den-ink); }
+.redacted { display: inline-block; width: 3.75em; height: 1.15em; margin: 0 0.125em; vertical-align: -0.2em; background: var(--den-bar); border-radius: 1px; }
 .vote table { width: 100%; border-collapse: collapse; margin-bottom: 0.5rem; }
 .vote th, .vote td, .answers th, .answers td { padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); font-weight: 400; }
 .vote thead th, .answers thead th { color: var(--ink-soft); font-size: 0.875rem; }
@@ -256,15 +293,75 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .suspects textarea { grid-column: 1 / -1; min-height: 44px; padding: 0.5rem 0.25rem; field-sizing: content; resize: vertical; background: transparent; border: 0; border-bottom: 1px dashed var(--paper-edge); }
 .suspects textarea::placeholder { color: var(--paper-soft); opacity: 1; }
 
+/* The web of ties, strung up on the night side of the room */
+.notebook-pane[data-side='web'] { background: var(--night); color: var(--ink); color-scheme: dark; }
+.web { padding: 1rem 1rem 2rem; display: grid; gap: 0.75rem; justify-items: center; }
+.web > :is(h2, .web-note, .web-detail) { justify-self: stretch; }
+.web-note { color: var(--ink-soft); font-size: 0.875rem; }
+.web-board { position: relative; width: min(100%, 28rem); aspect-ratio: 1; }
+.web-board > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cobweb path { fill: none; stroke: var(--thread-dim); stroke-width: 0.75; }
+.thread { fill: none; stroke: var(--thread); stroke-linecap: round; }
+.thread[data-kind='trust'] { stroke: var(--thread-soft); stroke-dasharray: 1 6; }
+.thread[data-strength='1'] { stroke-width: 1.25; }
+.thread[data-strength='2'] { stroke-width: 2.5; }
+.thread[data-strength='3'] { stroke-width: 4.5; }
+/* Friendship is two strands, whatever is said across it. */
+.thread[data-kind='friend'] path { stroke-width: 7; opacity: 0.55; }
+.thread[data-kind='friend'] path + path { stroke: var(--night); stroke-width: 4; opacity: 1; }
+.tip-doubt { fill: var(--thread); }
+.tip-trust { fill: var(--thread-soft); }
+.web-face { position: absolute; translate: -50% -50%; display: grid; justify-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; font-size: 0.8125rem; line-height: 1.4; cursor: pointer; touch-action: manipulation; }
+.web-face .avatar { width: 2.5rem; height: 2.5rem; }
+.web-face span { position: absolute; top: 100%; padding: 0 0.25rem; border-radius: var(--radius-s); background: color-mix(in srgb, var(--night) 80%, transparent); white-space: nowrap; }
+.web-face[aria-pressed='true'] .avatar { outline: 3px solid var(--thread); outline-offset: 2px; }
+.web-face[aria-pressed='true'] span { font-weight: 600; }
+.web-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1rem; margin-top: 0.75rem; color: var(--ink-soft); font-size: 0.875rem; }
+.web-key li { display: flex; align-items: center; gap: 0.375rem; }
+.web-key svg { width: 2.125rem; height: 0.625rem; }
+.web-detail { display: grid; gap: 0.375rem; padding-top: 0.75rem; border-top: 1px solid var(--line); }
+.web-detail p { color: var(--ink-soft); }
+.web-detail li { padding-left: 0.75rem; border-left: 3px solid var(--thread); }
+.web-detail li[data-kind='trust'] { border-left: 3px dotted var(--thread-soft); }
+.web-detail ul { display: grid; gap: 0.375rem; }
+
 @container (min-width: 60rem) {
   .watch {
-    grid-template: 'head notebook' auto 'roster notebook' auto 'main notebook' minmax(0, 1fr) 'controls notebook' auto / minmax(0, 1fr) 25rem;
+    grid-template: 'head tabs' auto 'roster notebook' auto 'main notebook' minmax(0, 1fr) 'controls notebook' auto / minmax(0, 1fr) 25rem;
+    position: relative;
+    overflow: hidden;
+    transition: grid-template-columns 200ms var(--ease-out);
   }
-  .tabs { display: none; }
-  .fold { display: block; white-space: nowrap; }
+  /* Beside the game only the two panels need choosing between. */
+  .tabs { width: 25rem; border-block: 0; border-bottom: 1px solid var(--line); transition: visibility 200ms; }
+  .tabs button:first-child { display: none; }
+  /* A small round handle on the edge between the game and the notebook. */
+  .fold {
+    position: absolute;
+    top: 50%;
+    right: 25rem;
+    width: 1.75rem;
+    height: 1.75rem;
+    translate: 50% -50%;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--paper-edge);
+    border-radius: 50%;
+    background: var(--paper-high);
+    color: var(--paper-ink);
+    cursor: pointer;
+    transition: right 200ms var(--ease-out);
+  }
+  .fold svg { width: 0.5rem; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
   .watch[data-tab] :is(.feed-pane, .notebook-pane, .unread) { display: block; }
-  .watch[data-notebook='folded'] { grid-template: 'head' auto 'roster' auto 'main' minmax(0, 1fr) 'controls' auto / minmax(0, 1fr); }
-  .watch[data-notebook='folded'] .notebook-pane { display: none; }
+  .watch[data-notebook='folded'] { grid-template-columns: minmax(0, 1fr) 0rem; }
+  /* Clear of the scrollbar at the edge of the screen. */
+  .watch[data-notebook='folded'] .fold { right: 2.25rem; }
+  .watch[data-notebook='folded'] .fold svg { rotate: 180deg; }
+  /* Hidden only once it is out of view, and out of reach of Tab. */
+  .notebook-pane { width: 25rem; transition: visibility 200ms; }
+  .watch[data-notebook='folded'] :is(.notebook-pane, .tabs) { visibility: hidden; }
   .notebook-pane { grid-area: notebook; }
   .roster { border-bottom: 1px solid var(--line); }
   .roster li { font-size: 0.875rem; }
@@ -281,10 +378,29 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .answer-list strong { margin-left: auto; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem; }
 
-/* Player stats */
-.stats { display: grid; justify-items: center; gap: 0.25rem; margin-top: 0.75rem; }
-.stats .avatar { width: 7rem; height: 7rem; }
-.stats ul { width: 100%; display: grid; gap: 0.75rem; margin: 0.75rem 0; }
+/* Player stats: floats beside the picture that opened it */
+.stats-card {
+  position: fixed;
+  z-index: 1;
+  width: 17rem;
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  color: var(--ink);
+  color-scheme: dark;
+  background: var(--night-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--night) 60%, transparent);
+  animation: arrive var(--fast) var(--ease-out);
+}
+.stats-card header { display: flex; align-items: center; gap: 0.75rem; }
+.stats-card header div { display: grid; line-height: 1.5; }
+.stats-card .avatar { width: 4rem; height: 4rem; }
+.stats-card ul { display: grid; gap: 0.5rem; font-size: 0.9375rem; }
 .meter { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem; font-variant-numeric: tabular-nums; }
 .meter-bar { grid-column: 1 / -1; height: 0.625rem; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); }
 .meter-bar span { display: block; height: 100%; background: var(--good); }
@@ -311,6 +427,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .reveal details { border-top: 1px solid var(--line); }
 .reveal h2 + details { margin-top: 0.75rem; }
 .reveal summary { padding: 0.75rem 0; min-height: 44px; font-weight: 600; cursor: pointer; }
+.den { margin-bottom: 0.75rem; padding: 0.75rem 1rem; background: var(--den); color: var(--den-ink); border-radius: var(--radius-s); }
+.den ul { display: grid; gap: 0.25rem; margin-top: 0.25rem; }
 .timeline { padding-bottom: 1rem; display: grid; gap: 0.75rem; }
 .timeline > li:not(.milestone) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.75rem; padding: 0.5rem 0.75rem; border-left: 3px solid transparent; }
 .timeline > li[data-clue] { border-left-color: var(--lamp); background: var(--night-raised); }
@@ -323,7 +441,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .clue-mark { display: inline-block; padding: 0 0.5rem; font-size: 0.8125rem; font-weight: 600; background: var(--lamp); color: var(--lamp-ink); border-radius: var(--radius-pill); }
 @media (hover: hover) and (pointer: fine) {
   .level:not(:has(:checked)):hover, .tabs button[aria-pressed='false']:hover, .speeds label:not(:has(:checked)):hover { background: var(--night-raised); }
+  .fold:hover { background: var(--lamp); color: var(--lamp-ink); }
+  .pick:hover .chip:not([data-set]) { border-color: var(--lamp); color: var(--ink); }
   .profile:hover { outline: 2px solid currentColor; outline-offset: 2px; }
+  .web-face:hover .avatar { outline: 2px solid currentColor; outline-offset: 2px; }
   .suspects select:hover { border-color: var(--paper-ink); }
   .reveal summary:hover { color: var(--lamp); }
 }
@@ -332,4 +453,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   @keyframes arrive { from { opacity: 0; } }
   .button { transition: background-color var(--fast) var(--ease-out); }
   .button:active, .profile:active { scale: none; }
+  .speech[data-snapped] .line { animation: none; }
+  .watch, .notebook-pane, .tabs, .fold { transition: none; }
 }

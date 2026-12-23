@@ -11,7 +11,7 @@ const dawn = (day: number, died: number | null): PublicEvent => ({ type: 'dawn',
 const accuse = (target: number): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'gut' } })
 const game = (events: PublicEvent[]): PublicGame => {
   const gone = events.flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : []))
-  return { mode: 'full', events, players: NAMES.map((name, id) => ({ id, name, alive: !gone.includes(id) })) }
+  return { mode: 'normal', friends: [], events, players: NAMES.slice(0, 8).map((name, id) => ({ id, name, alive: !gone.includes(id) })) }
 }
 const stress = (events: PublicEvent[], p = calm, id = 0) => stressOf(game(events), id, p)
 
@@ -51,6 +51,29 @@ describe('stress', () => {
   it('hits a paranoid character harder than a bold one', () => {
     const events = [dawn(1, 7), said(1, accuse(0)), said(2, accuse(0))]
     expect(stress(events, { ...calm, paranoia: 1, boldness: 0 })).toBeGreaterThan(stress(events, { ...calm, paranoia: 0, boldness: 1 }))
+  })
+})
+
+describe('reaching 100 percent', () => {
+  const swarm = [dawn(1, 7), ...Array.from({ length: 40 }, (_, i) => said(1 + (i % 6), accuse(0)))]
+  const outburst: SpeechIntent = { type: 'snap', target: 1, blurt: null }
+
+  it('takes words, and stays there however kind people are', () => {
+    expect(stress(swarm)).toBe(1)
+    expect(stress([...swarm, said(2, { type: 'defend', target: 0, reason: { kind: 'gut' } })])).toBe(1)
+    const deaths = Array.from({ length: 6 }, (_, i) => dawn(i + 1, 7 - i))
+    expect(stress(deaths, { ...calm, paranoia: 1, boldness: 0 })).toBeLessThan(1)
+  })
+
+  it('passes overnight', () => {
+    expect(stress([...swarm, said(0, outburst), dawn(2, null)])).toBe(0.5)
+  })
+
+  it('rattles everyone who had to watch', () => {
+    const quiet = [dawn(1, 7), said(3, { type: 'remark' })]
+    const loud = [dawn(1, 7), said(3, outburst)]
+    expect(stress(loud)).toBeGreaterThan(stress(quiet))
+    expect(stress(loud, calm, 1)).toBeGreaterThan(stress(loud))
   })
 })
 

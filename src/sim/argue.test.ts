@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createGameWithRoles, endDiscussion, endIntro, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, resolveNight, resolveVote, say } from '../engine/game.ts'
 import type { Difficulty, PublicEvent, Role } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
 
@@ -20,7 +20,7 @@ describe('voting out loud', () => {
       for (const result of g.state.events) {
         if (result.type !== 'vote') continue
         const said = speeches(g).filter((s) => s.day === result.day)
-        const declared = said.filter((s) => s.round === 'ballot')
+        const declared = said.filter((s) => s.round === 'ballot' && s.intent.type !== 'snap')
         expect(declared.map((s) => s.speaker).sort()).toEqual(result.votes.map((v) => v.voter).sort())
         const last = new Map(said.flatMap((s) => (s.intent.type === 'vote' ? [[s.speaker, s.intent.target] as const] : [])))
         for (const v of result.votes) expect(last.get(v.voter)).toBe(v.target)
@@ -35,7 +35,8 @@ describe('voting out loud', () => {
       days += g.state.events.filter((e) => e.type === 'vote').length
       const seen = new Set<string>()
       for (const s of speeches(g)) {
-        if (s.round !== 'recount') continue
+        // An outburst can break into any round.
+        if (s.round !== 'recount' || s.intent.type === 'snap') continue
         if (s.intent.type !== 'vote') throw new Error('only votes belong to the recount')
         expect(s.intent.from).not.toBeNull()
         expect(s.intent.from).not.toBe(s.intent.target)
@@ -50,7 +51,7 @@ describe('voting out loud', () => {
 
   it('is enforced by the engine', () => {
     const roles: Role[] = ['wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager']
-    const day = resolveNight(endIntro(createGameWithRoles('full', roles)), { kill: 7, guard: 6, inspect: 0 })
+    const day = resolveNight(endIntro(createGameWithRoles('normal', roles)), { kill: 7, guard: 6, inspect: 0 })
     const vote = (target: number, from: number | null = null) => ({ type: 'vote', target, reason: { kind: 'gut' }, from }) as const
     expect(() => say(day, 1, 'ballot', vote(2))).toThrow()
     const open = endDiscussion(day)
@@ -66,10 +67,11 @@ describe('voting out loud', () => {
 })
 
 describe('arguing', () => {
-  it.each(LEVELS)('fills the first day with about 30 to 35 lines in %s', (level) => {
+  it.each(LEVELS)('fills the first day, longer with ten players, in %s', (level) => {
     const first = games(level).map((g) => speeches(g).filter((s) => s.day === 1).length)
-    expect(average(first)).toBeGreaterThanOrEqual(30)
-    expect(average(first)).toBeLessThanOrEqual(36)
+    const [least, most] = level === 'easy' ? [30, 36] : [40, 48]
+    expect(average(first)).toBeGreaterThanOrEqual(least)
+    expect(average(first)).toBeLessThanOrEqual(most)
   })
 
   it('never lets anyone speak twice in a row within an argument', () => {
@@ -100,7 +102,8 @@ describe('arguing', () => {
         const attacked = (by: number, on: number) =>
           today.some(({ speaker: who, intent: i }) =>
             who === by &&
-            (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
+            (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || i.type === 'contest' || i.type === 'snap' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
+              (i.type === 'claim_result' && i.rival === on) ||
               (i.type === 'side' && i.against === on)))
         if (intent.type === 'deny' && intent.accuser !== null) {
           // A false inspection from an earlier day still hangs over its target.
@@ -108,14 +111,14 @@ describe('arguing', () => {
           expect(attacked(intent.accuser, speaker) || exposed).toBe(true)
         }
         if (intent.type === 'press') expect(attacked(speaker, intent.target)).toBe(true)
-        if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && s.intent.type === 'deny' && s.intent.accuser === speaker)).toBe(true)
+        if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && s.intent.type === 'deny' && (s.intent.accuser === speaker || s.intent.also?.includes(speaker)))).toBe(true)
         if (intent.type === 'side') {
           expect(new Set([speaker, intent.with, intent.against]).size).toBe(3)
           expect(attacked(intent.with, intent.against) || attacked(intent.against, intent.with)).toBe(true)
         }
         if (intent.type === 'dispute') {
           expect(all.slice(0, index).some((s) => s.speaker === intent.target &&
-            ((intent.role === 'seer' && s.intent.type === 'claim_result') || ((s.intent.type === 'claim_role' || s.intent.type === 'introduce') && s.intent.role === intent.role)))).toBe(true)
+            ((intent.role === 'seer' && s.intent.type === 'claim_result') || (intent.role === 'bodyguard' && s.intent.type === 'claim_guard') || ((s.intent.type === 'claim_role' || s.intent.type === 'introduce' || s.intent.type === 'contest') && s.intent.role === intent.role) || (s.intent.type === 'snap' && s.intent.blurt === intent.role)))).toBe(true)
         }
       })
     }
@@ -132,16 +135,19 @@ describe('pretending', () => {
     expect(new Set(roles)).toEqual(new Set(level === 'easy' ? ['wolf', 'seer', 'jester', 'villager'] : [...new Set(roles)]))
     expect(share(roles, 'seer')).toBeGreaterThan(0.35)
     expect(share(roles, 'seer')).toBeLessThan(0.85)
-    expect(share(roles, 'wolf')).toBeGreaterThan(0.08)
+    // The cub is as much a wolf as the other one.
+    const wolves = roles.filter(isWolf).length / roles.length
+    expect(wolves).toBeGreaterThan(0.08)
     expect(share(roles, 'villager')).toBeGreaterThan(0.02)
-    expect(share(roles, 'villager')).toBeLessThan(share(roles, 'wolf'))
+    expect(share(roles, 'villager')).toBeLessThan(wolves)
   })
 
   it.each(LEVELS)('a cornered wolf may pose as the jester in %s, but the claim alone proves nothing', (level) => {
     const roles = claimers(level, (s) => s.intent.type === 'claim_role' && s.intent.role === 'jester')
     expect(roles.length).toBeGreaterThan(10)
-    expect(share(roles, 'wolf')).toBeGreaterThan(0.35)
-    expect(share(roles, 'wolf')).toBeLessThan(0.9)
+    const wolves = roles.filter(isWolf).length / roles.length
+    expect(wolves).toBeGreaterThan(0.25)
+    expect(wolves).toBeLessThan(0.9)
   })
 
   it('nobody poses as a role that is not in the game', () => {

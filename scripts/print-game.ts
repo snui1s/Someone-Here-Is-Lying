@@ -5,7 +5,7 @@ import type { Difficulty } from '../src/engine/types.ts'
 import { publicGame } from '../src/engine/game.ts'
 import { curate } from '../src/sim/curate.ts'
 import { playGame } from '../src/sim/play.ts'
-import { solve } from '../src/solver/solver.ts'
+import { openingsOf, rank, solve } from '../src/solver/solver.ts'
 
 const args = process.argv.slice(2)
 const showThoughts = args.includes('--thoughts')
@@ -14,16 +14,19 @@ if (!['easy', 'normal', 'hard'].includes(level)) throw new Error(`unknown diffic
 
 const curated = args.includes('--curated') ? curate(seed, level as Difficulty) : null
 if (curated && !curated.found) throw new Error(`no passing game in ${curated.attempts} attempts, try another seed`)
-const { state, lines, thoughts } = curated?.found ? curated.game : playGame(seed, level as Difficulty)
+const { state, lines, thoughts, whispers } = curated?.found ? curated.game : playGame(seed, level as Difficulty)
 const name = (id: number) => state.players[id]!.name
 const said = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
 const ROUND = { intro: 'แนะนำตัว', chat: 'คุยก่อนคืนแรก', 1: 'รอบ 1', 2: 'รอบ 2', clash: 'เถียงกัน', ballot: 'ประกาศโหวต', rebuttal: 'เถียงก่อนนับคะแนน', recount: 'ย้ายโหวต' }
 
 console.log(`seed=${seed} ระดับ=${level}`)
+console.log(`เพื่อนกัน: ${state.friends.map((pair) => pair.map(name).join('-')).join(' ')}`)
 let lineIndex = 0
 let heading = ''
 for (const event of state.events) {
   if (event.type === 'dawn') {
+    console.log(`\n-- คืนที่ ${event.day} --`)
+    for (const w of whispers) if (w.day === event.day) console.log(`  [แชทลับ] ${showThoughts ? `${name(w.by)}: ` : ''}${w.words.map((x) => (typeof x !== 'number' ? x : showThoughts ? name(x) : '███')).join('')}`)
     if (showThoughts) for (const t of thoughts) {
       if (t.day === event.day && (t.kind === 'kill' || t.kind === 'guard' || t.kind === 'inspect')) {
         console.log(`  [คืน] ${name(t.player)} ${t.kind} → ${name(t.target!)} (${t.text})`)
@@ -46,7 +49,12 @@ for (const event of state.events) {
     for (const v of event.votes) {
       console.log(`  ${name(v.voter)} → ${name(v.target)}`)
     }
-    console.log(event.eliminated === null ? '  เสมอ ไม่มีใครออก' : `  ${name(event.eliminated)} ถูกโหวตออก`)
+    console.log(event.eliminated === null ? '  เสมอ ไม่มีใครออก' : `  ${name(event.eliminated)} ถูกโหวตออก ${event.wolf ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}`)
+  }
+  if (event.type === 'drag') {
+    console.log(`  ${name(event.by)} เป็นลูกหมาป่า ลาก ${name(event.victim)} ตายไปด้วย`)
+    const t = thoughts.find((x) => x.kind === 'drag' && x.day === event.day)
+    if (showThoughts && t) console.log(`      (ในใจ: ${t.text})`)
   }
   if (event.type === 'gameOver') console.log('\nเกมจบแล้ว')
 }
@@ -55,9 +63,10 @@ console.log('\n----- เฉลย -----')
 console.log(`ฝ่ายชนะ: ${{ wolf: 'หมาป่า', village: 'หมู่บ้าน', jester: 'ตัวตลก' }[state.winner!]}`)
 for (const p of state.players) console.log(`  ${p.name}: ${p.role}`)
 
-const { ranking, gap } = solve(publicGame(state))
-console.log(`\nsolver: เหลือ ${ranking.length} แบบที่เป็นไปได้ ห่างอันดับ 2 = ${gap.toFixed(2)}`)
-for (const [i, { roles, score }] of ranking.slice(0, 3).entries()) {
+const game = publicGame(state)
+const { gap } = solve(game)
+console.log(`\nsolver: เหลือหมาป่าที่เป็นไปได้ ${openingsOf(game).length} แบบ ห่างอันดับ 2 = ${gap.toFixed(2)}`)
+for (const [i, { roles, score }] of rank(game, 3).entries()) {
   const right = roles.every((role, id) => role === state.players[id]!.role)
   const special = roles.flatMap((role, id) => (role === 'villager' ? [] : [`${role}=${name(id)}`]))
   console.log(`  ${i + 1}. ${score.toFixed(2)} ${special.join(' ')}${right ? '  (ตรงกับความจริง)' : ''}`)

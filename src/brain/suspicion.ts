@@ -1,12 +1,65 @@
 import { createRng } from '../engine/rng.ts'
-import type { PlayerId, PlayerView } from '../engine/types.ts'
-import { mismatches, type Facts } from './facts.ts'
+import { isWolf } from '../engine/game.ts'
+import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
+import { cameAfter, contendersFor, explained, isShameless, mayBeSeer, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { habitsOf } from './habits.ts'
 import type { Personality } from './personality.ts'
 
 export type Suspicion = Record<PlayerId, number>
 
+/** A wolf looks a little kinder on its own, without giving the game away. */
+const KIN = 1.2
+/** A friend gets the benefit of the doubt, less of it once they have turned on this viewer. */
+const BOND = { whole: 1.1, broken: 0.3 }
+/** Being turned on by a friend stings beyond what was said. */
+const BETRAYED = 0.4
+/** Not even their friend stands by them. */
+const FORSAKEN = 0.25
+/** Friends with a wolf. It proves nothing, and still people look twice. */
+const BAD_COMPANY = 0.15
+/** Helped to vote out this viewer's innocent friend. */
+const GRUDGE = 0.3
+/** A seer nobody has contradicted. Wolves hardly ever dare. Voters on easy do not think that far. */
+const LONE_SEER = { easy: 0, normal: 1.4, hard: 1.4 }
+/** Claims to be the seer and only ever clears people. Wolves pose to accuse. */
+const HARMLESS = 0.5
+/** Accuses someone as the seer after an earlier claimant has gone and can no longer object. */
+const LATE_SEER = 2
+/** A bodyguard nobody contradicts, who can name the night they saved someone. */
+const PROVEN_GUARD = 2
+/** Outlived the other one who claimed to be the bodyguard, who was no wolf. */
+const LAST_GUARD = 1.2
+/** Someone who says they are the seer was right about me. A liar could have guessed it. */
+const RIGHT_ABOUT_ME = 1.2
+/** The seer a vote proved right, and what a word from them is worth. */
+const PROVEN = 3
+const PROVEN_WORD = 2.5
+/** Standing against the real seer is what the wolves needed. */
+const CROSSED = { voted: 0.7, doubted: 0.35 }
+/** Voted like the wolf everyone else was voting out. Wolves do so many times more often than innocent people. */
+const WITH_WOLF = 1
+/** A wolf pointed a false inspection at them, which wolves do not do to each other. */
+const FRAMED = 0.8
+/** Goes on as the seer after another was proven right. That is a lie, but wolves know better than to keep at it. */
+const IMPOSTOR = 0.8
+/** Admitted to a false role. */
+const OWNED_UP = 0.7
+/** Said one thing and voted another. It looks bad, though innocent people do it just as often. Easy tables fall for it more. */
+const MISMATCH = { easy: 0.8, normal: 0.5, hard: 0.5 }
+/** Was accused by someone the wolves then killed. They may well have done it to frame them. */
+const CONVENIENT = { easy: 1.2, normal: 0.9, hard: 0.9 }
+/** Nobody else wants this one's role any more. */
+const UNRIVALLED = 0.9
+/** Someone who took my own role is lying, though not every liar is a wolf. */
+const KNOWN_LIE = 2.2
+/** Odd talk is a hint at most, so it never outweighs votes, deaths or inspections. */
+const HABIT: Partial<Record<Reason['kind'], number>> = { dodged: 0.15, hounded: 0.12, vouched: 0.12, cosy: 0.15, switched: 0.12, asked_victim: 0.15, shielded: 0.08 }
 /** Certainty from private knowledge. Far above anything talk can add up to. */
 const KNOWN = 100
+
+/** More than there are players, so that a day, a speaker and a target fit into one number. */
+const SEATS = 16
+const NOBODY = SEATS - 1
 
 /** How wolf-like each other living or dead player looks to this viewer. */
 export function suspicionOf(view: PlayerView, facts: Facts, personality: Personality): Suspicion {
@@ -20,30 +73,77 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   }
 
   const isLie = (claim: Facts['claims'][number]) =>
-    (claim.isWolf && facts.notWolf.has(claim.target)) ||
-    (claim.target === me && claim.isWolf !== (view.role === 'wolf')) ||
+    (claim.isWolf ? facts.notWolf.has(claim.target) : facts.caught.has(claim.target)) ||
+    (claim.target === me && claim.isWolf !== isWolf(view.role)) ||
     (view.role === 'seer' && claim.speaker !== me)
   const liars = new Set(facts.claims.filter(isLie).map((c) => c.speaker))
-  const credibility = (speaker: PlayerId) => (liars.has(speaker) ? 0 : facts.seerClaimers.size > 1 ? 0.5 : 1)
+  const trusted = trustedSeer(view, facts)
+  const accuses = (id: PlayerId) => facts.claims.some((c) => c.speaker === id && c.isWolf)
+  const rivalsOfSeer = (id: PlayerId) => contendersFor(facts, id, 'seer')
+  /** Whoever clears a rival is not fighting over the role. */
+  const spared = (id: PlayerId, rival: PlayerId) => facts.claims.some((c) => c.speaker === id && c.target === rival && !c.isWolf)
+  const isLate = (id: PlayerId) => rivalsOfSeer(id).some((rival) => cameAfter(facts, id, rival) && !spared(id, rival))
+  const credibility = (speaker: PlayerId) => {
+    if (liars.has(speaker) || !mayBeSeer(facts, speaker)) return 0
+    if (speaker === trusted) return PROVEN_WORD
+    // Whoever is gone and was no wolf had little reason to lie.
+    const honest = facts.notWolf.has(speaker) ? 1.4 : 1
+    if (rivalsOfSeer(speaker).every((rival) => spared(speaker, rival))) return 1.1 * honest
+    return isLate(speaker) && accuses(speaker) ? 0.25 : 0.55 * honest
+  }
+  if (trusted !== null && trusted !== me) {
+    add(trusted, -PROVEN)
+    for (const p of view.players) if (p.id !== trusted && facts.held.get(p.id)?.role === 'seer') add(p.id, view.role === 'seer' ? KNOWN_LIE : IMPOSTOR)
+  }
+  if (facts.provenSeer !== null && facts.provenSeer === trusted) {
+    for (const v of facts.votes) if (v.target === trusted) add(v.voter, CROSSED.voted)
+    for (const p of view.players) if (stanceAgainstSeer(facts, p.id, trusted) !== null) add(p.id, CROSSED.doubted)
+  }
+  for (const c of facts.claims) if (c.isWolf && facts.caught.has(c.speaker) && c.day <= facts.caught.get(c.speaker)!) add(c.target, -FRAMED)
+  if (trusted === null) for (const [id, h] of facts.held) {
+    if (h.role !== 'seer' || id === me || liars.has(id) || !mayBeSeer(facts, id)) continue
+    if (rivalsOfSeer(id).every((rival) => spared(id, rival))) add(id, -LONE_SEER[view.mode])
+    else if (view.mode === 'easy') continue
+    else if (!accuses(id)) add(id, -HARMLESS)
+    else if (isLate(id)) add(id, LATE_SEER)
+  }
+  if (view.role !== 'bodyguard') for (const [id, h] of facts.held) {
+    if (h.role !== 'bodyguard' || id === me || facts.caught.has(id)) continue
+    const rivals = contendersFor(facts, id, 'bodyguard')
+    if (rivals.every((rival) => cameAfter(facts, id, rival)) && namedSave(facts, id)) add(id, -PROVEN_GUARD)
+    else if (rivals.length > 0 && rivals.every((rival) => facts.notWolf.has(rival) && !cameAfter(facts, id, rival))) add(id, LAST_GUARD)
+  }
 
-  for (const liar of liars) add(liar, 4)
+  // Wolves drop a story that has fallen through. Whoever clings to it wants something else.
+  for (const liar of liars) add(liar, isShameless(facts, liar) ? 1 : 4)
   // Claims repeat across rounds, so only the latest word per speaker and target counts.
   const latest = new Map(facts.claims.map((c) => [`${c.speaker}:${c.target}`, c]))
-  for (const c of latest.values()) add(c.target, (c.isWolf ? 1.5 : -1) * credibility(c.speaker) * (1 - personality.paranoia * 0.4))
+  for (const c of latest.values()) add(c.target, (c.isWolf ? 2 : -1.6) * credibility(c.speaker) * (1 - personality.paranoia * 0.4))
+
+  if (!isWolf(view.role)) for (const c of latest.values()) if (c.target === me && !c.isWolf && mayBeSeer(facts, c.speaker)) add(c.speaker, -RIGHT_ABOUT_ME)
+
+  // Killing whoever named you is a poor way to look innocent.
+  for (const { day, victim } of facts.victims) {
+    for (const c of latest.values()) if (c.speaker === victim && c.isWolf && c.day === day - 1) add(c.target, 0.8 * credibility(victim))
+  }
 
   // Saying the same thing again the same day adds nothing.
-  const heard = new Set<string>()
+  const heard = new Map<string, Set<number>>()
   for (const { day, speaker, intent } of facts.said) {
-    const key = `${day}:${speaker}:${intent.type}:${'target' in intent ? intent.target : intent.type === 'side' ? intent.against : ''}`
-    if (speaker === me || heard.has(key)) continue
-    heard.add(key)
+    if (speaker === me) continue
+    const about = 'target' in intent ? intent.target : intent.type === 'side' ? intent.against : NOBODY
+    const key = (day * SEATS + speaker) * SEATS + about
+    const same = heard.get(intent.type) ?? new Set<number>()
+    if (same.has(key)) continue
+    heard.set(intent.type, same.add(key))
     if (intent.type === 'accuse') {
       add(intent.target, 0.2)
       if (intent.target === me) add(speaker, 0.3 + personality.paranoia * 0.6)
       if (intent.reason.kind === 'gut') add(speaker, 0.25)
     }
     if (intent.type === 'question') add(intent.target, 0.2)
-    if (intent.type === 'defend') add(intent.target, -0.3)
+    // The word of a friend counts for less.
+    if (intent.type === 'defend') add(intent.target, intent.reason.kind === 'friend' ? -0.12 : -0.3)
     if (intent.type === 'press') add(intent.target, 0.1)
     if (intent.type === 'side') add(intent.against, 0.1)
     if (intent.type === 'dispute') add(intent.target, 0.15)
@@ -51,25 +151,74 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (intent.type === 'deny' && intent.accuser === null) add(speaker, 0.2)
   }
 
+  for (const [wolf, day] of facts.caught) {
+    for (const v of facts.votes) if (v.day === day && v.target === wolf) add(v.voter, -0.6)
+    const friends = facts.said.flatMap((s) =>
+      s.day <= day && ((s.intent.type === 'defend' && s.intent.target === wolf) || (s.intent.type === 'side' && s.intent.with === wolf)) ? [s.speaker] : [],
+    )
+    for (const id of new Set(friends)) add(id, 1.1)
+  }
+  for (const [id, role] of facts.retracted) {
+    if (facts.held.get(id)?.role !== 'villager') continue
+    add(id, OWNED_UP)
+    const left = [...facts.held].filter(([, h]) => h.role === role).map(([other]) => other)
+    if (left.length === 1 && left[0] !== me) add(left[0]!, -UNRIVALLED)
+  }
+  for (const p of view.players) add(p.id, votesWithWolf(facts, p.id).length * WITH_WOLF)
+  // Only one of them can be telling the truth. Whoever really holds the role knows who is lying.
+  for (const role of UNIQUE_ROLES) {
+    // Whoever cannot have the role any more competes with nobody.
+    const claimants = [...facts.held].filter(([id, h]) => h.role === role && !facts.caught.has(id)).map(([id]) => id)
+    if (claimants.length < 2 && view.role !== role) continue
+    for (const id of claimants) {
+      if (id === me) continue
+      // Another seer's lie was already counted above.
+      if (view.role === role) add(id, liars.has(id) || role === 'seer' ? 0 : role === 'jester' ? 0.8 : KNOWN_LIE)
+      else if (claimants.length > 1 && !(role === 'seer' && trusted !== null)) add(id, role === 'jester' ? 0.2 : 0.3)
+    }
+  }
+  // Some read an outburst as guilt, others as the despair of someone wronged.
+  for (const { speaker, intent } of facts.said) {
+    if (speaker === me || intent.type !== 'snap') continue
+    add(speaker, intent.blurt === 'wolf' ? 0.2 + personality.paranoia * 0.7 : (personality.paranoia - 0.5) * 0.6)
+  }
+  // Calling oneself the cub is either the truth or a reckless lie.
+  for (const id of facts.threats.keys()) add(id, facts.dragged.size === 0 ? 1.2 : 0.4)
+
   for (const p of view.players) {
     const was = facts.introduced.get(p.id)
     const now = facts.story.get(p.id)
-    if (was === null && now === undefined) add(p.id, 0.15)
-    if (was && now && was !== now) add(p.id, 0.3)
+    if (was === null && now === undefined && !explained(facts, p.id, 'hid_role')) add(p.id, 0.15)
+    for (const { kind } of habitsOf(facts, p.id)) if (kind !== 'dodged' || !explained(facts, p.id, kind)) add(p.id, HABIT[kind] ?? 0)
+    // Hiding a power on the first morning is only sensible.
+    if (was && now && was !== now) add(p.id, now === 'seer' || now === 'bodyguard' ? 0.1 : 0.4)
   }
 
   for (const v of facts.votes) {
     if (v.voter === me) continue
     if (v.target === me) add(v.voter, 0.3 + personality.paranoia * 0.5)
-    if (facts.notWolf.has(v.target)) add(v.voter, 0.25)
+    if (facts.notWolf.has(v.target)) add(v.voter, 0.35)
   }
-  for (const p of view.players) add(p.id, mismatches(facts, p.id).length * 0.8)
+  for (const p of view.players) add(p.id, mismatches(facts, p.id).length * MISMATCH[view.mode])
   for (const { victim } of facts.victims) {
     for (const s of facts.said) {
-      if (s.speaker === victim && s.intent.type === 'accuse') add(s.intent.target, 0.7)
+      if (s.speaker === victim && s.intent.type === 'accuse') add(s.intent.target, CONVENIENT[view.mode])
     }
   }
 
+  const friend = facts.friendOf.get(me)
+  if (friend !== undefined) {
+    const turned = facts.forsaken.has(me)
+    add(friend, (turned ? BETRAYED : 0) - (turned ? BOND.broken : BOND.whole))
+    const lost = facts.expelled.get(friend)
+    if (lost !== undefined) for (const v of facts.votes) if (v.day === lost && v.target === friend && v.voter !== me) add(v.voter, GRUDGE)
+  }
+  for (const [id, other] of facts.friendOf) {
+    if (id === me || other === me) continue
+    if (facts.caught.has(other)) add(id, BAD_COMPANY)
+    else if (facts.forsaken.has(id)) add(id, FORSAKEN)
+  }
+  for (const id of view.pack ?? []) add(id, -KIN)
   for (const r of view.seerResults ?? []) score[r.target] = r.isWolf ? KNOWN : -KNOWN
   // The wolf never attacks itself, so whoever the guard saved is innocent.
   if (view.bodyguard?.save) score[view.bodyguard.save.target] = -KNOWN

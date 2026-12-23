@@ -1,14 +1,17 @@
 import type { Personality } from '../brain/personality.ts'
 import { stressOf } from '../brain/stress.ts'
 import { publicGame, ROLE_SETS } from '../engine/game.ts'
-import type { Difficulty, PlayerId, Role, Round, Vote, Winner } from '../engine/types.ts'
+import type { Difficulty, FriendPair, PlayerId, Role, Round, Vote, Winner } from '../engine/types.ts'
 import { curate, MAX_ATTEMPTS } from '../sim/curate.ts'
 import type { PlayedGame, Thought } from '../sim/play.ts'
 import { findClues, type Clue } from './clues.ts'
+import { tiesOf, type Tie } from './ties.ts'
 
 /** One thing the audience sees happen. */
 export type FeedItem =
   | { readonly kind: 'meeting' }
+  /** A line of the night chat. Null stands where a name was. It must never say who wrote it or whom it names. */
+  | { readonly kind: 'whisper'; readonly day: number; readonly alone: boolean; readonly words: readonly (string | null)[] }
   | { readonly kind: 'dawn'; readonly day: number; readonly died: PlayerId | null }
   | {
       readonly kind: 'speech'
@@ -19,8 +22,11 @@ export type FeedItem =
       readonly vote: PlayerId | null
       /** Percentage points of stress gained since the speaker last spoke. Zero when it fell. */
       readonly rise: number
+      /** Lost control with this line. */
+      readonly snapped: boolean
     }
-  | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null }
+  | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null; readonly guilty: boolean | null }
+  | { readonly kind: 'drag'; readonly day: number; readonly by: PlayerId; readonly victim: PlayerId }
   | { readonly kind: 'over' }
 
 export interface TimelineEntry {
@@ -44,6 +50,8 @@ export interface Reveal {
   readonly guess: readonly Role[]
   readonly clues: readonly Clue[]
   readonly timeline: readonly TimelineEntry[]
+  /** The night chat with its names back in. */
+  readonly chat: readonly { readonly day: number; readonly by: PlayerId; readonly text: string }[]
 }
 
 /** Temperament in percent. It is drawn apart from the roles, so it may be shown during the game. */
@@ -54,10 +62,13 @@ export interface Session {
   readonly seed: string
   readonly difficulty: Difficulty
   readonly players: readonly { readonly id: PlayerId; readonly name: string; readonly traits: Traits }[]
+  readonly friends: readonly FriendPair[]
   readonly roleCounts: Readonly<Record<Role, number>>
   readonly feed: readonly FeedItem[]
   /** Stress in percent, by feed position and then player. Worked out from public events and temperament only. */
   readonly stress: readonly (readonly number[])[]
+  /** Who has stood for or against whom, going by the first `count` items of the feed. */
+  ties(count: number): readonly Tie[]
   submit(guess: readonly Role[]): Reveal
 }
 
@@ -66,19 +77,19 @@ export type OpenedCase =
   | { readonly found: false; readonly attempts: number }
 
 export function countRoles(roles: readonly (Role | null)[]): Record<Role, number> {
-  const counts: Record<Role, number> = { wolf: 0, seer: 0, bodyguard: 0, jester: 0, villager: 0 }
+  const counts: Record<Role, number> = { wolf: 0, cub: 0, seer: 0, bodyguard: 0, jester: 0, villager: 0 }
   for (const role of roles) if (role) counts[role]++
   return counts
 }
 
-export const roleCountsFor = (difficulty: Difficulty) => countRoles(ROLE_SETS[difficulty === 'easy' ? 'easy' : 'full'])
+export const roleCountsFor = (difficulty: Difficulty) => countRoles(ROLE_SETS[difficulty])
 
 export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX_ATTEMPTS): OpenedCase {
   const result = curate(seed, difficulty, maxAttempts)
   if (!result.found) return result
   const { game } = result
   const roleCounts = roleCountsFor(difficulty)
-  const stress = stressLevels(game)
+  const { feed, stress, heard } = showOf(game)
   let answered = false
 
   return {
@@ -87,13 +98,15 @@ export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX
       seed,
       difficulty,
       players: game.state.players.map(({ id, name }) => ({ id, name, traits: traitsOf(game.personalities[id]!) })),
+      friends: game.state.friends,
       roleCounts,
-      feed: feedOf(game, stress),
+      feed,
       stress,
+      ties: (count) => tiesOf(game.state.events.slice(0, heard[count - 1])),
       submit(guess) {
         if (answered) throw new Error('an answer was already submitted')
         const counts = countRoles(guess)
-        if (guess.length !== 8 || Object.entries(roleCounts).some(([role, n]) => counts[role as Role] !== n)) {
+        if (guess.length !== game.state.players.length || Object.entries(roleCounts).some(([role, n]) => counts[role as Role] !== n)) {
           throw new Error('the answer must use every role exactly as often as the game does')
         }
         answered = true
@@ -112,6 +125,29 @@ const traitsOf = ({ boldness, paranoia, talkative, deceit }: Personality): Trait
   deceit: percent(deceit),
 })
 
+interface Show {
+  readonly feed: readonly FeedItem[]
+  /** By feed position: everyone's stress, and how many public events have happened. */
+  readonly stress: readonly (readonly number[])[]
+  readonly heard: readonly number[]
+}
+
+/** The night chat is no public event, so it goes in between without moving anyone's stress. */
+function showOf(game: PlayedGame): Show {
+  const levels = stressLevels(game)
+  const items = feedOf(game, levels)
+  const show = [{ item: { kind: 'meeting' } as FeedItem, heard: 0 }]
+  items.forEach((item, index) => {
+    if (item.kind === 'dawn') {
+      const tonight = game.whispers.filter((w) => w.day === item.day)
+      const alone = new Set(tonight.map((w) => w.by)).size === 1
+      for (const { words } of tonight) show.push({ item: { kind: 'whisper', day: item.day, alone, words: words.map((w) => (typeof w === 'number' ? null : w)) }, heard: index })
+    }
+    show.push({ item, heard: index + 1 })
+  })
+  return { feed: show.map((s) => s.item), stress: show.map((s) => levels[s.heard]!), heard: show.map((s) => s.heard) }
+}
+
 /** One row for the meeting, then one after each event. Players who have left keep their last level. */
 function stressLevels({ state, personalities }: PlayedGame): number[][] {
   const game = publicGame(state)
@@ -120,6 +156,7 @@ function stressLevels({ state, personalities }: PlayedGame): number[][] {
   game.events.forEach((event, index) => {
     if (event.type === 'dawn') gone.add(event.died)
     if (event.type === 'vote') gone.add(event.eliminated)
+    if (event.type === 'drag') gone.add(event.victim)
     const soFar = { ...game, events: game.events.slice(0, index + 1) }
     rows.push(personalities.map((p, id) => (gone.has(id) ? rows[index]![id]! : percent(stressOf(soFar, id, p)))))
   })
@@ -134,7 +171,7 @@ function feedOf({ state, lines }: PlayedGame, stress: readonly (readonly number[
     lastSpoke.set(speaker, now)
     return Math.max(0, now - before)
   }
-  const feed = state.events.map((event, index): FeedItem => {
+  return state.events.map((event, index): FeedItem => {
     switch (event.type) {
       case 'dawn':
         return { kind: 'dawn', day: event.day, died: event.died }
@@ -146,15 +183,17 @@ function feedOf({ state, lines }: PlayedGame, stress: readonly (readonly number[
           speaker: event.speaker,
           text: lines[line++]!.text,
           vote: event.intent.type === 'vote' ? event.intent.target : null,
+          snapped: event.intent.type === 'snap',
           rise: riseOf(event.speaker, stress[index + 1]![event.speaker]!),
         }
       case 'vote':
-        return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated }
+        return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated, guilty: event.wolf }
+      case 'drag':
+        return { kind: 'drag', day: event.day, by: event.by, victim: event.victim }
       case 'gameOver':
         return { kind: 'over' }
     }
   })
-  return [{ kind: 'meeting' }, ...feed]
 }
 
 function revealOf(game: PlayedGame, guess: readonly Role[]): Reveal {
@@ -162,8 +201,11 @@ function revealOf(game: PlayedGame, guess: readonly Role[]): Reveal {
   const roles = state.players.map((p) => p.role)
   const correct = roles.filter((role, id) => role === guess[id]).length
   const clues = findClues(publicGame(state), roles)
-  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, timeline: timelineOf(game, clues) }
+  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, timeline: timelineOf(game, clues), chat: chatOf(game) }
 }
+
+const chatOf = ({ state, whispers }: PlayedGame): Reveal['chat'] =>
+  whispers.map(({ day, by, words }) => ({ day, by, text: words.map((w) => (typeof w === 'number' ? state.players[w]!.name : w)).join('') }))
 
 function timelineOf({ state, lines, thoughts }: PlayedGame, clues: readonly Clue[]): TimelineEntry[] {
   const marked = new Set(clues.flatMap((c) => c.events))
@@ -184,6 +226,7 @@ function timelineOf({ state, lines, thoughts }: PlayedGame, clues: readonly Clue
       push(spoken[line]!, clue, lines[line]!.text)
       line++
     }
+    if (event.type === 'drag') for (const t of thoughts) if (t.kind === 'drag' && t.day === event.day) push(t, clue)
     if (event.type === 'vote') {
       entries.push({ kind: 'result', day: event.day, player: null, target: event.eliminated, text: null, thought: null, stress: null, clue })
     }

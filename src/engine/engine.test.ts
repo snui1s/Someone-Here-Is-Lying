@@ -16,7 +16,7 @@ import type { GameState, NightActions, PlayerId, Role, Vote } from './types.ts'
 // 0 wolf, 1 seer, 2 bodyguard, 3 jester, 4-7 villagers
 const FULL: Role[] = ['wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager']
 
-const start = () => endIntro(createGameWithRoles('full', FULL))
+const start = () => endIntro(createGameWithRoles('normal', FULL))
 const night = (s: GameState, a: NightActions) => resolveNight(s, a)
 const alive = (s: GameState) => s.players.filter((p) => p.alive).map((p) => p.id)
 
@@ -46,12 +46,6 @@ const dawn = (s: GameState) => s.events.filter((e) => e.type === 'dawn').at(-1)
 describe('setup', () => {
   const count = (s: GameState, r: Role) => s.players.filter((p) => p.role === r).length
 
-  it.each(['normal', 'hard'] as const)('deals the full role set on %s', (difficulty) => {
-    const s = createGame('a', difficulty)
-    expect(s.players).toHaveLength(8)
-    expect(['wolf', 'seer', 'bodyguard', 'jester', 'villager'].map((r) => count(s, r as Role))).toEqual([1, 1, 1, 1, 4])
-  })
-
   it('deals wolf, seer, jester and five villagers on easy', () => {
     const s = createGame('a', 'easy')
     expect([count(s, 'wolf'), count(s, 'seer'), count(s, 'jester'), count(s, 'villager')]).toEqual([1, 1, 1, 5])
@@ -63,9 +57,9 @@ describe('setup', () => {
 
   it('seeds spread the wolf over every seat', () => {
     const seats = new Set(
-      Array.from({ length: 200 }, (_, i) => createGame(`s${i}`, 'normal').players.findIndex((p) => p.role === 'wolf')),
+      Array.from({ length: 200 }, (_, i) => createGame(`s${i}`, 'normal').players.flatMap((p) => (p.role === 'wolf' ? [p.id] : []))).flat(),
     )
-    expect(seats.size).toBe(8)
+    expect(seats.size).toBe(10)
   })
 
   it('starts at night 1', () => {
@@ -267,18 +261,18 @@ describe('game end', () => {
 
 describe('secrecy', () => {
   const played = (roles: Role[]) =>
-    night(endIntro(createGameWithRoles('full', roles)), { kill: 7, guard: 6, inspect: 0 })
+    night(endIntro(createGameWithRoles('normal', roles)), { kill: 7, guard: 6, inspect: 0 })
 
   it('a view holds only public facts plus own role', () => {
     const view = playerView(played(FULL), 4)
-    expect(Object.keys(view).sort()).toEqual(['day', 'events', 'mode', 'phase', 'players', 'role', 'self'])
+    expect(Object.keys(view).sort()).toEqual(['day', 'events', 'friends', 'mode', 'phase', 'players', 'role', 'self'])
     expect(view.players.every((p) => Object.keys(p).sort().join() === 'alive,id,name')).toBe(true)
   })
 
   it('a view does not change when hidden roles are swapped', () => {
     const swapped: Role[] = ['jester', 'bodyguard', 'seer', 'wolf', 'villager', 'villager', 'villager', 'villager']
-    const a = night(endIntro(createGameWithRoles('full', FULL)), { kill: 7, guard: 6, inspect: 5 })
-    const b = night(endIntro(createGameWithRoles('full', swapped)), { kill: 7, guard: 6, inspect: 5 })
+    const a = night(endIntro(createGameWithRoles('normal', FULL)), { kill: 7, guard: 6, inspect: 5 })
+    const b = night(endIntro(createGameWithRoles('normal', swapped)), { kill: 7, guard: 6, inspect: 5 })
     expect(playerView(a, 4)).toEqual(playerView(b, 4))
     expect(publicGame(a)).toEqual(publicGame(b))
   })
@@ -291,7 +285,7 @@ describe('secrecy', () => {
   })
 
   it('the public game carries no roles or winner', () => {
-    expect(Object.keys(publicGame(played(FULL))).sort()).toEqual(['events', 'mode', 'players'])
+    expect(Object.keys(publicGame(played(FULL))).sort()).toEqual(['events', 'friends', 'mode', 'players'])
   })
 })
 

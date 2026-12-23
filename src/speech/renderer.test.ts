@@ -12,7 +12,7 @@ const says = (speaker: number, intent: SpeechIntent, day = 2): Heard => ({ speak
 function many(intent: SpeechIntent, speaker = 0, heard: readonly Heard[] = [], stress = 0): string[] {
   return Array.from({ length: 100 }, (_, i) =>
     new TemplateRenderer(createRng(`s${i}`, 'speech')).render(intent, {
-      speaker, day: 2, heard, stress, living: 7, died: null, names: NAMES, personality: createPersonalities(`p${i}`, 'normal')[speaker]!,
+      speaker, day: 2, heard, stress, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities(`p${i}`, 'normal')[speaker]!,
     }),
   )
 }
@@ -63,15 +63,15 @@ describe('building on what others said', () => {
 it('does not make the same point twice while another is left', () => {
   const renderer = new TemplateRenderer(createRng('twice', 'speech'))
   const lines = [2, 4, 5].map((speaker) =>
-    renderer.render({ type: 'accuse', target: 1, reason: { kind: 'quiet' } }, { speaker, day: 2, heard: [], stress: 0, living: 7, died: null, names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! }),
+    renderer.render({ type: 'accuse', target: 1, reason: { kind: 'quiet' } }, { speaker, day: 2, heard: [], stress: 0, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! }),
   )
   for (const point of ['หลายรอบ', 'กลางๆ', 'ตั้งนาน', 'แทงกั๊ก']) expect(lines.filter((l) => l.includes(point)).length).toBeLessThanOrEqual(1)
 })
 
 describe('voices', () => {
-  it('makes the eight characters sound different', () => {
-    const vocabularies = NAMES.map((_, id) => new Set(many({ type: 'accuse', target: (id + 1) % 8, reason: { kind: 'quiet' } }, id).map((l) => l.replaceAll(NAMES[(id + 1) % 8]!, '_'))))
-    for (let a = 0; a < 8; a++) for (let b = a + 1; b < 8; b++) {
+  it('makes every character sound different', () => {
+    const vocabularies = NAMES.map((_, id) => new Set(many({ type: 'accuse', target: (id + 1) % NAMES.length, reason: { kind: 'quiet' } }, id).map((l) => l.replaceAll(NAMES[(id + 1) % NAMES.length]!, '_'))))
+    for (let a = 0; a < NAMES.length; a++) for (let b = a + 1; b < NAMES.length; b++) {
       const shared = [...vocabularies[a]!].filter((l) => vocabularies[b]!.has(l)).length
       expect(shared / vocabularies[a]!.size).toBeLessThan(0.35)
     }
@@ -104,7 +104,7 @@ describe('wording', () => {
   it('has clean spacing and no stacked particles', () => {
     for (let i = 0; i < 60; i++) for (const { text } of playGame(`w${i}`, 'normal').lines) {
       expect(text).toBe(text.trim())
-      expect(text).not.toMatch(/ {2}|undefined|(นะ|น้า|อะ|จ้ะ|จ๊ะ|ครับ|ค่ะ|คะ) ?(นะ|น้า|อะ|จ้ะ|ค่ะ)( |$)/)
+      expect(text).not.toMatch(/ {2}|undefined|(นะ|น้า|อะ|จ้ะ|จ๊ะ|ครับ|ค่ะ|คะ) ?(นะ|น้า|อะ|จ้ะ|ค่ะ)( |$)|แล้วแล้ว/)
     }
   })
 })
@@ -144,9 +144,24 @@ it('has enough to say for a long game, even for characters without particles', (
     const renderer = new TemplateRenderer(createRng('long', 'speech'))
     const lines = Array.from({ length: 8 }, (_, i) => {
       const speaker = i % 2 === 0 ? 2 : 4
-      return renderer.render(intent, { speaker, day: 2, heard: [], stress: 0, living: 7, died: null, names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! })
+      return renderer.render(intent, { speaker, day: 2, heard: [], stress: 0, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! })
     })
     expect(new Set(lines).size).toBe(8)
+  }
+})
+
+it('lets the character of fewest words say the same thing a dozen times without running out', () => {
+  const accused: Heard[] = [says(1, { type: 'accuse', target: 3, reason: { kind: 'gut' } })]
+  const intents: SpeechIntent[] = [
+    { type: 'defend', target: 3, reason: { kind: 'gut' } }, { type: 'side', with: 1, against: 3 }, { type: 'dispute', target: 1, role: 'seer' },
+    { type: 'accept', target: 1 }, { type: 'deny', accuser: 1, also: [3, 4] }, { type: 'press', target: 1, reason: { kind: 'gut' } },
+  ]
+  for (const intent of intents) {
+    const renderer = new TemplateRenderer(createRng('stubborn', 'speech'))
+    const lines = Array.from({ length: 12 }, () =>
+      renderer.render(intent, { speaker: 2, day: 2, heard: accused, stress: 0, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[2]! }),
+    )
+    expect(new Set(lines).size).toBe(12)
   }
 })
 
@@ -238,6 +253,37 @@ describe('sounding like people talking', () => {
   })
 })
 
+it('gives every character an outburst of their own', () => {
+  const outbursts = NAMES.map((_, id) => many({ type: 'snap', target: (id + 1) % NAMES.length, blurt: null }, id, [], 1))
+  const starts = outbursts.map((lines) => new Set(lines.map((l) => l.slice(0, 8))))
+  for (let a = 0; a < NAMES.length; a++) for (let b = a + 1; b < NAMES.length; b++) expect([...starts[a]!].some((s) => starts[b]!.has(s))).toBe(false)
+  for (const line of many({ type: 'snap', target: 1, blurt: 'wolf' }, 0, [], 1)) expect(line).toContain('หมาป่า')
+  for (const line of many({ type: 'snap', target: 1, blurt: 'seer' }, 0, [], 1)) expect(line).toContain('ผู้หยั่งรู้')
+})
+
+it('does not claim to agree with someone who only asked a question', () => {
+  const asked = says(5, { type: 'question', target: 1, reason: { kind: 'gut' } })
+  for (const line of many({ type: 'accuse', target: 1, reason: { kind: 'gut' } }, 0, [asked])) expect(line).not.toContain('ฟ้าใส')
+})
+
+it('owns up to a mistake only if there was one', () => {
+  const credit: SpeechIntent = { type: 'credit', target: 7, wolf: 3 }
+  const before = says(0, { type: 'accuse', target: 7, reason: { kind: 'followed', day: 1, against: 3 } }, 1)
+  for (const line of many(credit, 0, [before])) expect(line).not.toMatch(/ผิดเอง|ผิดไป|ไม่น่าไปค้าน/)
+  for (const line of many(credit, 0, [says(0, { type: 'dispute', target: 7, role: 'seer' }, 1)])) expect(line).toMatch(/ผิดเอง|ผิดไป|ไม่น่าไปค้าน/)
+})
+
+it('always has something to say to two people, even when the topic is one of them', () => {
+  const heard: Heard[] = [says(3, { type: 'side', with: 1, against: 0 }), says(1, { type: 'accuse', target: 0, reason: { kind: 'same_role', role: 'seer', with: 3 } })]
+  for (const kind of ['same_role', 'seer_said', 'cosy', 'false_claim'] as const) {
+    const reason = ({ same_role: { kind, role: 'seer', with: 3 }, seer_said: { kind, by: 3 }, cosy: { kind, with: 3 }, false_claim: { kind, about: 3 } } as const)[kind] as Reason
+    for (const line of many({ type: 'deny', accuser: 1, also: [3] }, 0, [heard[0]!, says(1, { type: 'accuse', target: 0, reason })])) {
+      expect(line.replace(/มะลิ|ใบเตย|กับ| /g, '').length, line).toBeGreaterThan(5)
+      expect(line.split('ใบเตย').length, line).toBe(2)
+    }
+  }
+})
+
 describe('stress in the voice', () => {
   const attack = [says(1, { type: 'accuse', target: 0, reason: { kind: 'gut' } }), says(0, { type: 'deny', accuser: 1 }), says(1, { type: 'press', target: 0, reason: { kind: 'gut' } })]
   const outburst = /ไม่รู้จะพูดอะไรแล้ว|ต้องเป็นผมด้วย|โมโห|เสียใจทีหลัง|พอเถอะครับ|โอ๊ย|ไม่ใช่นะครับ/
@@ -251,7 +297,7 @@ describe('stress in the voice', () => {
   })
 
   it('never says the same thing twice in one line', () => {
-    for (let speaker = 0; speaker < 8; speaker++) for (const line of many({ type: 'deny', accuser: (speaker + 1) % 8 }, speaker, attack.map((h) => ({ ...h, speaker: h.speaker === 0 ? speaker : (speaker + 1) % 8, intent: 'target' in h.intent ? { ...h.intent, target: speaker } : { type: 'deny' as const, accuser: (speaker + 1) % 8 } })), 0.95)) {
+    for (let speaker = 0; speaker < NAMES.length; speaker++) for (const line of many({ type: 'deny', accuser: (speaker + 1) % NAMES.length }, speaker, attack.map((h) => ({ ...h, speaker: h.speaker === 0 ? speaker : (speaker + 1) % NAMES.length, intent: 'target' in h.intent ? { ...h.intent, target: speaker } : { type: 'deny' as const, accuser: (speaker + 1) % NAMES.length } })), 0.95)) {
       const words = line.split(' ').filter((w) => w.length > 8)
       expect(new Set(words).size, line).toBe(words.length)
     }
@@ -271,17 +317,19 @@ describe('stress in the voice', () => {
     for (let i = 0; i < 300; i++) {
       const { state, lines } = playGame(`clock${i}`, 'normal')
       let line = 0
-      let living = 8
+      let living = 10
+      let wolves = 2
       const clocks = new Set<string>()
       state.events.forEach((event) => {
         if ((event.type === 'dawn' && event.died !== null) || (event.type === 'vote' && event.eliminated !== null)) living--
+        if (event.type === 'vote' && event.wolf) wolves--
         if (event.type !== 'speech') return
         const { text } = lines[line++]!
         if (/พลาดอีกทีคือจบ|เหลือน้อยลงทุกที|เหลือกันแค่/.test(text)) {
           expect(clocks.has(text.slice(0, 12)), text).toBe(false)
           clocks.add(text.slice(0, 12))
         }
-        if (/พลาดอีกทีคือจบ/.test(text)) expect(living).toBeLessThanOrEqual(4)
+        if (/พลาดอีกทีคือจบ/.test(text)) expect(living - 2).toBeLessThanOrEqual(wolves * 2)
         const count = /เหลือกันแค่ (\d) คน/.exec(text)?.[1]
         if (count !== undefined) expect(Number(count)).toBe(living)
         if (/ไม่มีใครช่วยตรวจแล้ว|เปิดตัวแล้วก็โดนฆ่า|เป็นผู้หยั่งรู้ก็ตายแล้ว/.test(text)) {

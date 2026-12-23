@@ -1,4 +1,5 @@
-import { mismatches, readFacts } from '../brain/facts.ts'
+import { claimedIn, mismatches, readFacts } from '../brain/facts.ts'
+import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PublicGame, Role } from '../engine/types.ts'
 
 export interface Clue {
@@ -21,7 +22,9 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
   const speeches = game.events.flatMap((e, index) => (e.type === 'speech' ? [{ ...e, index }] : []))
   const deaths = game.events.flatMap((e, index) => (e.type === 'dawn' ? [{ ...e, index }] : []))
   const voteIndex = (day: number) => game.events.findIndex((e) => e.type === 'vote' && e.day === day)
-  const wolf = roles.indexOf('wolf')
+  const votes = game.events.flatMap((e, index) => (e.type === 'vote' ? [{ ...e, index }] : []))
+  const drags = game.events.flatMap((e, index) => (e.type === 'drag' ? [{ ...e, index }] : []))
+  const pack = roles.flatMap((role, id) => (isWolf(role) ? [id] : []))
 
   const about = (player: PlayerId): Omit<Clue, 'player' | 'role'>[] => {
     const found: Omit<Clue, 'player' | 'role'>[] = []
@@ -29,19 +32,21 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
     const own = speeches.filter((s) => s.speaker === player)
     const role = roles[player]!
 
-    const endIndex = game.events.length - 2
-    const end = game.events[endIndex]!
-    const survivors = facts.alive
-    if (end.type === 'vote' && end.eliminated === player && survivors.length > 2) {
-      add(`เกมจบทันทีที่ ${name(player)} โดนโหวตออก ทั้งที่ยังเหลือ ${survivors.length} คน คนนี้จึงเป็นได้แค่หมาป่าหรือตัวตลก`, endIndex)
+    const out = votes.find((v) => v.eliminated === player)
+    const drag = drags.find((d) => d.by === player)
+    if (drag) add(`โดนโหวตออกแล้วลาก ${name(drag.victim)} ตายไปด้วย มีแค่ลูกหมาป่าที่ทำได้`, drag.index)
+    else if (out?.wolf) add(`โดนโหวตออกวันที่ ${out.day} แล้วประกาศว่าเป็นหมาป่า`, out.index)
+    if (role === 'jester' && out && out.index === game.events.length - 2) {
+      add(`เกมจบทันทีที่ ${name(player)} โดนโหวตออก ทั้งที่ไม่ใช่หมาป่า คนนี้จึงเป็นตัวตลก`, out.index)
     }
-    if (role === 'wolf' && survivors.length === 2 && survivors.includes(player)) {
-      add(`เกมจบตอนเหลือ ${survivors.map(name).join(' กับ ')} แปลว่าหมาป่าน่าจะยังรอดอยู่`, endIndex)
+    const wolvesLeft = pack.filter((id) => facts.alive.includes(id)).length
+    if (isWolf(role) && facts.alive.includes(player) && wolvesLeft * 2 >= facts.alive.length) {
+      add(`เกมจบตอนเหลือ ${facts.alive.map(name).join(', ')} แปลว่าหมาป่าที่เหลืออยู่ในกลุ่มนี้`, game.events.length - 2)
     }
 
     const claims = own.flatMap((s) => (s.intent.type === 'claim_result' ? [{ ...s.intent, index: s.index, day: s.day }] : []))
     const lie = claims.find((c) => c.isWolf && facts.notWolf.has(c.target))
-    if (lie) add(`อ้างผลตรวจว่า ${name(lie.target)} เป็นหมาป่า แต่ ${name(lie.target)} ออกไปแล้วเกมยังไม่จบ คำอ้างนี้จึงเป็นเท็จ`, lie.index)
+    if (lie) add(`อ้างผลตรวจว่า ${name(lie.target)} เป็นหมาป่า แต่ ${name(lie.target)} ไม่ใช่ คำอ้างนี้จึงเป็นเท็จ`, lie.index)
 
     if (role === 'seer') {
       if (claims.length > 0) {
@@ -49,22 +54,41 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
         add(`อ้างผลตรวจ ${claims.length} ครั้ง และไม่มีข้อไหนขัดกับเหตุการณ์ในเกม`, ...claims.map((c) => c.index))
         if (killed) add(`เปิดตัวแล้วโดนฆ่าในคืนที่ ${killed.day} เหมือนหมาป่ากลัวคนนี้`, killed.index)
       }
-      const chased = own.filter((s) => s.intent.type === 'accuse' && s.intent.target === wolf)
-      if (chased.length > 0) add(`กล่าวหา ${name(wolf)} ${chased.length} ครั้ง`, ...chased.map((s) => s.index))
+      for (const wolf of pack) {
+        const chased = own.filter((s) => s.intent.type === 'accuse' && s.intent.target === wolf)
+        if (chased.length > 0) add(`กล่าวหา ${name(wolf)} ${chased.length} ครั้ง`, ...chased.map((s) => s.index))
+      }
       const shielded = own.find((s) => s.intent.type === 'defend' && s.intent.reason.kind === 'gut')
       if (shielded?.intent.type === 'defend') {
         add(`ออกตัวปกป้อง ${name(shielded.intent.target)} โดยไม่บอกเหตุผล เหมือนรู้อะไรมา`, shielded.index)
       }
     }
 
-    if (role === 'wolf' || role === 'jester') {
+    if (isWolf(role)) {
+      const threat = own.find((s) => s.intent.type === 'threaten')
+      if (threat?.intent.type === 'threaten') add(`ขู่ว่าเป็นลูกหมาป่าและจะลาก ${name(threat.intent.target)} ไปด้วย`, threat.index)
+      const favours = own.flatMap(({ intent, day, index }) =>
+        intent.type === 'defend' ? [{ friend: intent.target, day, index }] : intent.type === 'side' ? [{ friend: intent.with, day, index }] : [],
+      )
+      const loyal = favours.find((f) => pack.includes(f.friend))
+      if (loyal) add(`วันที่ ${loyal.day} พูดช่วย ${name(loyal.friend)} ซึ่งเป็นหมาป่าด้วยกัน`, loyal.index)
+    }
+
+    const stood = facts.held.get(player)
+    const rivals = stood?.role === 'bodyguard' ? [...facts.held].flatMap(([id, h]) => (id !== player && h.role === 'bodyguard' ? [id] : [])) : []
+    if (rivals.length > 0) {
+      const claimed = own.find((s) => claimedIn(s.intent) === 'bodyguard')!
+      add(`อ้างเป็นบอดี้การ์ดชนกับ ${rivals.map(name).join(', ')} ซึ่งเป็นจริงได้ไม่เกิน 1 คน`, claimed.index)
+    }
+
+    if (isWolf(role) || role === 'jester') {
       const posing = own.find((s) => s.intent.type === 'claim_role' && s.intent.role === 'jester')
-      if (posing && role === 'wolf') add('อ้างว่าเป็นตัวตลกตอนโดนรุม ซึ่งช่วยให้คนไม่กล้าโหวต', posing.index)
+      if (posing && isWolf(role)) add('อ้างว่าเป็นตัวตลกตอนโดนรุม ซึ่งช่วยให้คนไม่กล้าโหวต', posing.index)
       const rival = claims.length > 0 ? speeches.find((s) => s.speaker !== player && s.intent.type === 'claim_result') : undefined
       if (rival && !lie) add(`อ้างเป็นผู้หยั่งรู้ชนกับ ${name(rival.speaker)} ซึ่งเป็นจริงได้ไม่เกิน 1 คน`, claims[0]!.index, rival.index)
     }
 
-    if (role === 'wolf') {
+    if (isWolf(role)) {
       const accuser = speeches.find((s) => s.speaker !== player && s.intent.type === 'claim_result' && s.intent.isWolf && s.intent.target === player)
       if (accuser) add(`${name(accuser.speaker)} อ้างผลตรวจว่าคนนี้เป็นหมาป่า`, accuser.index)
       const silenced = deaths.find((d) => speeches.some((s) => s.day === d.day - 1 && s.speaker === d.died && s.intent.type === 'accuse' && s.intent.target === player))
@@ -94,7 +118,7 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
       const baseless = own.filter((s) => s.intent.type === 'accuse' && s.intent.reason.kind === 'gut' && s.day > 1)
       if (baseless.length > 0) add('กล่าวหาคนอื่นลอยๆ แม้มีเหตุการณ์ให้อ้างแล้ว', ...baseless.map((s) => s.index))
     }
-    if (role === 'jester' || role === 'wolf') {
+    if (role === 'jester' || isWolf(role)) {
       const [slip] = mismatches(facts, player)
       if (slip) add(`วันที่ ${slip.day} กล่าวหา ${name(slip.said)} แต่ไปโหวต ${name(slip.voted)}`, voteIndex(slip.day))
     }

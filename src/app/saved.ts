@@ -1,3 +1,4 @@
+import { ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, Role } from '../engine/types.ts'
 import type { Notes } from './Notebook.tsx'
 
@@ -10,12 +11,12 @@ export interface SavedGame {
 }
 
 /** Change the number whenever old codes start to give different games. */
-const KEY = 'watched-game-4'
-const DIFFICULTIES: readonly unknown[] = ['easy', 'normal', 'hard'] satisfies Difficulty[]
-const GUESSES: readonly unknown[] = [null, 'wolf', 'seer', 'bodyguard', 'jester', 'villager'] satisfies (Role | null)[]
+const KEY = 'watched-game-13'
+const isDifficulty = (value: unknown): value is Difficulty => value === 'easy' || value === 'normal' || value === 'hard'
+const GUESSES: readonly unknown[] = [null, 'wolf', 'cub', 'seer', 'bodyguard', 'jester', 'villager'] satisfies (Role | null)[]
 
-const isListOf8 = (value: unknown, accepts: (item: unknown) => boolean) =>
-  Array.isArray(value) && value.length === 8 && value.every(accepts)
+const isListOf = (size: number, value: unknown, accepts: (item: unknown) => boolean) =>
+  Array.isArray(value) && value.length === size && value.every(accepts)
 
 function parse(text: string): SavedGame | null {
   let data: unknown
@@ -28,15 +29,15 @@ function parse(text: string): SavedGame | null {
   const { seed, difficulty, count, guesses, texts } = data as Record<string, unknown>
   const valid =
     typeof seed === 'string' &&
-    DIFFICULTIES.includes(difficulty) &&
+    isDifficulty(difficulty) &&
     Number.isInteger(count) &&
     (count as number) >= 1 &&
-    isListOf8(guesses, (g) => GUESSES.includes(g)) &&
-    isListOf8(texts, (t) => typeof t === 'string')
+    isListOf(ROLE_SETS[difficulty].length, guesses, (g) => GUESSES.includes(g)) &&
+    isListOf(ROLE_SETS[difficulty].length, texts, (t) => typeof t === 'string')
   if (!valid) return null
   return {
     seed,
-    difficulty: difficulty as Difficulty,
+    difficulty,
     count: count as number,
     notes: { guesses: guesses as Notes['guesses'], texts: texts as Notes['texts'] },
   }
