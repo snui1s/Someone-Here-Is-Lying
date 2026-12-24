@@ -12,7 +12,7 @@ const says = (speaker: number, intent: SpeechIntent, day = 2): Heard => ({ speak
 function many(intent: SpeechIntent, speaker = 0, heard: readonly Heard[] = [], stress = 0): string[] {
   return Array.from({ length: 100 }, (_, i) =>
     new TemplateRenderer(createRng(`s${i}`, 'speech')).render(intent, {
-      speaker, day: 2, heard, stress, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities(`p${i}`, 'normal')[speaker]!,
+      speaker, day: 2, heard, stress, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: { ...createPersonalities(`p${i}`, 'normal')[speaker]!, wit: 0.5 },
     }),
   )
 }

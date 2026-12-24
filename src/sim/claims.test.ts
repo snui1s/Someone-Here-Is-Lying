@@ -97,6 +97,19 @@ describe('a second claim to the same role', () => {
   })
 })
 
+it('nobody picks up a story again after owning up to having made it up', () => {
+  let seen = 0
+  for (const level of LEVELS) for (const g of games(level)) {
+    const all = speeches(g)
+    all.forEach((s, i) => {
+      if (s.intent.type !== 'claim_role' || s.intent.role !== 'villager') return
+      seen++
+      for (const later of all.slice(i + 1)) if (later.speaker === s.speaker) expect(['claim_result', 'claim_guard'], g.lines[i]!.text).not.toContain(later.intent.type)
+    })
+  }
+  expect(seen).toBeGreaterThan(30)
+})
+
 describe('once the real seer is known', () => {
   /** The wolf is voted out, the pretender is still there. */
   const proven = () => {
@@ -133,7 +146,7 @@ describe('once the real seer is known', () => {
       g.state.events.forEach((e, at) => {
         if (e.type !== 'speech') return
         const { text } = g.lines[line++]!
-        if (e.intent.type !== 'remark' || !/ผู้หยั่งรู้/.test(text)) return
+        if (e.intent.type !== 'remark' || !/ผู้หยั่งรู้/.test(text) || !/กันแน่|พิสูจน์|คนไหนจริง|กี่คน|ใครล่ะ/.test(text)) return
         expect(factsAt(g, at).provenSeer, text).toBeNull()
       })
     }

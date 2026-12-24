@@ -8,6 +8,7 @@ const TRAIT_LABEL: Readonly<Record<keyof Traits, string>> = {
   paranoia: 'ความระแวง',
   talkative: 'ความช่างพูด',
   deceit: 'ความเจ้าเล่ห์',
+  wit: 'ความฉลาด',
 }
 const TRAITS = Object.keys(TRAIT_LABEL) as (keyof Traits)[]
 

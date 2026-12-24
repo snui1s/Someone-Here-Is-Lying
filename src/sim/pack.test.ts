@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { speaksFor } from '../brain/facts.ts'
 import { isWolf } from '../engine/game.ts'
 import type { Difficulty, PublicEvent, Role } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
@@ -41,6 +42,40 @@ describe('lying with a purpose', () => {
   })
 })
 
+describe('a wolf’s vote', () => {
+  /** Every vote a wolf declares, with what was said that day before it. Someone who has just fallen apart votes in anger. */
+  const ballots = () =>
+    (['normal', 'hard'] as const).flatMap((level) =>
+      games(level).slice(0, 250).flatMap((g) =>
+        speeches(g).flatMap((s, i) => {
+          if (s.round !== 'ballot' || s.intent.type !== 'vote' || !pack(g).includes(s.speaker)) return []
+          const today = speeches(g).slice(0, i).filter((e) => e.day === s.day)
+          return today.some((e) => e.speaker === s.speaker && e.intent.type === 'snap') ? [] : [{ g, by: s.speaker, target: s.intent.target, today }]
+        }),
+      ),
+    )
+
+  it('gives up its partner only while nobody else is further ahead', () => {
+    const given = ballots().filter(({ g, target }) => pack(g).includes(target))
+    expect(given.length).toBeGreaterThan(100)
+    for (const { g, target, today } of given) {
+      const votes = (id: number) => today.filter((e) => e.intent.type === 'vote' && e.intent.target === id).length
+      const others = g.state.players.filter((p) => !pack(g).includes(p.id)).map((p) => votes(p.id))
+      expect(votes(target)).toBeGreaterThanOrEqual(Math.max(...others))
+    }
+  })
+
+  it('does not go to someone it spoke up for last, unless something big has come out', () => {
+    const turned = ballots().map(({ by, target, today }) => {
+      const at = today.findLastIndex(({ speaker, intent }) => speaker === by && intent.type !== 'vote' && intent.type !== 'plead' && (('target' in intent && intent.target === target) || (intent.type === 'side' && (intent.with === target || intent.against === target))))
+      if (at < 0 || !speaksFor(today[at]!.intent, target)) return false
+      return !today.slice(at + 1).some(({ speaker, intent }) => (intent.type === 'claim_result' && intent.target === target) || (speaker === target && ['snap', 'claim_role', 'claim_result', 'claim_guard', 'contest'].includes(intent.type)))
+    })
+    expect(turned.length).toBeGreaterThan(1000)
+    expect(turned.filter(Boolean).length / turned.length).toBeLessThan(0.015)
+  })
+})
+
 describe('threats', () => {
   const threats = () => games('hard').flatMap((g) => speeches(g).flatMap((s, i) => (s.intent.type === 'threaten' ? [{ g, s, i, target: s.intent.target }] : [])))
 
@@ -68,7 +103,8 @@ describe('threats', () => {
       const named = before.some((e) => e.intent.type === 'claim_result' && e.intent.isWolf && e.intent.target === s.speaker)
       const against = new Set(before.filter((e) => e.day === s.day && (('target' in e.intent && e.intent.target === s.speaker) || (e.intent.type === 'claim_result' && e.intent.rival === s.speaker))).map((e) => e.speaker))
       const sided = before.filter((e) => e.day === s.day && e.intent.type === 'side' && e.intent.against === s.speaker).length
-      expect(named || against.size + sided >= 3).toBe(true)
+      // A jester who knows the game puts on the act sooner.
+      expect(named || against.size + sided >= (roleOf(g, s.speaker) === 'jester' ? 2 : 3)).toBe(true)
     }
   })
 

@@ -15,6 +15,12 @@ function truthOf(seed: string, difficulty: Difficulty = 'normal') {
   return { roles: result.game.state.players.map((p) => p.role), thoughts: result.game.thoughts, whispers: result.game.whispers, state: result.game.state }
 }
 
+function curateOf(seed: string, difficulty: Difficulty) {
+  const result = curate(seed, difficulty)
+  if (!result.found) throw new Error('expected a game')
+  return result
+}
+
 describe('before the answer', () => {
   it('nothing reachable on the session mentions a role, a thought or a winner', () => {
     const session = open('one')
@@ -81,6 +87,55 @@ describe('the wolves’ night chat', () => {
   })
 })
 
+describe('last words', () => {
+  const moments = (seed: string, difficulty: Difficulty = 'hard') =>
+    open(seed, difficulty).feed.flatMap((item) => (item.kind === 'dawn' || item.kind === 'vote' || item.kind === 'drag' ? [item] : []))
+
+  it('come with the moment someone leaves, and only then', () => {
+    let dragged = 0
+    for (const seed of ['one', 'two', 'three', 'four', 'five', 'six']) {
+      const spoken = moments(seed).flatMap((item) => {
+        const gone = item.kind === 'dawn' ? item.died : item.kind === 'vote' ? item.eliminated : item.victim
+        expect(item.lastWords === null).toBe(gone === null)
+        if (item.kind === 'drag') dragged++
+        return item.lastWords === null ? [] : [item.lastWords]
+      })
+      const { game } = curateOf(seed, 'hard')
+      expect(spoken).toEqual(game.lastWords.map((l) => l.words))
+    }
+    expect(dragged).toBeGreaterThan(0)
+  })
+
+  it('name no killer before the answer, not even as something else in the item', () => {
+    for (const seed of ['one', 'two', 'three', 'four']) {
+      for (const item of moments(seed, 'normal')) {
+        if (item.kind === 'dawn') expect(Object.keys(item).sort()).toEqual(['day', 'died', 'kind', 'lastWords'])
+        for (const { name } of open(seed).players) expect((item.lastWords ?? []).join('')).not.toContain(name)
+      }
+    }
+  })
+
+  it('get the name back once the answer is in, the way the speaker says it', () => {
+    let named = 0
+    for (let i = 0; i < 25; i++) {
+      const { game } = curateOf(`named-${i}`, 'normal')
+      const roles = game.state.players.map((p) => p.role)
+      const milestones = open(`named-${i}`).submit(roles).timeline.filter((t) => t.kind === 'dawn' || t.kind === 'result')
+      const told = milestones.flatMap((t) => (t.lastWords === null ? [] : [t.lastWords]))
+      expect(told).toHaveLength(game.lastWords.length)
+      game.lastWords.forEach(({ words, speaker, event }, index) => {
+        if (!words.includes(null)) return expect(told[index]).toBe(words.join(''))
+        named++
+        const { day } = game.state.events[event]!
+        const killer = game.thoughts.find((t) => t.kind === 'kill' && t.day === day)!.player
+        const title = speaker !== 1 ? '' : killer === 9 ? 'ป้า' : 'พี่'
+        expect(told[index]).toBe(words.map((word) => word ?? title + game.state.players[killer]!.name).join(''))
+      })
+    }
+    expect(named).toBeGreaterThan(3)
+  })
+})
+
 describe('friends and ties', () => {
   it('shows the friendships everyone at the table knows about', () => {
     expect(open('one').friends).toEqual(truthOf('one').state.friends)
@@ -144,9 +199,9 @@ describe('stats', () => {
     })
   })
 
-  it('gives each player four traits in percent', () => {
+  it('gives each player five traits in percent', () => {
     for (const { traits } of open('one').players) {
-      expect(Object.keys(traits).sort()).toEqual(['boldness', 'deceit', 'paranoia', 'talkative'])
+      expect(Object.keys(traits).sort()).toEqual(['boldness', 'deceit', 'paranoia', 'talkative', 'wit'])
       for (const level of Object.values(traits)) expect(Number.isInteger(level) && level >= 0 && level <= 100).toBe(true)
     }
   })

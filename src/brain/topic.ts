@@ -3,7 +3,7 @@ import { claimedIn, fakeSeers, heldRoles, holdersOf, mayBeSeer, struckBy, strike
 
 /** What the whole table is talking about. */
 export interface Topic {
-  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'false_claim' | 'role_claim' | 'attack'
+  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'slipped' | 'false_claim' | 'role_claim' | 'attack'
   readonly subject: PlayerId
   /** Whoever raised it. */
   readonly by: PlayerId
@@ -29,6 +29,8 @@ const CLOSE_TO_WOLF = 5
 const RISKY = 9
 /** Two players laying claim to one role. */
 const CONTESTED = 9
+/** Something slipped out that needs explaining. */
+const SLIPPED = 8.5
 /** How much of a topic is left after each further line. */
 const COOLING = 0.93
 
@@ -131,6 +133,7 @@ function findTopics(facts: Facts, day: number): Topic[] {
     else if (intent.type === 'claim_result' && !intent.isWolf && mayBeSeer(facts, speaker) && underFire(intent.target) && intent.target !== speaker) raise('clearing', intent.target, speaker, CONTESTED, today + offset)
     // An outburst or a threat makes the one who utters it the talk of the table.
     else if (intent.type === 'snap') raise('snapped', speaker, intent.target, weight, today + offset)
+    else if (intent.type === 'deny' && intent.slip) raise('slipped', speaker, speaker, SLIPPED, today + offset)
     else if (intent.type === 'threaten') raise('threat', speaker, intent.target, weight, today + offset)
     else if (target !== null && isAboutRole(intent) && topics.has(`role:${target}`)) raise('same_role', target, speaker, weight, today + offset)
     else if (target !== null && isAboutRole(intent) && topics.has(`role:${speaker}`)) raise('same_role', speaker, target, weight, today + offset)

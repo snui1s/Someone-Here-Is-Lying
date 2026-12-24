@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attackedBy } from '../brain/facts.ts'
+import { attackedBy, strikes } from '../brain/facts.ts'
 import { stressOf } from '../brain/stress.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
 import type { Difficulty, PublicEvent } from '../engine/types.ts'
@@ -78,6 +78,27 @@ describe('breaking down', () => {
     }
     expect(revenge.length).toBeGreaterThan(30)
     expect(share(revenge)).toBeGreaterThan(0.6)
+  })
+
+  it('names someone, or comes from someone who was pushed for all to see', () => {
+    for (const level of LEVELS) for (const { g, at, id, day, intent } of snaps(level)) {
+      if (intent.blurt === null) continue
+      expect(g.state.events.slice(0, at).some((e) => e.type === 'speech' && e.day === day && e.speaker === intent.target && strikes(e.intent, id))).toBe(true)
+    }
+  })
+
+  it('is answered with something about it, not with an old story', () => {
+    const ABOUT = ['snapped', 'blurted_wolf', 'claimed_cub', 'same_role', 'late_claim', 'fake_seer', 'changed_story', 'retracted', 'seer_said']
+    let answers = 0
+    for (const level of LEVELS) for (const { g, at, id, day, intent } of snaps(level)) {
+      const next = g.state.events.slice(at + 1, at + 3).find((e): e is Speech => e.type === 'speech' && e.day === day && e.speaker === intent.target)
+      if (next?.intent.type !== 'accuse' || next.intent.target !== id) continue
+      // Whoever has fallen apart themself hits out at anyone.
+      if (g.state.events.some((e) => isSnap(e) && e.day === day && e.speaker === next.speaker)) continue
+      answers++
+      expect(ABOUT).toContain(next.intent.reason.kind)
+    }
+    expect(answers).toBeGreaterThan(20)
   })
 
   it('stops the table in its tracks', () => {

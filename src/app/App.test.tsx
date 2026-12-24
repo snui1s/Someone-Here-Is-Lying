@@ -186,7 +186,7 @@ describe('coming back after a reload', () => {
   })
 
   it.each(['{', '{}', '{"seed":"x","difficulty":"normal","count":-1,"guesses":[],"texts":[]}'])('ignores damaged data %s', (data) => {
-    localStorage.setItem('watched-game-13', data)
+    localStorage.setItem('watched-game-17', data)
     render(<App />)
     expect(screen.getByRole('button', { name: 'เริ่มดูเกม' })).toBeTruthy()
   })
@@ -218,15 +218,25 @@ describe('small screens', () => {
 
   it('hold the game while something covers it, and wide ones do not', async () => {
     await startGame()
-    fireEvent.click(screen.getByRole('button', { name: 'ใยความสัมพันธ์' }))
-    expect(tab()).toBe('web')
+    fireEvent.click(screen.getByRole('button', { name: 'สายใย' }))
+    expect(document.querySelector('.web')).not.toBeNull()
     expect(screen.getByRole('button', { name: 'เล่นต่อ' })).toBeTruthy()
     cleanup()
     localStorage.clear()
     width(true)
     await startGame()
-    fireEvent.click(screen.getByRole('button', { name: 'ใยความสัมพันธ์' }))
+    fireEvent.click(screen.getByRole('button', { name: 'สายใย' }))
     expect(screen.getByRole('button', { name: 'หยุด' })).toBeTruthy()
+    // There is room for both, so the web stays while the game moves on under it.
+    fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    expect(document.querySelector('.web')).not.toBeNull()
+  })
+
+  it.each(['ถัดไป', 'เล่นต่อ', 'เหตุการณ์', 'สมุดจด'])('%s puts the web away, which would hide it otherwise', async (button) => {
+    await startGame()
+    fireEvent.click(screen.getByRole('button', { name: 'สายใย' }))
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    expect(document.querySelector('.web')).toBeNull()
   })
 
   it.each(['ถัดไป', 'เล่นต่อ'])('%s goes back to the events so none are missed', async (button) => {
@@ -270,19 +280,121 @@ describe('the wolves’ night chat', () => {
   })
 })
 
+describe('last words', () => {
+  const words = () => [...document.querySelectorAll('.feed .last-words')]
+  const step = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+  const last = () => document.querySelector('.feed > li:last-child')!
+
+  it('stand beside whoever left, with a bar where the killer was named', async () => {
+    const { lastWords, state } = truth()
+    await startGame()
+    expect(words()).toHaveLength(0)
+    watchToEnd()
+    expect(words()).toHaveLength(lastWords.length)
+    words().forEach((line, i) => {
+      const { words: parts, speaker, event } = lastWords[i]!
+      expect(line.querySelector('p')!.textContent).toBe(parts.join(''))
+      expect(line.querySelectorAll('.redacted')).toHaveLength(parts.filter((part) => part === null).length)
+      expect(line.closest('.fallen')!.querySelector('strong')!.textContent).toBe(state.players[speaker]!.name)
+      // The table hears those who are voted out. The dead of the night speak to the audience alone.
+      expect(line.textContent!.includes('มีแค่คุณที่ได้ยิน')).toBe(state.events[event]!.type === 'dawn')
+    })
+  })
+
+  it('hold the game long enough to be read', async () => {
+    await startGame()
+    while (!last().querySelector('.last-words')) step()
+    const items = () => document.querySelectorAll('.feed > li').length
+    const before = items()
+    // The stepping left the game running, so this is the wait after the moment itself.
+    await pass(1900)
+    expect(items()).toBe(before)
+    await pass(10_000)
+    expect(items()).toBeGreaterThan(before)
+  })
+
+  it('are in the reveal too, with no bar left', async () => {
+    const { lastWords } = truth()
+    await startGame()
+    watchToEnd()
+    assign(truth().state.players.map((p) => p.role))
+    fireEvent.click(submitButton())
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
+    const told = [...document.querySelectorAll('.timeline .last-words')]
+    expect(told).toHaveLength(lastWords.length)
+    told.forEach((line, i) => {
+      for (const part of lastWords[i]!.words) if (part !== null) expect(line.textContent).toContain(part.trim())
+    })
+    expect(document.querySelector('.redacted')).toBeNull()
+  })
+})
+
+describe('where the game is', () => {
+  const when = () => document.querySelector('.case-id b')!.textContent
+
+  it('is written at the top: which night or day, and how many are left', async () => {
+    const { state } = truth()
+    await startGame()
+    expect(when()).toBe('ก่อนเริ่มเกม')
+    const seen = new Set<string>()
+    watchToEnd(() => seen.add(when()!))
+    expect(seen).toContain('คืนที่ 1 เหลือ 10 คน')
+    const [first] = state.events.filter((e) => e.type === 'dawn')
+    expect(seen).toContain(`วันที่ 1 เหลือ ${first!.type === 'dawn' && first!.died === null ? 10 : 9} คน`)
+    expect(when()).toBe(`จบแล้ว เหลือ ${state.players.filter((p) => p.alive).length} คน`)
+  })
+
+  it('shows who is speaking among the faces at the top', async () => {
+    const { lines, state } = truth()
+    await startGame()
+    const speaking = () => [...document.querySelectorAll('.roster li[data-speaking] .name')].map((n) => n.textContent)
+    expect(speaking()).toEqual([])
+    for (const { speaker } of lines.slice(0, 5)) {
+      fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+      expect(speaking()).toEqual([state.players[speaker]!.name])
+    }
+  })
+})
+
+describe('the start page', () => {
+  it('introduces everyone who will play at the chosen level', () => {
+    render(<App />)
+    const cast = () => within(screen.getByRole('list', { name: 'ตัวละคร' })).getAllByRole('listitem').map((li) => li.textContent)
+    expect(cast()).toEqual(truth().state.players.map((p) => p.name))
+    fireEvent.click(screen.getByRole('radio', { name: /ง่าย/ }))
+    expect(cast()).toHaveLength(8)
+  })
+})
+
 describe('the web of ties', () => {
   const web = () => document.querySelector<HTMLElement>('.web')
-  const openWeb = () => fireEvent.click(screen.getByRole('button', { name: 'ใยความสัมพันธ์' }))
+  const button = () => screen.getByRole('button', { name: 'สายใย' })
+  const openWeb = () => fireEvent.click(button())
 
-  it('takes the place of the notebook, and gives it back with the notes in it', async () => {
+  it('opens from a button at the top and closes from it again, with the notes left as they were', async () => {
     await startGame()
     fireEvent.change(screen.getByLabelText('โน้ตเรื่อง มะลิ'), { target: { value: 'แปลก' } })
+    expect(button().closest('.watch-head')).not.toBeNull()
+    expect(web()).toBeNull()
+    expect(button().getAttribute('aria-expanded')).toBe('false')
     openWeb()
     expect(web()).not.toBeNull()
-    expect(document.querySelector('.notebook')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'สมุดจด' }))
+    expect(button().getAttribute('aria-expanded')).toBe('true')
+    openWeb()
     expect(web()).toBeNull()
     expect(screen.getByDisplayValue('แปลก')).toBeTruthy()
+  })
+
+  it('also closes with its own button or Escape, and hands the focus back', async () => {
+    await startGame()
+    openWeb()
+    fireEvent.click(within(web()!).getByRole('button', { name: 'ปิดสายใย' }))
+    expect(web()).toBeNull()
+    expect(document.activeElement).toBe(button())
+    openWeb()
+    fireEvent.keyDown(within(web()!).getAllByRole('button')[1]!, { key: 'Escape' })
+    expect(web()).toBeNull()
+    expect(document.activeElement).toBe(button())
   })
 
   it('has a thread for every friendship from the start, and more as people talk', async () => {
@@ -292,6 +404,8 @@ describe('the web of ties', () => {
     expect(document.querySelectorAll('.web-board .thread[data-kind="doubt"]')).toHaveLength(0)
     watchToEnd()
     expect(document.querySelectorAll('.web-board .thread[data-kind="doubt"]').length).toBeGreaterThan(0)
+    // Every line on the board stands for a tie. Nothing is there for show.
+    for (const line of document.querySelectorAll('.web-board > svg > :not(defs)')) expect(line.classList.contains('thread')).toBe(true)
   })
 
   it('narrows to one player when picked, spells their ties out, and lets go again', async () => {
@@ -317,6 +431,7 @@ describe('the web of ties', () => {
     openWeb()
     watchToEnd()
     fireEvent.click(submitButton())
+    expect(web()).toBeNull()
     expect(screen.getByRole('alert').textContent).toContain('ยังไม่ได้แปะบท')
   })
 })
@@ -375,7 +490,7 @@ describe('player stats', () => {
       fireEvent.click(button)
       expect(card()!.getAttribute('aria-label')).toBe(nameOn(button))
       expect(card()!.tagName).not.toBe('DIALOG')
-      expect(within(card()!).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['ความเครียด', 'ความกล้า', 'ความระแวง', 'ความช่างพูด', 'ความเจ้าเล่ห์'])
+      expect(within(card()!).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['ความเครียด', 'ความกล้า', 'ความระแวง', 'ความช่างพูด', 'ความเจ้าเล่ห์', 'ความฉลาด'])
       const before = document.querySelectorAll('.feed > li').length
       await pass(20_000)
       expect(document.querySelectorAll('.feed > li').length).toBeGreaterThan(before)

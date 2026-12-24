@@ -4,15 +4,19 @@ import { publicGame, ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, FriendPair, PlayerId, Role, Round, Vote, Winner } from '../engine/types.ts'
 import { curate, MAX_ATTEMPTS } from '../sim/curate.ts'
 import type { PlayedGame, Thought } from '../sim/play.ts'
+import { callsThem } from '../speech/voices.ts'
 import { findClues, type Clue } from './clues.ts'
 import { tiesOf, type Tie } from './ties.ts'
+
+/** What someone said as they left. Null stands where a name was, and must never be filled in here. */
+type LastWords = readonly (string | null)[] | null
 
 /** One thing the audience sees happen. */
 export type FeedItem =
   | { readonly kind: 'meeting' }
   /** A line of the night chat. Null stands where a name was. It must never say who wrote it or whom it names. */
   | { readonly kind: 'whisper'; readonly day: number; readonly alone: boolean; readonly words: readonly (string | null)[] }
-  | { readonly kind: 'dawn'; readonly day: number; readonly died: PlayerId | null }
+  | { readonly kind: 'dawn'; readonly day: number; readonly died: PlayerId | null; readonly lastWords: LastWords }
   | {
       readonly kind: 'speech'
       readonly day: number
@@ -25,8 +29,8 @@ export type FeedItem =
       /** Lost control with this line. */
       readonly snapped: boolean
     }
-  | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null; readonly guilty: boolean | null }
-  | { readonly kind: 'drag'; readonly day: number; readonly by: PlayerId; readonly victim: PlayerId }
+  | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null; readonly guilty: boolean | null; readonly lastWords: LastWords }
+  | { readonly kind: 'drag'; readonly day: number; readonly by: PlayerId; readonly victim: PlayerId; readonly lastWords: LastWords }
   | { readonly kind: 'over' }
 
 export interface TimelineEntry {
@@ -37,6 +41,8 @@ export interface TimelineEntry {
   /** What everyone heard, for speech and declared votes. */
   readonly text: string | null
   readonly thought: string | null
+  /** What the one who left said then, with the killer's name back in. */
+  readonly lastWords: string | null
   /** From 0 to 1. Null where nobody acted. */
   readonly stress: number | null
   readonly clue: boolean
@@ -55,7 +61,7 @@ export interface Reveal {
 }
 
 /** Temperament in percent. It is drawn apart from the roles, so it may be shown during the game. */
-export type Traits = Readonly<Record<'boldness' | 'paranoia' | 'talkative' | 'deceit', number>>
+export type Traits = Readonly<Record<'boldness' | 'paranoia' | 'talkative' | 'deceit' | 'wit', number>>
 
 /** Everything the UI may hold. The secrets stay inside `submit` until it is called. */
 export interface Session {
@@ -118,11 +124,12 @@ export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX
 
 const percent = (share: number) => Math.round(share * 100)
 
-const traitsOf = ({ boldness, paranoia, talkative, deceit }: Personality): Traits => ({
+const traitsOf = ({ boldness, paranoia, talkative, deceit, wit }: Personality): Traits => ({
   boldness: percent(boldness),
   paranoia: percent(paranoia),
   talkative: percent(talkative),
   deceit: percent(deceit),
+  wit: percent(wit),
 })
 
 interface Show {
@@ -163,7 +170,7 @@ function stressLevels({ state, personalities }: PlayedGame): number[][] {
   return rows
 }
 
-function feedOf({ state, lines }: PlayedGame, stress: readonly (readonly number[])[]): FeedItem[] {
+function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (readonly number[])[]): FeedItem[] {
   let line = 0
   const lastSpoke = new Map<PlayerId, number>()
   const riseOf = (speaker: PlayerId, now: number) => {
@@ -171,10 +178,11 @@ function feedOf({ state, lines }: PlayedGame, stress: readonly (readonly number[
     lastSpoke.set(speaker, now)
     return Math.max(0, now - before)
   }
+  const wordsAt = (index: number): LastWords => lastWords.find((l) => l.event === index)?.words ?? null
   return state.events.map((event, index): FeedItem => {
     switch (event.type) {
       case 'dawn':
-        return { kind: 'dawn', day: event.day, died: event.died }
+        return { kind: 'dawn', day: event.day, died: event.died, lastWords: wordsAt(index) }
       case 'speech':
         return {
           kind: 'speech',
@@ -187,9 +195,9 @@ function feedOf({ state, lines }: PlayedGame, stress: readonly (readonly number[
           rise: riseOf(event.speaker, stress[index + 1]![event.speaker]!),
         }
       case 'vote':
-        return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated, guilty: event.wolf }
+        return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated, guilty: event.wolf, lastWords: wordsAt(index) }
       case 'drag':
-        return { kind: 'drag', day: event.day, by: event.by, victim: event.victim }
+        return { kind: 'drag', day: event.day, by: event.by, victim: event.victim, lastWords: wordsAt(index) }
       case 'gameOver':
         return { kind: 'over' }
     }
@@ -207,28 +215,34 @@ function revealOf(game: PlayedGame, guess: readonly Role[]): Reveal {
 const chatOf = ({ state, whispers }: PlayedGame): Reveal['chat'] =>
   whispers.map(({ day, by, words }) => ({ day, by, text: words.map((w) => (typeof w === 'number' ? state.players[w]!.name : w)).join('') }))
 
-function timelineOf({ state, lines, thoughts }: PlayedGame, clues: readonly Clue[]): TimelineEntry[] {
+function timelineOf({ state, lines, thoughts, lastWords }: PlayedGame, clues: readonly Clue[]): TimelineEntry[] {
   const marked = new Set(clues.flatMap((c) => c.events))
   const entries: TimelineEntry[] = []
   let line = 0
   // Lines and the thoughts behind them were recorded together, in the same order.
   const spoken = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
-  const push = (t: Thought, clue: boolean, text: string | null = null) =>
-    entries.push({ kind: t.kind, day: t.day, player: t.player, target: t.target ?? null, text, thought: t.text, stress: t.stress, clue })
+  const wordsAt = (index: number, day: number): string | null => {
+    const last = lastWords.find((l) => l.event === index)
+    if (!last) return null
+    const killer = thoughts.find((t) => t.kind === 'kill' && t.day === day)!.player
+    return last.words.map((word) => word ?? callsThem(last.speaker, killer, state.players[killer]!.name)).join('')
+  }
+  const push = (t: Thought, clue: boolean, text: string | null = null, words: string | null = null) =>
+    entries.push({ kind: t.kind, day: t.day, player: t.player, target: t.target ?? null, text, thought: t.text, lastWords: words, stress: t.stress, clue })
 
   state.events.forEach((event, index) => {
     const clue = marked.has(index)
     if (event.type === 'dawn') {
       for (const kind of ['kill', 'guard', 'inspect'] as const) for (const t of thoughts) if (t.kind === kind && t.day === event.day) push(t, false)
-      entries.push({ kind: 'dawn', day: event.day, player: null, target: event.died, text: null, thought: null, stress: null, clue })
+      entries.push({ kind: 'dawn', day: event.day, player: null, target: event.died, text: null, thought: null, lastWords: wordsAt(index, event.day), stress: null, clue })
     }
     if (event.type === 'speech') {
       push(spoken[line]!, clue, lines[line]!.text)
       line++
     }
-    if (event.type === 'drag') for (const t of thoughts) if (t.kind === 'drag' && t.day === event.day) push(t, clue)
+    if (event.type === 'drag') for (const t of thoughts) if (t.kind === 'drag' && t.day === event.day) push(t, clue, null, wordsAt(index, event.day))
     if (event.type === 'vote') {
-      entries.push({ kind: 'result', day: event.day, player: null, target: event.eliminated, text: null, thought: null, stress: null, clue })
+      entries.push({ kind: 'result', day: event.day, player: null, target: event.eliminated, text: null, thought: null, lastWords: wordsAt(index, event.day), stress: null, clue })
     }
   })
   return entries

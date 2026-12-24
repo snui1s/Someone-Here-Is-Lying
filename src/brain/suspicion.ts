@@ -1,7 +1,7 @@
 import { createRng } from '../engine/rng.ts'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
-import { cameAfter, contendersFor, explained, isShameless, mayBeSeer, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
 import { habitsOf } from './habits.ts'
 import type { Personality } from './personality.ts'
 
@@ -54,6 +54,17 @@ const UNRIVALLED = 0.9
 const KNOWN_LIE = 2.2
 /** Odd talk is a hint at most, so it never outweighs votes, deaths or inspections. */
 const HABIT: Partial<Record<Reason['kind'], number>> = { dodged: 0.15, hounded: 0.12, vouched: 0.12, cosy: 0.15, switched: 0.12, asked_victim: 0.15, shielded: 0.08 }
+/*
+ * What only a clear head makes something of, in proportion to wit.
+ * Claims a power only after someone else has.
+ */
+const COPIED = 0.8
+/** Threw a vote away on someone nobody else voted for. Wolves do it twice as often, so as not to be seen helping. */
+const ALONE = 0.6
+/** Says they are the bodyguard without a night to show for it. */
+const IDLE_GUARD = 0.5
+/** Something slipped out under pressure. Wolves do it more often than others, not much more. */
+const SLIP = 0.7
 /** Certainty from private knowledge. Far above anything talk can add up to. */
 const KNOWN = 100
 
@@ -64,12 +75,19 @@ const NOBODY = SEATS - 1
 /** How wolf-like each other living or dead player looks to this viewer. */
 export function suspicionOf(view: PlayerView, facts: Facts, personality: Personality): Suspicion {
   const me = view.self
+  const { wit } = personality
+  /** The slow go by first impressions and by what others say. The sharp go by what happened. */
+  const [byFeel, byFact] = [2 - wit * 1.9, 0.5 + wit]
   const score: Suspicion = {}
   for (const p of view.players) {
-    score[p.id] = createRng(String(personality.quirk), `${me}:${p.id}`)() * (0.8 + personality.paranoia)
+    score[p.id] = createRng(String(personality.quirk), `${me}:${p.id}`)() * (0.8 + personality.paranoia) * byFeel
   }
   const add = (id: PlayerId, n: number) => {
-    score[id] = score[id]! + n
+    score[id] = score[id]! + n * byFact
+  }
+  /** Somebody's word, or an impression, and nothing more. */
+  const hear = (id: PlayerId, n: number) => {
+    score[id] = score[id]! + n * byFeel
   }
 
   const isLie = (claim: Facts['claims'][number]) =>
@@ -137,18 +155,19 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (same.has(key)) continue
     heard.set(intent.type, same.add(key))
     if (intent.type === 'accuse') {
-      add(intent.target, 0.2)
+      hear(intent.target, 0.2)
       if (intent.target === me) add(speaker, 0.3 + personality.paranoia * 0.6)
       if (intent.reason.kind === 'gut') add(speaker, 0.25)
     }
-    if (intent.type === 'question') add(intent.target, 0.2)
+    if (intent.type === 'question') hear(intent.target, 0.2)
     // The word of a friend counts for less.
-    if (intent.type === 'defend') add(intent.target, intent.reason.kind === 'friend' ? -0.12 : -0.3)
-    if (intent.type === 'press') add(intent.target, 0.1)
-    if (intent.type === 'side') add(intent.against, 0.1)
-    if (intent.type === 'dispute') add(intent.target, 0.15)
-    if (intent.type === 'accept') add(intent.target, -0.2)
+    if (intent.type === 'defend') hear(intent.target, intent.reason.kind === 'friend' ? -0.12 : -0.3)
+    if (intent.type === 'press') hear(intent.target, 0.1)
+    if (intent.type === 'side') hear(intent.against, 0.1)
+    if (intent.type === 'dispute') hear(intent.target, 0.15)
+    if (intent.type === 'accept') hear(intent.target, -0.2)
     if (intent.type === 'deny' && intent.accuser === null) add(speaker, 0.2)
+    if (intent.type === 'deny' && intent.slip) add(speaker, SLIP)
   }
 
   for (const [wolf, day] of facts.caught) {
@@ -165,6 +184,13 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (left.length === 1 && left[0] !== me) add(left[0]!, -UNRIVALLED)
   }
   for (const p of view.players) add(p.id, votesWithWolf(facts, p.id).length * WITH_WOLF)
+  // Whoever really holds a power has no need to wait until someone else claims it. It takes a clear head to see that.
+  for (const role of ['seer', 'bodyguard'] as const) {
+    const [first, ...later] = holdersOf(facts, role).filter((id) => mayHold(facts, id, role))
+    if (first !== undefined && view.role !== role) for (const id of later) if (id !== me) add(id, COPIED * wit)
+  }
+  for (const v of facts.votes) if (v.voter !== me && !facts.votes.some((o) => o.day === v.day && o.target === v.target && o.voter !== v.voter)) add(v.voter, ALONE * wit)
+  for (const id of holdersOf(facts, 'bodyguard')) if (id !== me && !namedSave(facts, id)) add(id, IDLE_GUARD * wit)
   // Only one of them can be telling the truth. Whoever really holds the role knows who is lying.
   for (const role of UNIQUE_ROLES) {
     // Whoever cannot have the role any more competes with nobody.
@@ -189,7 +215,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     const was = facts.introduced.get(p.id)
     const now = facts.story.get(p.id)
     if (was === null && now === undefined && !explained(facts, p.id, 'hid_role')) add(p.id, 0.15)
-    for (const { kind } of habitsOf(facts, p.id)) if (kind !== 'dodged' || !explained(facts, p.id, kind)) add(p.id, HABIT[kind] ?? 0)
+    for (const { kind } of habitsOf(facts, p.id)) if (kind !== 'dodged' || !explained(facts, p.id, kind)) hear(p.id, HABIT[kind] ?? 0)
     // Hiding a power on the first morning is only sensible.
     if (was && now && was !== now) add(p.id, now === 'seer' || now === 'bodyguard' ? 0.1 : 0.4)
   }

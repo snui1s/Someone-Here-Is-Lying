@@ -112,6 +112,10 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
       if (quiet && !hint && !claim) add(`คืนที่ ${quiet.day} ไม่มีคนตาย บอดี้การ์ดจึงต้องยังรอดอยู่คืนนั้น ซึ่งตัดคนที่ออกไปก่อนหน้าได้`, quiet.index)
     }
 
+    if (role === 'jester' || isWolf(role)) {
+      const slip = own.find((s) => s.intent.type === 'deny' && s.intent.slip)
+      if (slip) add(`วันที่ ${slip.day} โดนจี้แล้วหลุดปาก พูดเหมือนมีอะไรปิดอยู่`, slip.index)
+    }
     if (role === 'jester') {
       const nervous = own.filter((s) => s.intent.type === 'deny' && s.intent.accuser === null)
       if (nervous.length > 0) add('ร้อนตัวแก้ตัวก่อน ทั้งที่ยังไม่มีใครว่า', ...nervous.map((s) => s.index))

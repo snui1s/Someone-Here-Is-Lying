@@ -1,4 +1,6 @@
-import type { FriendPair, Round } from '../engine/types.ts'
+import type { ReactNode } from 'react'
+import type { FriendPair, PlayerId, Round } from '../engine/types.ts'
+import { Redacted } from './Redacted.tsx'
 import type { FeedItem, Session } from './session.ts'
 import { ProfileButton, type StatsControls } from './Stats.tsx'
 
@@ -13,6 +15,9 @@ const ROUND_LABEL: Readonly<Record<Round, string>> = {
   recount: 'เปลี่ยนใจ ย้ายโหวต',
 }
 
+/** From this many points on, a rise in stress stands out. */
+const SHARP_RISE = 10
+
 /** Speech runs names into the sentence, as Thai does, so they are set in bold to stay easy to spot. */
 function Speech({ text, players }: { text: string; players: Session['players'] }) {
   const names = players.map((p) => p.name)
@@ -23,14 +28,40 @@ function Speech({ text, players }: { text: string; players: Session['players'] }
   )
 }
 
-/** The mask is the same for every writer, and the bar the same length for every name. */
+/** The mask is the same for every writer. */
 const Mask = () => (
   <svg className="mask" viewBox="0 0 24 24" aria-hidden="true">
     <path d="M3.5 2 9 7.5h6L20.5 2 21 12c-.4 3.6-3.4 5.4-5.6 7.2L12 22l-3.4-2.8C6.4 17.4 3.4 15.6 3 12Z" />
     <path className="mask-eyes" d="m6 11 4.5 2.2-3.6.8Zm12 0-4.5 2.2 3.6.8Z" />
   </svg>
 )
-const Redacted = () => <span className="redacted" role="img" aria-label="ชื่อถูกปิดไว้" />
+
+interface FallenProps {
+  id: PlayerId
+  name: string
+  words: readonly (string | null)[] | null
+  /** Said at night, where nobody at the table could hear. */
+  alone?: boolean
+  stats: StatsControls
+  /** How they left, to go after or around their name. */
+  children: ReactNode
+}
+
+/** Someone leaves the game, and what they say as they do. */
+const Fallen = ({ id, name, words, alone = false, stats, children }: FallenProps) => (
+  <div className="fallen" data-alone={alone || undefined}>
+    <ProfileButton id={id} name={name} out controls={stats} />
+    <p className="fate">{children}</p>
+    {words && (
+      <div className="last-words">
+        <small>{alone ? 'คำพูดสุดท้าย มีแค่คุณที่ได้ยิน' : 'คำพูดสุดท้าย'}</small>
+        <p>
+          <Redacted words={words} />
+        </p>
+      </div>
+    )}
+  </div>
+)
 
 interface Props {
   items: readonly FeedItem[]
@@ -60,7 +91,9 @@ export function Feed({ items, players, friends, stats }: Props) {
                 {opens && <h3>คืนที่ {item.day}</h3>}
                 {opens && <p className="night-note">{item.alone ? 'หมาป่านั่งคิดอยู่ตัวเดียว' : 'หมาป่าแอบคุยกัน'} ชื่อทุกชื่อโดนปิดไว้</p>}
                 <Mask />
-                <p>{item.words.map((word, i) => (word === null ? <Redacted key={i} /> : word))}</p>
+                <p>
+                  <Redacted words={item.words} />
+                </p>
               </li>
             )
           }
@@ -68,7 +101,13 @@ export function Feed({ items, players, friends, stats }: Props) {
             return (
               <li key={index} className="dawn">
                 <h2>เช้าวันที่ {item.day}</h2>
-                <p>{item.died === null ? 'เมื่อคืนไม่มีใครตาย' : <><strong>{name(item.died)}</strong> ตายเมื่อคืน</>}</p>
+                {item.died === null ? (
+                  <p>เมื่อคืนไม่มีใครตาย</p>
+                ) : (
+                  <Fallen id={item.died} name={name(item.died)} words={item.lastWords} alone stats={stats}>
+                    <strong>{name(item.died)}</strong> ตายเมื่อคืน
+                  </Fallen>
+                )}
               </li>
             )
           case 'speech': {
@@ -84,7 +123,7 @@ export function Feed({ items, players, friends, stats }: Props) {
                     <Speech text={item.text} players={players} />
                     {item.snapped && <small className="burst">สติแตก!</small>}
                     {item.vote !== null && <small className="ballot">โหวต {name(item.vote)}</small>}
-                    {item.rise > 0 && <small className="rise">+{item.rise} ความเครียด</small>}
+                    {item.rise > 0 && <small className="rise" data-sharp={item.rise >= SHARP_RISE || undefined}>+{item.rise} ความเครียด</small>}
                   </div>
                 </div>
               </li>
@@ -107,7 +146,7 @@ export function Feed({ items, players, friends, stats }: Props) {
                   </thead>
                   <tbody>
                     {targets.map(({ target, voters }) => (
-                      <tr key={target}>
+                      <tr key={target} data-out={target === item.eliminated || undefined}>
                         <th scope="row">{name(target)}</th>
                         <td>{voters.length}</td>
                         <td>{voters.map(name).join(', ')}</td>
@@ -115,16 +154,22 @@ export function Feed({ items, players, friends, stats }: Props) {
                     ))}
                   </tbody>
                 </table>
-                <p>{item.eliminated === null ? 'คะแนนเสมอ ไม่มีใครออก' : <><strong>{name(item.eliminated)}</strong> โดนโหวตออก และ{item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}</>}</p>
+                {item.eliminated === null ? (
+                  <p>คะแนนเสมอ ไม่มีใครออก</p>
+                ) : (
+                  <Fallen id={item.eliminated} name={name(item.eliminated)} words={item.lastWords} stats={stats}>
+                    <strong>{name(item.eliminated)}</strong> โดนโหวตออก และ{item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}
+                  </Fallen>
+                )}
               </li>
             )
           }
           case 'drag':
             return (
-              <li key={index} className="vote">
-                <p>
+              <li key={index}>
+                <Fallen id={item.victim} name={name(item.victim)} words={item.lastWords} stats={stats}>
                   {name(item.by)} เป็นลูกหมาป่า และลาก <strong>{name(item.victim)}</strong> ตายไปด้วย
-                </p>
+                </Fallen>
               </li>
             )
           case 'over':

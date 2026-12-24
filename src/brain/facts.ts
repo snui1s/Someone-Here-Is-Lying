@@ -196,6 +196,9 @@ export const contendersFor = (facts: Facts, id: PlayerId, role: ClaimedRole): Pl
 /** Whether `id` took up their role only once `other` had left. */
 export const cameAfter = (facts: Facts, id: PlayerId, other: PlayerId): boolean => (facts.leftAt.get(other) ?? Infinity) <= (facts.held.get(id)?.since ?? -1)
 
+/** Whether `id` said they hold the role they share with `other` before `other` did. */
+export const saidFirst = (facts: Facts, id: PlayerId, other: PlayerId): boolean => (facts.held.get(id)?.since ?? Infinity) < (facts.held.get(other)?.since ?? Infinity)
+
 /** Whether they claimed credit for a night on which nobody died. */
 export const namedSave = (facts: Facts, id: PlayerId): boolean =>
   facts.said.some(({ speaker, intent }) => speaker === id && intent.type === 'claim_guard' && !facts.victims.some((v) => v.day === intent.night))
@@ -521,7 +524,9 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   // With the real cub gone, that threat was a bluff and nothing more.
   if (facts.story.get(target) === 'cub' && facts.dragged.size === 0) reasons.push({ kind: 'claimed_cub' })
   for (const s of facts.said) {
-    if (s.speaker === target && s.intent.type === 'snap') reasons.push({ kind: s.intent.blurt === 'wolf' ? 'blurted_wolf' : 'snapped', day: s.day })
+    if (s.speaker !== target) continue
+    if (s.intent.type === 'snap') reasons.push({ kind: s.intent.blurt === 'wolf' ? 'blurted_wolf' : 'snapped', day: s.day })
+    if (s.intent.type === 'deny' && s.intent.slip) reasons.push({ kind: 'slipped', day: s.day, what: s.intent.slip })
   }
   const friend = facts.friendOf.get(target)
   if (friend !== undefined) {
@@ -551,7 +556,7 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   const sensible = now === 'seer' || now === 'bodyguard'
   if (was && now && was !== now && target !== provenSeer && !(sensible && explained(facts, target, 'changed_story'))) reasons.push({ kind: 'changed_story', was, now })
   const own = facts.said.filter((s) => s.speaker === target && s.day > 0 && s.intent.type !== 'vote')
-  if (own.length >= 2 && own.every((s) => s.intent.type === 'remark')) reasons.push({ kind: 'quiet' })
+  if (own.length >= 2 && own.every((s) => s.intent.type === 'remark' && !s.intent.note)) reasons.push({ kind: 'quiet' })
   return reasons
 }
 

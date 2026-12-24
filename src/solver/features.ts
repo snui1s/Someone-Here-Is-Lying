@@ -20,7 +20,7 @@ export const SOLO = [
   'wolf_claims', 'innocent_claims', 'claim_proved_true', 'cleared_a_wolf', 'voted_out_a_wolf', 'defended_a_wolf', 'threatened', 'was_threatened', 'dragged',
   'dodged', 'hounded', 'vouched', 'cosy', 'switched', 'asked_victim',
   'contested', 'was_contested', 'shared_role', 'shared_role_first', 'rival_was_killed', 'backed_down',
-  'snapped', 'blurted_wolf', 'blurted_villager',
+  'snapped', 'blurted_wolf', 'blurted_villager', 'slipped',
   'voted_with_wolf', 'crossed_real_seer', 'fake_after_proof', 'claimed_late', 'claimed_late_to_accuse', 'uncontested_seer', 'uncontested_guard', 'rival_was_innocent', 'warned_about_jester',
   'friend_was_wolf', 'friend_was_killed', 'shielded_friend', 'turned_on_friend', 'forsaken_by_friend', 'pleaded',
 ] as const
@@ -193,6 +193,7 @@ function soloOf(
     switched: habit('switched'),
     asked_victim: habit('asked_victim'),
     snapped: count((s) => s.intent.type === 'snap'),
+    slipped: own.some((s) => s.intent.type === 'deny' && s.intent.slip !== undefined),
     blurted_wolf: own.some((s) => s.intent.type === 'snap' && s.intent.blurt === 'wolf'),
     blurted_villager: own.some((s) => s.intent.type === 'snap' && s.intent.blurt === 'villager'),
     contested: speeches.filter((s) => s.speaker === id && s.intent.type === 'contest').length,
