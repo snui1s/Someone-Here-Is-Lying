@@ -769,7 +769,7 @@ function accusing(intent: Extract<SpeechIntent, { type: 'accuse' }>, scene: Scen
     }
     if (agreeing) {
       const full: Plan = { parts: [said.includes(ally) ? [...say.AGREE, ...say.AS_THEY_SAID] : say.AGREE, gut ? say.AGREE_GUT : scene.again(say.AGREE_AGAIN, target, reason)], vars: allied, mood: null, sided: true, ally }
-      return said.includes(ally) ? [full, { ...full, parts: [say.AGREE_BRIEF], extra: [] }] : [full]
+      return said.includes(ally) ? [full, { parts: [say.AGREE_BRIEF], extra: [], vars: allied, mood: null, sided: true }] : [full]
     }
     const point: Plan = { parts: [gut ? say.AGAIN_GUT : scene.again(say.AGAIN, target, reason)], vars: byName!, mood: 'point' }
     return [again, point, point, { parts: [say.AGAIN_BRIEF], extra: [], vars: byName!, mood: null }]
@@ -1204,7 +1204,7 @@ function waysToSomeone(intent: AboutSomeone, scene: Scene, fresh: say.Phrases, o
 function recallsFor(intent: SpeechIntent, scene: Scene): Bridge[] {
   if (!scene.recalling) return []
   const recall = (options: say.Phrases, vars: Vars = {}): Bridge[] => [{ options, vars, recalls: true }]
-  if (intent.type === 'side' || intent.type === 'defend') return scene.fellOutWith(intent.type === 'side' ? intent.with : intent.target) ? recall(say.YESTERDAY.quarrelled) : []
+  if (intent.type === 'side' || (intent.type === 'defend' && intent.reason.kind === 'gut')) return scene.fellOutWith(intent.type === 'side' ? intent.with : intent.target) ? recall(say.YESTERDAY.quarrelled) : []
   if (intent.type !== 'accuse' && intent.type !== 'vote') return []
   const { target } = intent
   // Hitting back is about what was just said.

@@ -198,7 +198,7 @@ export const AGREE: Phrases = ['{ally}พูดถูก', 'เห็นด้�
 /** Only when they made this very point. */
 export const AS_THEY_SAID: Phrases = ['อย่างที่{ally}บอก', 'อย่างที่{ally}พูด', 'ก็อย่างที่{ally}บอก']
 /** The same without saying what the point was, which the table has just heard. */
-export const AGREE_BRIEF: Phrases = ['{ally}พูดถูก', 'จริงของ{ally}', 'ก็{T}จริงๆ', '{T}จริงด้วย', '{me}ก็ว่า{T}', 'คิดเหมือน{ally}']
+export const AGREE_BRIEF: Phrases = ['{ally}พูดถูก', 'จริงของ{ally}', 'ก็{T}จริงๆ', '{me}ก็มองที่{T}', '{me}ก็ว่า{T}', 'คิดเหมือน{ally}']
 /** Agrees with someone, then adds something they did not say. */
 export const AGREE_PLUS: Phrases = ['{ally}พูดถูก เพิ่มให้อีกข้อ', 'เห็นด้วยกับ{ally} อีกอย่าง', '{me}ก็คิดเหมือน{ally} ขอเติมอีกนิด', '{ally}พูดถูก อีกอย่าง', 'จริงของ{ally} มีอีกเรื่อง', 'เห็นด้วยกับ{ally} แล้วก็', '{ally}พูดถูก ยังไม่หมดด้วย', '{me}คิดเหมือน{ally} แล้วยังมีอีก']
 export const AGREE_AGAIN: SayAgain = {
@@ -513,7 +513,7 @@ export const MOURN = {
   innocent: ['เห็นไหมว่า{T}ไม่ใช่หมาป่า?', 'โหวต{T}ออกไปแล้วได้อะไรขึ้นมา?', '{T}ไม่ใช่หมาป่า ใครจะรับผิดชอบ?', 'เมื่อวานเอา{T}ออกกันได้ลงคอ', '{me}เสีย{T}ไปฟรีๆ เลย'],
   /** From someone who had a hand in it. */
   guilty: ['{me}โหวต{T}ออกเอง ทั้งที่ไม่ใช่หมาป่า', 'ผิดเองที่ไม่เชื่อ{T} เพื่อนแท้ๆ', '{T} {me}ขอโทษ', 'ไม่น่าไปลง{T}เลย'],
-  wolf: ['ไม่คิดเลยว่า{T}จะเป็นหมาป่า', '{T}หลอก{me}มาตลอดเลยเหรอ?', 'เพื่อนกันแท้ๆ {T}ยังโกหกได้', 'ยังทำใจเรื่อง{T}ไม่ได้เลย', '{me}ไว้ใจ{T}ผิดคนจริงๆ', 'พูดไม่ออกเลย {T}'],
+  wolf: ['ไม่คิดเลยว่า{T}จะเป็นหมาป่า', '{T}หลอก{me}มาตลอดเลยเหรอ?', 'เพื่อนกันแท้ๆ {T}ยังโกหกได้', 'ยังทำใจเรื่อง{T}ไม่ได้เลย', '{me}ไว้ใจ{T}ผิดคนจริงๆ', 'พูดไม่ออกเลย {T}.'],
   dragged: ['{T}ไม่ได้ทำอะไรเลย ทำไมต้องโดนลากไปด้วย?', 'หมาป่ามันเอา{T}ไปต่อหน้า{me}', '{T}ตายแทนพวกเราทั้งวง', 'ยังเห็นภาพ{T}โดนลากอยู่เลย'],
 } as const satisfies Record<string, Phrases>
 export const BACK_DOWN: Phrases = ['ก็ได้ ยอมรับ {me}เป็นชาวบ้าน', 'โอเค {me}โกหกเอง จริงๆ เป็นชาวบ้าน', 'ยอมแล้ว {me}แค่ชาวบ้าน อยากลองดูว่าใครจะว่าไง', 'พอแล้ว ไม่แย่งแล้ว {me}เป็นชาวบ้าน']
