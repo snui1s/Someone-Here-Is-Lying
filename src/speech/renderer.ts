@@ -937,7 +937,6 @@ function bridgesTo(intent: SpeechIntent, scene: Scene): Bridge[] {
 /** The same, apart from any news in between. `leaves` tells whether the last line was about anything at all. */
 function waysTo(intent: SpeechIntent, scene: Scene, leaves: boolean): Bridge[] {
   const { speaker } = scene.context
-  const charged = scene.before !== null && standOf(scene.before.intent).against.length > 0
   const fresh = [...say.NEW.any, ...(leaves ? say.NEW.leaving : [])]
   const old = [...(leaves ? say.BACK.matter : []), ...say.BACK.on]
   switch (intent.type) {
@@ -971,27 +970,40 @@ function waysTo(intent: SpeechIntent, scene: Scene, leaves: boolean): Bridge[] {
     case 'remark':
       return [{ options: intent.note ? say.LEAD_IN.counting : fresh }]
     case 'accuse':
+      if (intent.answers !== undefined) return [{ options: [...say.LATE_ANSWER.any, ...say.LATE_ANSWER.asked], calls: true }]
+      if (!scene.provokedBy(intent.target)) return waysToSomeone(intent, scene, fresh, old)
+      return [{ options: [...say.LATE_RETORT.any, ...(scene.attack(intent.target, speaker)?.intent.type === 'question' ? [] : say.LATE_RETORT.said)] }]
     case 'question':
     case 'press':
     case 'defend':
     case 'dispute':
     case 'contest':
-    case 'warn': {
-      if (intent.type === 'accuse' && intent.answers !== undefined) return [{ options: [...say.LATE_ANSWER.any, ...say.LATE_ANSWER.asked], calls: true }]
-      if (intent.type === 'accuse' && scene.provokedBy(intent.target)) {
-        const charged = scene.attack(intent.target, speaker)?.intent.type !== 'question'
-        return [{ options: [...say.LATE_RETORT.any, ...(charged ? say.LATE_RETORT.said : [])] }]
-      }
-      // Asking what someone thinks goes back to nothing that was said about them.
-      if (isMild(intent)) return [{ options: [...fresh, ...say.NEW.named, ...say.NEW.toThem] }]
-      const own = intent.type === 'defend' ? say.LEAD_IN.defend : intent.type === 'dispute' || intent.type === 'contest' ? say.LEAD_IN.role : []
-      const known = scene.trodden(intent)
-      const general = known === 'point' ? [...old, ...(intent.type === 'defend' || intent.type === 'warn' ? [] : say.BACK.nagging), ...say.BACK.about] : known === 'person' ? [...(scene.standsAgainst(intent.target) ? say.BACK.person : []), ...say.BACK.about, ...say.NEW.any] : [...fresh, ...say.NEW.named, ...(intent.type === 'question' ? say.NEW.toThem : []), ...(charged && intent.type === 'accuse' ? say.NEW.another : [])]
-      if (intent.type === 'defend') return [{ options: own }, { options: general }]
-      return [{ options: [...own, ...general], ...(known === null && intent.type === 'accuse' && { behind: say.NEW.behind }) }]
-    }
+    case 'warn':
+      return waysToSomeone(intent, scene, fresh, old)
     default:
       return []
+  }
+}
+
+type AboutSomeone = Extract<SpeechIntent, { type: 'accuse' | 'question' | 'press' | 'defend' | 'dispute' | 'contest' | 'warn' }>
+/** Back to someone the table has talked about today, or on to someone it has not. `fresh` and `old` fit any subject of either kind. */
+function waysToSomeone(intent: AboutSomeone, scene: Scene, fresh: say.Phrases, old: say.Phrases): Bridge[] {
+  const { type, target } = intent
+  // Asking what someone thinks goes back to nothing that was said about them.
+  if (isMild(intent)) return [{ options: [...fresh, ...say.NEW.named, ...say.NEW.toThem] }]
+  const leading = (options: say.Phrases): Bridge[] =>
+    type === 'defend' ? [{ options: say.LEAD_IN.defend }, { options }] : [{ options: type === 'dispute' || type === 'contest' ? [...say.LEAD_IN.role, ...options] : options }]
+  switch (scene.trodden(intent)) {
+    case 'point':
+      return leading([...old, ...(type === 'defend' || type === 'warn' ? [] : say.BACK.nagging), ...say.BACK.about])
+    case 'person':
+      return leading([...(scene.standsAgainst(target) ? say.BACK.person : []), ...say.BACK.about, ...say.NEW.any])
+    case null: {
+      const options = [...fresh, ...say.NEW.named, ...(type === 'question' ? say.NEW.toThem : [])]
+      if (type !== 'accuse') return leading(options)
+      const another = scene.before !== null && standOf(scene.before.intent).against.length > 0 ? say.NEW.another : []
+      return [{ options: [...options, ...another], behind: say.NEW.behind }]
+    }
   }
 }
 
