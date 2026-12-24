@@ -73,7 +73,15 @@ export function Feed({ items, players, friends, stats }: Props) {
               <li key={index} className="moment">
                 <h2>เช้าก่อนเริ่มเกม</h2>
                 <p>ทั้ง {players.length} คนมาเจอกัน ยังไม่มีใครตาย</p>
-                <p>เพื่อนกันมาก่อน: {friends.map(([a, b]) => `${name(a)}กับ${name(b)}`).join(', ')} (สุ่มแยกจากบท เพื่อนจึงเป็นหมาป่าได้)</p>
+                <p>
+                  เพื่อนกันมาก่อน{' '}
+                  {friends.map(([a, b]) => (
+                    <span key={a} className="pair">
+                      {name(a)}กับ{name(b)}{' '}
+                    </span>
+                  ))}
+                </p>
+                <p>เพื่อนสุ่มแยกจากบท จึงเป็นหมาป่าได้</p>
               </li>
             )
           case 'whisper': {

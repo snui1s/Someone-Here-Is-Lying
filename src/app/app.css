@@ -216,7 +216,8 @@ label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2p
 .speech > div { justify-self: start; }
 .speech b { display: block; font-size: 0.875rem; font-weight: 400; color: var(--ink-soft); }
 /* A name never breaks over two lines. */
-.speech strong, .fate strong { white-space: nowrap; }
+.speech strong, .fate strong, .pair { white-space: nowrap; }
+.pair { margin-right: 0.375em; }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.625rem; }
 .speech p, .whisper p:last-child, .fallen .last-words p { padding: 0.5rem 0.875rem; background: var(--surface); border-radius: var(--radius-xs) var(--radius-m) var(--radius-m); }
 .line small { white-space: nowrap; font-variant-numeric: tabular-nums; }
