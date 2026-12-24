@@ -172,7 +172,7 @@ const SHORTER = 5
 /** A word thrown in is never more than this. */
 const GASP = 25
 /** How often someone falls back on the opener or the ending they have taken to this evening. */
-const HABIT = 0.45
+const HABIT = 0.55
 /** How often an opener is one that the whole table has taken to. */
 const CATCHING = 0.45
 /** How much of what anyone is free to say comes from the evening. */
@@ -1101,7 +1101,8 @@ function denying({ accuser, also = [], clearedBy, slip }: Extract<SpeechIntent, 
   const words = attack.type !== 'vote' && !hasTurned ? say.ANSWER_BRIEF[attack.reason.kind] : undefined
   /** The same answer without wasting any breath on it. */
   const brief = words && fitting(words).length > 0 ? [toThePoint({ ...reply(words), extra: [], mood: null })] : []
-  if (explained) return [...(scene.isCub() ? [] : [vague(reply(scene.evening.quarrel.reply))]), ...[[...say.ALREADY_SAID, ...own.alreadySaid], own.alreadySaid].map((body) => vague(reply(body))), direct, ...outburst]
+  // Asked the same thing again, someone at the end of their tether has little left but that.
+  if (explained) return [...(scene.isCub() || scene.heated ? [] : [reply(scene.evening.quarrel.reply)]), ...[[...say.ALREADY_SAID, ...own.alreadySaid], own.alreadySaid].map((body) => vague(reply(body))), direct, ...outburst, ...outburst]
   /** What the mood of the evening makes of it, before the answer. A charge that rests on nothing gets no other. */
   const { reply: retorts } = scene.evening.quarrel
   const inTheMood: Plan[] = scene.isCub() ? [] : attack.reason.kind === 'gut' ? [toThePoint(reply(retorts))] : [toThePoint({ ...reply(retorts), parts: [call, fitting(retorts), words && fitting(words).length > 0 ? fitting(words) : direct.parts[1]!], mood: null, extra: [] })]

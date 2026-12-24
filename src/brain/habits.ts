@@ -65,9 +65,13 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
     if (accused.length === 0 && dodged(facts, speaker, day)) note(speaker, { kind: 'dodged', day })
   }
 
-  for (const [id, friends] of favours) for (const friend of friends) if (friend !== facts.friendOf.get(id) && favours.get(friend)?.has(id)) note(id, { kind: 'cosy', with: friend })
+  for (const [id, friends] of favours) for (const friend of friends) if (friend !== facts.friendOf.get(id) && favours.get(friend)?.has(id) && !haveClashed(facts, id, friend)) note(id, { kind: 'cosy', with: friend })
   return habits
 }
+
+/** Whether either of them has ever gone after the other. A mere question is no attack. */
+const haveClashed = (facts: Facts, a: PlayerId, b: PlayerId): boolean =>
+  facts.said.some(({ speaker, intent }) => intent.type !== 'question' && ((speaker === a && attackedBy(intent) === b) || (speaker === b && attackedBy(intent) === a)))
 
 /** Asked an open question that day, and gave an answer that names nobody. */
 function dodged(facts: Facts, id: PlayerId, day: number): boolean {

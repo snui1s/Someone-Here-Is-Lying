@@ -49,7 +49,7 @@ describe('a repertoire for the evening', () => {
       return first && second ? [{ option: first[0], isClear: first[1] > 1.5 * second[1] }] : []
     }
     const habitsOf = (speaker: PlayerId) =>
-      ['one', 'two', 'three'].map((seed) => {
+      ['one', 'two', 'three', 'four', 'five'].map((seed) => {
         const renderer = new TemplateRenderer(createRng(seed, 'speech'))
         const lines = Array.from({ length: 160 }, (_, i) => renderer.render({ type: 'accuse', target: (speaker + 1 + (i % 9)) % NAMES.length, reason: { kind: 'gut' } }, contextOf(speaker)))
         const { tell, openers } = voiceOf(speaker)

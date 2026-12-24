@@ -21,6 +21,13 @@ const lines = (level: Difficulty) =>
     return all.map((s, i) => ({ g, s, past: all.slice(0, i), today: all.slice(0, i).filter((x) => x.day === s.day) }))
   })
 const named = (past: readonly Speech[], by: PlayerId, target: PlayerId) => past.some((x) => x.speaker === by && x.intent.type === 'claim_result' && x.intent.isWolf && x.intent.target === target)
+/** What everyone could know right before this line. */
+const factsAt = (g: PlayedGame, s: Speech) => {
+  const game = publicGame(g.state)
+  const events = game.events.slice(0, game.events.indexOf(s))
+  const gone = new Set(events.flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : e.type === 'drag' ? [e.victim] : [])))
+  return readFacts({ ...game, events, players: game.players.map((p) => ({ ...p, alive: !gone.has(p.id) })) })
+}
 const against = (intent: SpeechIntent, id: PlayerId) => (intent.type === 'accuse' || intent.type === 'press') && intent.target === id
 
 describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
@@ -46,11 +53,46 @@ describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
   it('a seer goes by their own inspection and by nothing else', () => {
     for (const { g, s, past } of lines(level)) {
       if (!('reason' in s.intent) || s.intent.type === 'defend' || !named(past, s.speaker, s.intent.target)) continue
-      const game = publicGame(g.state)
-      const facts = readFacts({ ...game, events: game.events.slice(0, game.events.indexOf(s)) })
+      const facts = factsAt(g, s)
       // Whoever has been caught lying, or gave the role up, has no inspection left to go by.
       if (!mayBeSeer(facts, s.speaker)) continue
       expect(s.intent.reason).toEqual({ kind: 'seer_said', by: s.speaker })
+    }
+  })
+
+  it('whoever says they found a wolf votes for that one, true or not', () => {
+    let seen = 0
+    for (const { g, s, past } of lines(level)) {
+      if (s.intent.type !== 'vote' || past.some((x) => x.day === s.day && x.speaker === s.speaker && x.intent.type === 'snap')) continue
+      const facts = factsAt(g, s)
+      const found = past.flatMap((x) => (x.speaker === s.speaker && x.intent.type === 'claim_result' && x.intent.isWolf && facts.alive.includes(x.intent.target) ? [x.intent.target] : []))
+      if (found.length === 0 || !mayBeSeer(facts, s.speaker)) continue
+      seen++
+      expect(found).toContain(s.intent.target)
+    }
+    expect(seen).toBeGreaterThan(10)
+  })
+
+  it('nobody calls a seer a fake on the day they went by that seer’s word', () => {
+    for (const { s, today } of lines(level)) {
+      if (s.intent.type !== 'dispute' || s.intent.role !== 'seer') continue
+      const { target } = s.intent
+      const last = today.findLast((x) => x.speaker === s.speaker && 'reason' in x.intent && x.intent.reason.kind === 'seer_said')
+      if (last && 'reason' in last.intent && last.intent.reason.kind === 'seer_said') expect(last.intent.reason.by).not.toBe(target)
+    }
+  })
+
+  it('nobody is blamed for siding with a wolf they helped to vote out', () => {
+    for (const { g, s } of lines(level)) {
+      if (!('reason' in s.intent) || s.intent.reason.kind !== 'defended_wolf') continue
+      const { target, reason: { wolf } } = s.intent
+      expect(g.state.events.some((e) => e.type === 'vote' && e.eliminated === wolf && e.votes.some((v) => v.voter === target && v.target === wolf))).toBe(false)
+    }
+  })
+
+  it('nobody is told they gave no reason once they have told what their inspection found', () => {
+    for (const { s, past } of lines(level)) {
+      if ('reason' in s.intent && s.intent.reason.kind === 'no_reason' && s.intent.type !== 'press') expect(named(past, s.intent.target, s.intent.reason.against)).toBe(false)
     }
   })
 

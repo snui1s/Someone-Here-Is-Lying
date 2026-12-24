@@ -710,6 +710,7 @@ function unfooled(m: Mind, line: Line): Line {
 /** Nobody turns on a player they stood up for the same day, unless something new has come out since. */
 function steady(m: Mind, line: Line): Line {
   const [intent] = line
+  if (intent.type === 'dispute' && intent.role === 'seer' && stanceOn(m.facts, m.me, intent.target, m.view.day) === 'for') return keepTo(m, `วันนี้เพิ่งเชื่อ ${nameOf(m, intent.target)} ไปเอง จะมาบอกว่าปลอมไม่ได้`)
   // Nor does anyone back a seer they called a fake, or a second one while they stand by the first.
   if (intent.type === 'side' && m.facts.held.get(intent.with)?.role === 'seer' && m.facts.held.get(intent.against)?.role === 'seer') {
     const elsewhere = isFakeToMe(m, intent.with) || [...m.facts.seerClaimers].some((id) => id !== intent.with && stanceOn(m.facts, m.me, id, m.view.day) === 'for')
@@ -1478,6 +1479,9 @@ function partnerVote(m: Mind): PlayerId | undefined {
 function chooseVote(m: Mind): readonly [PlayerId, string] {
   const { view, p, rng } = m
   const mine = targetsOf(m.facts, m.me, view.day).filter((id) => m.others.includes(id) && !letGo(m, id))
+  // Whoever says they have seen a wolf votes for it, true or not. Anything else gives the story away.
+  const told = m.others.find((id) => sawWolf(m, id))
+  if (told !== undefined) return [told, `บอกไปแล้วว่าตรวจเจอ ${nameOf(m, told)} จะโหวตคนอื่นได้ไง`]
   const known = view.seerResults?.find((r) => r.isWolf && m.others.includes(r.target))
   if (known) return [known.target, `${nameOf(m, known.target)} คือหมาป่า โหวตแน่นอน`]
   if (isBroken(m) && chance(m, 0.85)) {
@@ -1511,8 +1515,8 @@ function chooseVote(m: Mind): readonly [PlayerId, string] {
   }
   // Whoever stood by a seer today does not vote for them, and goes after the one they named.
   const backed = [...m.facts.seerClaimers].filter((id) => stanceOn(m.facts, m.me, id, view.day) === 'for')
-  const byStance = (id: PlayerId) => (backed.includes(id) ? -6 : m.facts.claims.some((c) => c.isWolf && c.target === id && backed.includes(c.speaker) && mayBeSeer(m.facts, c.speaker)) ? 1 : 0)
-  const target = best(m, m.others, (id) => m.score[id]! - shield(m, id) - reluctance(m, id) + byStance(id) + (mine.includes(id) ? 1 : -loyalty(m, id)) + (m.facts.jesterClaimers.has(id) ? 0 : heatOn(m, id) * herdOf(m) * 0.25) + rng() * whimOf(m))
+  const byStance = (id: PlayerId) => (backed.includes(id) ? -6 : m.facts.claims.some((c) => c.isWolf && c.target === id && backed.includes(c.speaker) && mayBeSeer(m.facts, c.speaker)) ? 1.8 : 0)
+  const target = best(m, m.others, (id) => m.score[id]! - shield(m, id) - reluctance(m, id) + byStance(id) + (mine.includes(id) ? 1.4 : -loyalty(m, id)) + (m.facts.jesterClaimers.has(id) ? 0 : heatOn(m, id) * herdOf(m) * 0.25) + rng() * whimOf(m))
   return [target, `รวมทุกอย่างแล้ว ${nameOf(m, target)} น่าสงสัยที่สุด`]
 }
 
@@ -1529,7 +1533,11 @@ export function decideRecount(view: PlayerView, p: Personality, rng: Rng): Decis
 }
 
 function betterVote(m: Mind, current: PlayerId): readonly [PlayerId, string] | null {
-  if (m.view.seerResults?.some((r) => r.isWolf && r.target === current) || m.view.role === 'jester') return null
+  if (m.view.seerResults?.some((r) => r.isWolf && r.target === current) || sawWolf(m, current)) return null
+  // An inspection told after the vote was cast calls for another vote.
+  const told = m.others.find((id) => sawWolf(m, id))
+  if (told !== undefined) return [told, `เพิ่งบอกไปว่าตรวจเจอ ${nameOf(m, told)} ต้องย้ายโหวตไปให้ตรงกัน`]
+  if (m.view.role === 'jester') return null
   const tally = tallyOf(m)
   const votes = (id: PlayerId) => tally.get(id) ?? 0
   // Someone who may well be the jester is worth leaving for anybody with a vote against them.

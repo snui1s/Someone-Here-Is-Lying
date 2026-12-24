@@ -378,7 +378,7 @@ export const ANSWER_BRIEF: Readonly<Partial<Record<Kind, Phrases>>> = {
   moved_vote: ['ก็เปลี่ยนใจ', 'คิดใหม่ไง'],
   hounded: ['ก็มันยังไม่จบ', '{x}ยังไม่ตอบนี่'],
   retracted: ['ก็ยอมรับแล้วไง', 'ขอโทษแล้วไง'],
-  friend_doubts: ['เดี๋ยวไปคุยกันเอง', 'แล้วแต่{x}'],
+  friend_doubts: ['เดี๋ยวไปคุยกันเอง', '{x}แค่ยังไม่เข้าใจ'],
   late_claim: ['เพิ่งกล้าบอก', 'ตอนนั้นกลัวไง'],
   friend: ['เปล่าน่า.', 'ไม่มีอะไรหรอก', 'สบายใจได้'],
 }
@@ -599,7 +599,7 @@ export const SNAP_ROLE: Phrases = ['บอกก็ได้ {me}เป็น{ro
 export const SNAP_ROLE_AGAIN: Phrases = ['บอกกี่รอบแล้วว่า{me}เป็น{role}', '{me}เป็น{role} ได้ยินไหม?', 'ก็{me}เป็น{role}ไง ฟังกันบ้าง']
 /** To someone who fell apart: in any case, when they put it on {me} by name, and when {me} did no more than ask. */
 export const SNAPPED_AT: Phrases = ['ใจเย็นก่อน ไม่ได้ตั้งใจ', 'โอเคๆ ไม่ว่าแล้ว', 'พูดดีๆ ก็ได้', 'ไม่ต้องโมโหขนาดนั้นก็ได้', 'พักก่อนก็ได้ ไม่รีบ']
-export const SNAPPED_AT_ME: Phrases = ['อ้าว ทำไมมาลงที่{me}?', 'โวยวายใส่{me}ทำไม?']
+export const SNAPPED_AT_ME: Phrases = ['ทำไมมาลงที่{me}ล่ะ?', 'โวยวายใส่{me}ทำไม?']
 export const ONLY_ASKED: Phrases = ['{me}แค่ถามเอง']
 export const CALM: Phrases = ['{T}ใจเย็นๆ ก่อน', 'พักก่อน{T}', 'หยุดรุม{T}กันก่อน', '{T}หายใจลึกๆ', 'พอเถอะ {T}ไม่ไหวแล้ว', 'เบาๆ กับ{T}หน่อย']
 export const REMARK_SNAP: Phrases = ['วงแตกแล้ว', 'เกิดอะไรขึ้นเนี่ย.', 'บรรยากาศเสียหมดเลย', 'เงียบกันหมดเลย', 'ไปกันใหญ่แล้ว', 'หายใจกันก่อน', 'โห แรงมาก', 'ใครก็ได้ไปเอาน้ำมาที']
@@ -719,7 +719,7 @@ export const ACCEPT_REPLY: Phrases = ['โอเค{T} คิดออกแล�
 export const ACCEPT_NAMED: Phrases = ['โอเค{T} เดี๋ยวช่วยดู{x}อีกคน', 'อืม {x}ก็น่าคิดอยู่', 'โอเค งั้นจะจับตา{x}ไว้ด้วย', 'ขอบคุณ{T} จะลองดู{x}ให้']
 export const SIDE: Phrases = [
   ...saidBy(GENTLE, ['ถ้าต้องเลือก {me}เชื่อ{w}มากกว่า{a}', '{a} ที่{w}พูดมันก็จริง', '{me}เอนไปทาง{w}มากกว่า{a}']),
-  ...saidBy(BLUNT, ['{w}ถูก {a}ผิด', '{me}เชื่อ{w} ไม่ใช่{a}', '{a}หยุดเถอะ {w}พูดชัดแล้ว']),
+  ...saidBy(BLUNT, ['{me}เชื่อ{w} ไม่ใช่{a}', '{w}พูดเข้าท่ากว่า{a}', '{a}พอเถอะ {me}เชื่อ{w}']),
   ...saidBy(LIVELY, ['งานนี้{me}อยู่ข้าง{w} ไม่ใช่{a}', '{w}ไม่ต้องยอม{a}เลย', 'คู่นี้{me}เลือก{w} ไม่เอา{a}']),
   ...saidBy(REASONING, ['{me}ว่า{w}พูดมีเหตุผลกว่า{a}', 'ระหว่างสองคนนี้ {w}ฟังขึ้นกว่า{a}', 'ฟัง{w}แล้วเข้าใจ ฟัง{a}แล้วงง']),
   ...saidBy(BITING, ['{a}ยิ่งพูดยิ่งเข้าตัว เชื่อ{w}ดีกว่า', '{a}เถียง{w}ไม่ขึ้นแล้ว', 'ฟังดู{w}น่าเชื่อ ส่วน{a}ไม่']),

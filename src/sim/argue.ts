@@ -92,8 +92,8 @@ export function nextSpeaker(
   return candidates.find((_, i) => (roll -= weights[i]!) < 0) ?? candidates.at(-1)!
 }
 
-/** Someone was named a wolf, or two people want the same role. */
-const isBig = ({ kind, heat }: Topic) => (kind === 'wolf_claim' || kind === 'same_role') && heat >= URGENT
+/** Someone was named a wolf, two people want the same role, or someone owned up to a lie or threatened the table. */
+const isBig = ({ kind, heat }: Topic) => (kind === 'wolf_claim' || kind === 'same_role' || kind === 'retraction' || kind === 'threat') && heat >= URGENT
 
 /** Whether something big came up after `from` lines that count and the table has not taken it up. */
 export function isLeftHanging(game: PublicGame, day: number, from: number): boolean {
