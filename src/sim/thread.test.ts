@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decideArgument, decideChat, decideSpeech } from '../brain/decide.ts'
-import { answersTo, attackedBy, readFacts, reasonsAgainst, settles, speaksFor, unanswered } from '../brain/facts.ts'
+import { answersTo, attackedBy, readFacts, reasonsAgainst, settles, speaksFor, strikes, unanswered } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { isNews, linkOf, peopleIn, putTo } from '../brain/thread.ts'
 import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
@@ -270,5 +270,33 @@ describe('who speaks next', () => {
     const even = createPersonalities('next', 'normal').map((p) => 0.6 + p.talkative * 0.8)
     const fair = even[ME]! / everyone.filter((id) => id !== ASKER).reduce((sum, id) => sum + even[id]!, 0)
     expect(share(got.map((id) => id === ME))).toBeGreaterThan(fair * 1.2)
+  })
+})
+
+describe('nobody hogs the floor', () => {
+  it.each(LEVELS)('others cut in on two people who go on at each other, unless hardly anyone is left, in %s', (level) => {
+    const long = games(level).flatMap((g) => {
+      const all = speeches(g)
+      return all.flatMap((s, i) => {
+        const run = all.slice(i, i + 7)
+        const living = new Set(all.filter((x) => x.day === s.day).map((x) => x.speaker)).size
+        return living > 4 && DISCUSSION.includes(s.round) && run.length === 7 && run.every((x) => x.day === s.day && x.round === s.round) ? [new Set(run.map((x) => x.speaker)).size === 2] : []
+      })
+    })
+    expect(long.length).toBeGreaterThan(500)
+    expect(share(long)).toBeLessThan(0.001)
+  })
+
+  it.each(LEVELS)('the fourth person in a row does not make the same point again, except to answer someone, in %s', (level) => {
+    const about = (i: SpeechIntent) => ('reason' in i && (i.type === 'accuse' || i.type === 'question') && i.reason.kind !== 'gut' ? `${i.target}:${i.reason.kind}` : i.type === 'credit' ? `credit ${i.target}` : null)
+    for (const g of games(level)) {
+      const all = speeches(g)
+      all.forEach((s, i) => {
+        const run = all.slice(i, i + 4)
+        const [point, fourth] = [about(s.intent), run[3]]
+        if (point === null || !fourth || run.some((x) => x.day !== s.day || about(x.intent) !== point)) return
+        expect(all.slice(0, i + 3).some((x) => x.day === s.day && strikes(x.intent, fourth.speaker) && settles(fourth.intent, x.speaker)), JSON.stringify(run)).toBe(true)
+      })
+    }
   })
 })

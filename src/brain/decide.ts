@@ -629,7 +629,7 @@ const TALK = { wolf: wolfTalk, cub: wolfTalk, seer: seerTalk, bodyguard: bodygua
 
 export function decideSpeech(view: PlayerView, p: Personality, rng: Rng): Decision<SpeechIntent> {
   const m = think(view, p, rng)
-  return decided(m, fumble(m, unfooled(m, steady(m, speech(m)))))
+  return decided(m, fumble(m, unfooled(m, steady(m, varied(m, speech(m))))))
 }
 
 function speech(m: Mind): Line {
@@ -699,6 +699,25 @@ function steady(m: Mind, line: Line): Line {
   if (news) return line
   const waiting = unanswered(m.facts, m.me, m.view.day)
   return waiting.length > 0 ? denyAll(m, waiting) : [{ type: 'remark' }, `เพิ่งพูดให้ ${nameOf(m, against)} ไป ยังไม่มีอะไรใหม่ ไม่กลับคำ`]
+}
+
+/** What a line comes down to: whom it is against, and over what. Everything about who holds a role is one point. */
+function pointOf(intent: SpeechIntent): string | null {
+  if (intent.type === 'side') return `${intent.against}:role`
+  if (intent.type === 'dispute') return `${intent.target}:role`
+  if (intent.type === 'credit') return `credit ${intent.target}`
+  if ((intent.type !== 'accuse' && intent.type !== 'question') || intent.reason.kind === 'gut') return null
+  return `${intent.target}:${intent.reason.kind === 'same_role' || intent.reason.kind === 'late_claim' ? 'role' : intent.reason.kind}`
+}
+
+/** After this many people in a row have made a point, the next one leaves it at that, unless it is their answer to somebody. */
+const MADE = 3
+function varied(m: Mind, line: Line): Line {
+  const point = pointOf(line[0])
+  const latest = m.facts.said.slice(-MADE)
+  if (point === null || latest.length < MADE || latest.some((s) => s.day !== m.view.day || pointOf(s.intent) !== point)) return line
+  if (unanswered(m.facts, m.me, m.view.day).some((s) => settles(line[0], s.speaker))) return line
+  return askInTurn(m) ?? [{ type: 'remark' }, 'เรื่องนี้พูดกันไปหลายคนแล้ว ไม่ต้องย้ำอีก']
 }
 
 /** How sure someone must be that a friend is a wolf before they stop taking their side. */
@@ -1223,8 +1242,10 @@ const OF_AN_OUTBURST: readonly Reason['kind'][] = ['snapped', 'blurted_wolf', 'c
 function answerAttack(m: Mind, waiting: readonly Said[], closing: boolean): Line {
   const { speaker: attacker, intent: attack } = waiting.at(-1)!
   const name = nameOf(m, attacker)
+  // A vote cast in tears is part of the outburst.
+  const isBeside = m.facts.said.findLast((s) => s.day === m.view.day && s.speaker === attacker && s.intent.type !== 'vote')?.intent.type === 'snap'
   // "You accused me" is only worth saying about another day. Today everyone just heard it.
-  const ammunition = reasonsAgainst(m.facts, m.me, attacker).filter((r) => (r.kind !== 'accused_me' || r.day < m.view.day) && (attack.type !== 'snap' || OF_AN_OUTBURST.includes(r.kind)))
+  const ammunition = reasonsAgainst(m.facts, m.me, attacker).filter((r) => (r.kind !== 'accused_me' || r.day < m.view.day) && (!isBeside || OF_AN_OUTBURST.includes(r.kind)))
   const answered = doneToday(m, (i) => i.type === 'deny' && (i.accuser === attacker || (i.also?.includes(attacker) ?? false)))
   const temper = 0.2 + m.p.boldness * 0.25 + answered * 0.2 + m.stress * 0.35
   // One counterattack cannot answer several people, and a closing word should not start a new fight.
@@ -1307,7 +1328,7 @@ function disputeClaim(m: Mind): Line | null {
 /** One turn in an open argument: answer an attack, press an answer, take a side, or start something new. */
 export function decideArgument(view: PlayerView, p: Personality, rng: Rng, closing = false): Decision<SpeechIntent> {
   const m = think(view, p, rng)
-  return decided(m, fumble(m, unfooled(m, steady(m, argue(m, closing)))))
+  return decided(m, fumble(m, unfooled(m, steady(m, varied(m, argue(m, closing))))))
 }
 
 function argue(m: Mind, closing: boolean): Line {
@@ -1321,8 +1342,10 @@ function argue(m: Mind, closing: boolean): Line {
   const urgent = pressing(m, usual, closing)
   if (urgent) return urgent
   const answer = answersTo(m.facts, m.me, m.view.day).at(-1)
+  // Nobody goes back to a quarrel of their own while a fight over a role has not had a word from anyone.
+  const isUnsettled = topicsOf(m.facts, m.view.day).some((t) => t.kind === 'same_role' && t.heat >= URGENT && t.subject !== m.me && t.by !== m.me && isUnheeded(m.facts, t))
   // With the votes on the table, the risk comes before any quarrel.
-  const next = (tallyOf(m).size > 0 ? remind(m) : null) ?? (answer && judgeAnswer(m, answer)) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? joinIn(m) ?? disputeClaim(m) ?? takeSide(m)
+  const next = (tallyOf(m).size > 0 ? remind(m) : null) ?? (isUnsettled ? joinIn(m) : null) ?? (answer && judgeAnswer(m, answer)) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? joinIn(m) ?? disputeClaim(m) ?? takeSide(m)
   if (next) return next
   if (usual[0].type !== 'remark') return usual
   const [top] = ranked(m.score, m.others)

@@ -18,7 +18,7 @@ const mentions = (i: SpeechIntent): (number | null | undefined)[] => [
   'target' in i ? i.target : null, 'against' in i ? i.against : null, 'with' in i ? i.with : null,
   ...(i.type === 'deny' ? [i.accuser, ...(i.also ?? [])] : []),
 ]
-const claims = (i: SpeechIntent) => i.type === 'claim_result' || i.type === 'claim_role' || i.type === 'claim_guard' || i.type === 'contest' || i.type === 'snap'
+const claims = (i: SpeechIntent) => i.type === 'claim_result' || i.type === 'claim_role' || i.type === 'claim_guard' || i.type === 'contest' || i.type === 'snap' || i.type === 'threaten'
 /** Whether `s` is `target` dealing with what `attacker` said. */
 const answers = (s: Speech, target: number, attacker: number) =>
   s.speaker === target &&

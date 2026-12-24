@@ -1,4 +1,4 @@
-import { strikes, struckBy } from '../brain/facts.ts'
+import { readFacts, strikes, struckBy } from '../brain/facts.ts'
 import { isNews } from '../brain/thread.ts'
 import { TABLES, tableMoodOf } from '../brain/table.ts'
 import { stressOf } from '../brain/stress.ts'
@@ -106,27 +106,24 @@ export function playGame(
   }
   const livingBut = (...left: readonly PlayerId[]) => state.players.filter((p) => p.alive && !left.includes(p.id)).map((p) => p.id)
   const friendOf = (id: PlayerId | null) => state.friends.find((pair) => pair.some((one) => one === id))?.find((one) => one !== id)
-  const today = () => state.events.flatMap((e) => (e.type === 'speech' && e.day === state.day ? [e] : []))
 
   /** Whoever still has their turn in this round. */
   const waiting = new Set<PlayerId>()
   /** Now and then somebody gasps at big news, or teases a friend who had nothing to say. */
   const chime = (round: Round, speaker: PlayerId, words: SpeechIntent) => {
     if (state.day === 0 || (round !== 1 && round !== 2 && round !== 'clash')) return
-    if (today().filter((e) => e.intent.type === 'react' && e.intent.to !== null).length >= CHIMES_A_DAY) return
-    const rng = createRng(seed, `chime:${state.events.length}`)
-    /** The last one left in a round speaks next anyway. */
-    const isNext = (id: PlayerId) => waiting.size === 1 && waiting.has(id)
-    if (isNews(words)) {
-      // Those it was aimed at have more to say than that.
-      if (rng() < table.gasps) exclaim(round, livingBut(speaker, ...struckBy(words)).filter((id) => !isNext(id)), rng, 'news', speaker)
-      return
-    }
     const friend = friendOf(speaker)
     const isIdle = (words.type === 'remark' && !words.note) || (words.type === 'deny' && words.accuser === null)
-    if (!isIdle || friend === undefined || isNext(friend) || !state.players[friend]!.alive || rng() >= table.teases) return
-    const atOdds = today().some((e) => (e.speaker === friend && strikes(e.intent, speaker)) || (e.speaker === speaker && strikes(e.intent, friend)))
-    if (!atOdds) exclaim(round, [friend], rng, 'tease', speaker)
+    const what = isNews(words) ? 'news' : isIdle && friend !== undefined ? 'tease' : null
+    const rng = createRng(seed, `chime:${state.events.length}`)
+    if (what === null || rng() >= (what === 'news' ? table.gasps : table.teases)) return
+    const today = state.events.flatMap((e) => (e.type === 'speech' && e.day === state.day ? [e] : []))
+    if (today.filter((e) => e.intent.type === 'react' && e.intent.to !== null).length >= CHIMES_A_DAY) return
+    // Those who owe someone an answer, and the last one left in a round, are about to say more than a word.
+    const busy = [...stillOwing(publicGame(state), state.day), ...(waiting.size === 1 ? waiting : [])]
+    const free = livingBut(speaker, ...struckBy(words), ...busy)
+    const atOdds = (id: PlayerId) => today.some((e) => (e.speaker === id && strikes(e.intent, speaker)) || (e.speaker === speaker && strikes(e.intent, id)))
+    exclaim(round, what === 'news' ? free : free.filter((id) => id === friend && !atOdds(id)), rng, what, speaker)
   }
   /** The first thing anyone says in the morning is about the night. The friend of someone who died has more than a word to say, in their own time. */
   const wakeUp = () => {
@@ -150,17 +147,20 @@ export function playGame(
       return
     }
   }
+  /** Whoever just gasped leaves the next word to someone else, if there is anyone. */
+  const rested = (ids: readonly PlayerId[]): readonly PlayerId[] => {
+    const others = ids.filter((id) => id !== lines.at(-1)?.speaker)
+    return others.length > 0 ? others : ids
+  }
   /** Everyone speaks once, and whoever is asked something answers at once, on top of their turn if need be. Returns how many lines that added. */
   const takeTurns = (round: 1 | 2): number => {
     const order = createRng(seed, `order:${state.day}:${round}`)
     for (const id of speakingOrder(state, order)) waiting.add(id)
     let replies = 0
     const next = (): PlayerId | null => {
-      const last = lines.at(-1)?.speaker
       const asked = justAsked(publicGame(state), state.day)
       if (asked !== null && (waiting.has(asked) || replies < REPLIES)) return asked
-      const rested = [...waiting].filter((id) => id !== last)
-      return waiting.size > 0 ? nextSpeaker(publicGame(state), state.day, personalities, rested.length > 0 ? rested : [...waiting], order) : null
+      return waiting.size > 0 ? nextSpeaker(publicGame(state), state.day, personalities, rested([...waiting]), order) : null
     }
     for (let id = next(); id !== null; id = next()) {
       const turn = waiting.delete(id) ? `speech${round}` : `reply${round}:${++replies}`
@@ -178,25 +178,26 @@ export function playGame(
       const rngOfTurn = brainRng(id, `${round}${spoken.length}`)
       spoken.push(id)
       speak(round, id, decide(playerView(state, id), personalities[id]!, rngOfTurn, closing))
-      // Whoever broke in just now had their say too.
-      const last = lines.at(-1)!.speaker
+      // Whoever broke in just now had their say too. A gasp is no say.
+      const last = readFacts(publicGame(state)).said.at(-1)!.speaker
       if (last !== id) spoken.push(last)
     }
-    const from = lines.length
+    const from = readFacts(publicGame(state)).said.length
     const anyone = () => {
       const game = publicGame(state)
-      take(nextSpeaker(game, state.day, personalities, freeToArgue(game, state.day, spoken), rng), false)
+      take(nextSpeaker(game, state.day, personalities, rested(freeToArgue(game, state.day, spoken)), rng), false)
     }
     for (let turn = 0; turn < turns; turn++) anyone()
     let [news, words] = [LATE_NEWS, CLOSING_WORDS]
     // A closing word may itself be big news, and news may leave someone owing an answer.
-    for (let round = 0; round < 2; round++) {
+    for (let before = -1; before !== lines.length; ) {
+      before = lines.length
       for (; news > 0 && isLeftHanging(publicGame(state), state.day, from); news--) anyone()
       // Nobody is cut off while an accusation still hangs over them.
       for (; words > 0; words--) {
-        const waiting = stillOwing(publicGame(state), state.day).filter((id) => id !== spoken.at(-1))
-        if (waiting.length === 0) break
-        take(nextSpeaker(publicGame(state), state.day, personalities, waiting, rng), true)
+        const owing = stillOwing(publicGame(state), state.day).filter((id) => id !== spoken.at(-1))
+        if (owing.length === 0) break
+        take(nextSpeaker(publicGame(state), state.day, personalities, rested(owing), rng), true)
       }
     }
   }
