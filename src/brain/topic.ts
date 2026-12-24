@@ -156,7 +156,7 @@ const isAboutRole = (intent: SpeechIntent): boolean =>
 const touches = (intent: SpeechIntent, ids: readonly PlayerId[]): boolean => spokenOf(intent).some((id) => ids.includes(id))
 
 /** Matters where `by` is only the background. Bringing that person up over something else is no say on them. */
-const ONE_SIDED: readonly Topic['kind'][] = ['fake_seer', 'wolf_vote', 'wolf_friend', 'false_claim']
+const ONE_SIDED: readonly Topic['kind'][] = ['seer_proved', 'fake_seer', 'wolf_vote', 'wolf_friend', 'false_claim']
 
 /** Whether `id` has had a say on the topic since it came up. A declared vote is not a say. */
 export function weighedIn(facts: Facts, id: PlayerId, { kind, subject, by, since }: Topic): boolean {

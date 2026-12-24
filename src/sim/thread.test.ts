@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { decideArgument, decideChat, decideSpeech } from '../brain/decide.ts'
 import { answersTo, attackedBy, readFacts, reasonsAgainst, settles, speaksFor, unanswered } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
-import { linkOf, putTo } from '../brain/thread.ts'
+import { isNews, linkOf, peopleIn, putTo } from '../brain/thread.ts'
 import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, FriendPair, GameState, PlayerId, PublicEvent, Role, Round, SpeechIntent } from '../engine/types.ts'
@@ -77,6 +77,27 @@ describe('whoever is asked answers right away', () => {
   })
 })
 
+describe('keeping to the matter at hand', () => {
+  it.each(LEVELS)('news gets a word from the next speaker, in %s', (level) => {
+    const heeded = pairs(level).flatMap(({ before, s }) => (isNews(before.intent) ? [linkOf(before, s) !== 'jump'] : []))
+    expect(heeded.length).toBeGreaterThan(100)
+    expect(share(heeded)).toBeGreaterThanOrEqual(0.85)
+  })
+
+  it.each(LEVELS)('few lines have nothing to do with the one before, in %s', (level) => {
+    expect(share(pairs(level).map(({ before, s }) => linkOf(before, s) === 'jump'))).toBeLessThanOrEqual(0.2)
+  })
+
+  it.each(LEVELS)('hardly anyone follows up on their own line, not even when a new round begins, in %s', (level) => {
+    const next = games(level).flatMap((g) => speeches(g).flatMap((s, i, all) => {
+      const before = all[i - 1]
+      return before?.day === s.day && before.round !== s.round && DISCUSSION.includes(s.round) && s.intent.type !== 'snap' ? [s.speaker === before.speaker] : []
+    }))
+    expect(next.length).toBeGreaterThan(300)
+    expect(share(next)).toBeLessThan(0.02)
+  })
+})
+
 describe('an open question', () => {
   /** Every open question that got an answer in the very next line. */
   const replies = (level: Difficulty) => pairs(level).filter(({ before, s }) => isOpen(before.intent) && putTo(before.intent) === s.speaker)
@@ -113,7 +134,7 @@ describe('an open question', () => {
         expect(all.slice(0, i).some((x) => x.day === s.day && x.speaker === s.speaker && speaksFor(x.intent, target))).toBe(false)
       })
     }
-    expect(seen).toBeGreaterThan(20)
+    expect(seen).toBeGreaterThan(40)
   })
 })
 
@@ -164,6 +185,31 @@ describe('what someone says who has just been asked', () => {
   })
 })
 
+describe('what someone says who has not been asked', () => {
+  const about = (i: SpeechIntent, ...ids: PlayerId[]) => peopleIn(i).some((id) => ids.includes(id))
+  const news: [string, SpeechIntent][] = [
+    ['a role', { type: 'claim_role', role: 'bodyguard' }],
+    ['an inspection', { type: 'claim_result', night: 1, target: THIRD, isWolf: false }],
+    ['an outburst', { type: 'snap', target: THIRD, blurt: null }],
+    ['a night without a death', { type: 'claim_guard', night: 1, target: THIRD }],
+  ]
+
+  it.each(news)('takes up %s before mourning a friend or going after anyone else', (_, intent) => {
+    const s = talk(morning([[ME, VICTIM]]), [[ASKER, accuse(GUARD)], [OTHER, intent]])
+    const next = often(s, ME)
+    expect(share(next.map((i) => about(i, OTHER, THIRD)))).toBeGreaterThan(0.7)
+    expect(share(next.map((i) => i.type === 'mourn'))).toBeLessThan(0.25)
+    // With nothing new on the table, the friend comes first.
+    expect(share(often(talk(morning([[ME, VICTIM]]), [[ASKER, accuse(GUARD)]]), ME).map((i) => i.type === 'mourn'))).toBeGreaterThan(0.6)
+  })
+
+  it('stays with those the last line was about rather than with a hotter matter', () => {
+    const quarrels = [[OTHER, accuse(GUARD)], [THIRD, accuse(GUARD)], [ASKER, accuse(SEER)]] as const
+    const next = often(talk(morning(), quarrels), ME)
+    expect(share(next.map((i) => about(i, SEER, ASKER)))).toBeGreaterThan(share(next.map((i) => about(i, GUARD) && !about(i, SEER, ASKER))) * 1.5)
+  })
+})
+
 describe('a name given in answer', () => {
   const asked = () => talk(morning(), [[OTHER, accuse(THIRD)], [ASKER, ask(ME)]])
   const named: SpeechIntent = { type: 'accuse', target: THIRD, reason: { kind: 'gut' }, answers: ASKER }
@@ -210,5 +256,18 @@ describe('who speaks next', () => {
   it('is still whoever was named a wolf when both wait', () => {
     const s = talk(morning(), [[SEER, { type: 'claim_result', night: 1, target: WOLF, isWolf: true }], [ASKER, ask(ME)]])
     expect(share(picks(s, everyone.filter((id) => id !== ASKER)).map((id) => id === WOLF))).toBeGreaterThan(0.6)
+  })
+
+  it('is rather someone who lost a friend overnight than anyone else when the day begins', () => {
+    const first = (friends: readonly FriendPair[]) => share(picks(morning(friends), everyone).map((id) => id === ME))
+    expect(first([[ME, VICTIM]])).toBeGreaterThan(first([]) * 3)
+  })
+
+  it('is rather someone the last line was about than someone it was not', () => {
+    const s = talk(morning(), [[ASKER, { type: 'defend', target: ME, reason: { kind: 'gut' } }]])
+    const got = picks(s, everyone.filter((id) => id !== ASKER))
+    const even = createPersonalities('next', 'normal').map((p) => 0.6 + p.talkative * 0.8)
+    const fair = even[ME]! / everyone.filter((id) => id !== ASKER).reduce((sum, id) => sum + even[id]!, 0)
+    expect(share(got.map((id) => id === ME))).toBeGreaterThan(fair * 1.2)
   })
 })

@@ -39,6 +39,7 @@ import {
   type Said,
 } from './facts.ts'
 import type { Personality } from './personality.ts'
+import { isNews } from './thread.ts'
 import { isUnheeded, topicsOf, URGENT, voicesAgainst, weighedIn, type Topic } from './topic.ts'
 import { stressOf } from './stress.ts'
 import { ranked, suspicionOf, type Suspicion } from './suspicion.ts'
@@ -222,6 +223,17 @@ function suspectAmong(m: Mind, ids: readonly PlayerId[]): PlayerId | undefined {
   return known.find((id) => near.includes(id)) ?? known[0] ?? pool.find((id) => near.includes(id)) ?? pool[0]
 }
 
+/** Passes the word to one of those the talk is about, more often than not, if nobody has asked them yet today what they think. */
+function askInTurn(m: Mind): Line | null {
+  if (!chance(m, 0.6)) return null
+  const unasked = peopleAtHand(m.facts, m.view.day).filter(
+    (id) => m.others.includes(id) && !m.facts.said.some((s) => s.day === m.view.day && s.intent.type === 'question' && s.intent.target === id && s.intent.reason.kind === 'gut'),
+  )
+  if (unasked.length === 0) return null
+  const other = pick(m.rng, unasked)
+  return [{ type: 'question', target: other, reason: { kind: 'gut' } }, `ฟังอยู่ว่าคุยอะไรกัน อยากรู้ว่า ${nameOf(m, other)} คิดยังไง`]
+}
+
 /** What an ordinary villager would say. Other roles fall back to this to blend in. */
 function villagerTalk(m: Mind): Line {
   const accusers = accusedToday(m)
@@ -242,7 +254,7 @@ function villagerTalk(m: Mind): Line {
   const strength = m.score[top]!
   const name = nameOf(m, top)
   if (strength > 2.6 - m.p.boldness) return accuse(m, top, `สงสัย ${name} มากพอจะกล่าวหาตรงๆ`)
-  if (!chance(m, m.p.talkative + 0.35)) return [{ type: 'remark' }, `ยังไม่แน่ใจ ขอดูไปก่อน เอียงไปทาง ${name} นิดๆ`]
+  if (!chance(m, m.p.talkative + 0.35)) return askInTurn(m) ?? [{ type: 'remark' }, `ยังไม่แน่ใจ ขอดูไปก่อน เอียงไปทาง ${name} นิดๆ`]
 
   const trusted = ranked(m.score, m.others).at(-1)!
   if (accusersOf(m.facts, trusted, m.view.day).length > 0 && !stoodAgainst(m, trusted) && chance(m, 0.5)) {
@@ -499,16 +511,20 @@ function chat(m: Mind): Line {
   if (friend !== null && !m.facts.said.some((s) => s.speaker === m.me && 'reason' in s.intent && s.intent.reason.kind === 'friend') && chance(m, 0.3)) {
     return [{ type: 'question', target: friend, reason: { kind: 'friend' } }, `${nameOf(m, friend)} เป็นเพื่อนเรา อยากรู้ว่าจะยอมบอกความจริงไหม`]
   }
-  const quiet = m.others.find((id) => m.facts.introduced.get(id) === null && !explained(m.facts, id, 'hid_role') && doneToday(m, (i) => 'target' in i && i.target === id) === 0)
-  if (quiet !== undefined && chance(m, 0.55)) return [{ type: 'question', target: quiet, reason: { kind: 'hid_role' } }, `${nameOf(m, quiet)} ไม่ยอมบอกบท น่าถามต่อ`]
+  const near = peopleAtHand(m.facts, m.view.day).filter((id) => m.others.includes(id))
+  const quiet = [...near, ...m.others].find((id) => m.facts.introduced.get(id) === null && !explained(m.facts, id, 'hid_role') && doneToday(m, (i) => 'target' in i && i.target === id) === 0)
+  if (quiet !== undefined && chance(m, near.includes(quiet) ? 0.6 : 0.4)) return [{ type: 'question', target: quiet, reason: { kind: 'hid_role' } }, `${nameOf(m, quiet)} ไม่ยอมบอกบท น่าถามต่อ`]
   const topic = topicsOf(m.facts, m.view.day).find((t) => t.kind === 'same_role' && t.subject !== m.me && t.by !== m.me && !weighedIn(m.facts, m.me, t))
   const doubt = (topic && chance(m, 0.8) && onSameRole(m, topic)) || disputeClaim(m)
   if (doubt) return doubt
+  // Whoever has just asked someone else can expect to be asked in turn.
+  const back = askInTurn(m)
+  if (back) return back
   const other = pick(m.rng, m.others)
   if (m.facts.introduced.get(other) === 'villager' && chance(m, 0.25)) {
     return [{ type: 'dispute', target: other, role: 'villager' }, `ใครๆ ก็บอกว่าเป็นชาวบ้าน ลองแหย่ ${nameOf(m, other)} ดู`]
   }
-  if (chance(m, 0.5)) return [{ type: 'question', target: other, reason: { kind: 'gut' } }, `อยากรู้ว่า ${nameOf(m, other)} คิดยังไง`]
+  if (chance(m, 0.65)) return [{ type: 'question', target: other, reason: { kind: 'gut' } }, `อยากรู้ว่า ${nameOf(m, other)} คิดยังไง`]
   return [{ type: 'remark' }, 'ยังไม่มีอะไรให้จับ คุยเล่นไปก่อน']
 }
 
@@ -717,7 +733,9 @@ function standByFriend(m: Mind): Line | null {
   if (attacker === undefined) return null
   const [hot] = topicsOf(m.facts, m.view.day)
   const pressed = hot !== undefined && hot.heat >= URGENT && hot.subject !== friend && hot.subject !== m.me && !weighedIn(m.facts, m.me, hot)
-  if (!chance(m, pressed ? 0.15 : 0.7)) return null
+  // The longer ago it was, the less there is to be gained from bringing it back.
+  const isFresh = peopleAtHand(m.facts, m.view.day).some((id) => id === friend || id === attacker)
+  if (!chance(m, pressed ? 0.15 : isFresh ? 0.8 : 0.45)) return null
   const why = `${nameOf(m, attacker)} มาเล่นงาน ${nameOf(m, friend)} เพื่อนเรา อยู่เฉยไม่ได้`
   if (areQuarrelling(m, attacker, friend) && chance(m, 0.4)) return [{ type: 'side', with: friend, against: attacker }, why]
   return [{ type: 'defend', target: friend, reason: { kind: 'friend' } }, why]
@@ -781,9 +799,9 @@ function claiming(m: Mind, usual: Line): Line | null {
   return usual[0].type.startsWith('claim') ? usual : reclaim(m)
 }
 
-/** What cannot wait: a claim worth making, or an attack that needs an answer. */
+/** What cannot wait: a claim, a word on what everyone has just heard, or an attack that needs an answer. */
 function pressing(m: Mind, usual: Line, closing = false): Line | null {
-  const urgent = claiming(m, usual)
+  const urgent = claiming(m, usual) ?? (closing ? null : react(m))
   if (urgent) return urgent
   const waiting = unanswered(m.facts, m.me, m.view.day)
   if (waiting.length === 0) return null
@@ -805,17 +823,40 @@ function isBickering(m: Mind, waiting: readonly Said[]): boolean {
  * How likely someone is to take up what the table is talking about. Bold people change the
  * subject more, and a small matter wears thin once a few people have had their say.
  */
-function drawnBy(m: Mind, { kind, heat, subject }: Topic): number {
+function drawnBy(m: Mind, { kind, heat, subject }: Topic, isAtHand: boolean): number {
   if (kind === 'wolf_claim' || kind === 'threat' || kind === 'same_role' || kind === 'snapped' || kind === 'slipped' || kind === 'fake_seer' || kind === 'retraction' || kind === 'clearing') return 1 - 0.05 * m.p.boldness
   // A few voices settle this one. After that there is more to learn elsewhere.
   if (kind === 'seer_proved') return [1, 0.95, 0.8, 0.7][creditors(m, subject)] ?? 0.45
   if (kind === 'wolf_friend') return [0.65, 0.4, 0.15][voicesAgainst(m.facts, subject, m.view.day)] ?? 0
   const pull = heat >= URGENT ? 0.85 : heat >= 4 ? 0.7 : heat >= 2 ? 0.45 : 0.1
   const worn = Math.max(0, voicesAgainst(m.facts, subject, m.view.day) - 1) * 0.3
-  return pull - 0.2 * m.p.boldness - worn
+  return pull + (isAtHand ? 0.45 : 0) - 0.2 * m.p.boldness - worn
 }
 
-/** Has a say on the hottest topic before starting anything new. */
+/** How often someone takes up what was only just said before turning to anything of their own. */
+const HEEDS_NEWS = 0.9
+
+/** Someone has just laid a role bare, slipped or fallen apart, and it was not aimed at me. Nobody talks past that. */
+function react(m: Mind): Line | null {
+  const news = m.facts.said.at(-1)
+  if (m.view.day === 0 || news?.day !== m.view.day || !isNews(news.intent) || strikes(news.intent, m.me) || !chance(m, HEEDS_NEWS)) return null
+  const near = peopleAtHand(m.facts, m.view.day)
+  for (const topic of topicsOf(m.facts, m.view.day)) {
+    if (topic.subject === m.me || topic.by === m.me || !near.includes(topic.subject) || weighedIn(m.facts, m.me, topic)) continue
+    const word = takeUp(m, topic)
+    if (word) return word
+  }
+  return followUp(m, news)
+}
+
+/** Takes someone at their word for an inspection, or not, and asks whoever has just come out with a role why they said otherwise before. */
+function followUp(m: Mind, { speaker, intent }: Said): Line | null {
+  if (intent.type === 'claim_result') return intent.isWolf || intent.target === m.me || !mayBeSeer(m.facts, speaker) ? null : onClearing(m, { subject: intent.target, by: speaker })
+  const reason = intent.type === 'claim_role' || intent.type === 'claim_guard' ? reasonsAgainst(m.facts, m.me, speaker).find((r) => r.kind === 'changed_story') : undefined
+  return reason ? [{ type: 'question', target: speaker, reason }, `${nameOf(m, speaker)} เพิ่งเปิดบท ไม่ตรงกับที่บอกไว้ตอนแรก ขอถามก่อน`] : null
+}
+
+/** Has a say on the matter at hand, or else on the hottest one, before starting anything new. */
 function joinIn(m: Mind): Line | null {
   const warning = remind(m)
   if (warning) return warning
@@ -824,8 +865,11 @@ function joinIn(m: Mind): Line | null {
   const forgotten = open.slice(1).find((t) => t.heat >= URGENT && (voicesAgainst(m.facts, t.subject, m.view.day) === 0 || (t.kind === 'same_role' && isUnheeded(m.facts, t))))
   // Nobody talks past a wolf who has been named this very moment.
   const fresh = open.find((t) => t.kind === 'wolf_claim' && t.since === m.facts.said.length - 1)
-  const topic = fresh ?? (forgotten && voicesAgainst(m.facts, open[0]!.subject, m.view.day) >= 2 && chance(m, 0.7) ? forgotten : open[0])
-  if (!topic || !chance(m, drawnBy(m, topic))) return null
+  const unheeded = open.find((t) => t.heat >= URGENT && isUnheeded(m.facts, t))
+  const near = peopleAtHand(m.facts, m.view.day)
+  const atHand = open.find((t) => near.includes(t.subject)) ?? open.find((t) => near.includes(t.by))
+  const topic = fresh ?? (forgotten && voicesAgainst(m.facts, open[0]!.subject, m.view.day) >= 2 && chance(m, 0.7) ? forgotten : (unheeded ?? atHand ?? open[0]))
+  if (!topic || !chance(m, drawnBy(m, topic, near.includes(topic.subject)))) return null
   // Whoever has nothing to say on it turns to the next matter.
   const next = open.find((t) => t !== topic && t.heat >= URGENT)
   return takeUp(m, topic) ?? (next ? takeUp(m, next) : null)
@@ -950,7 +994,7 @@ function onWolfFriend(m: Mind, { subject, by: wolf }: Topic): Line | null {
 }
 
 /** An inspection speaks for someone the table was after: let them go, or doubt whoever says so. */
-function onClearing(m: Mind, { subject, by }: Topic): Line | null {
+function onClearing(m: Mind, { subject, by }: Pick<Topic, 'subject' | 'by'>): Line | null {
   const [name, seer] = [nameOf(m, subject), nameOf(m, by)]
   const doubted = stanceOn(m.facts, m.me, by, m.view.day) === 'against' || m.facts.held.get(m.me)?.role === 'seer'
   const believes = by === m.trusted || (!doubted && m.score[by]! < 1.6 + m.rng() && !(isWolf(m.view.role) && chance(m, 0.5)))
@@ -1050,7 +1094,7 @@ function onSameRole(m: Mind, { subject, by }: Topic): Line | null {
   if (roll < 0.62) return [{ type: 'accuse', target: fake, reason }, `${what}ซ้ำกันสองคน เราว่า ${doubted} ปลอม`]
   if (roll < 0.84) {
     // Whoever waited until someone else had said it has the most to explain.
-    const asked = settled ? fake : chance(m, 0.88) ? second : first
+    const asked = settled ? fake : chance(m, 0.92) ? second : first
     return [{ type: 'question', target: asked, reason: { kind: 'same_role', role, with: asked === fake ? real : fake } }, `${what}ซ้ำกัน ${asked === second ? `${nameOf(m, asked)} มาทีหลัง ต้องอธิบาย` : `ต้องให้ ${nameOf(m, asked)} พิสูจน์`}`]
   }
   if (roll < 0.93 && !hasDisputed(m, fake, role)) return [{ type: 'dispute', target: fake, role }, `ไม่เชื่อว่า ${doubted} เป็น${what}ตัวจริง`]
@@ -1120,7 +1164,9 @@ function deduce(m: Mind): Line | null {
   const note = deductionsOf(m).find((n) => !told.has(n))
   const [hot] = topicsOf(m.facts, m.view.day)
   const pressed = hot !== undefined && hot.heat >= URGENT && hot.subject !== m.me && !weighedIn(m.facts, m.me, hot)
-  if (note === undefined || (pressed && hot.kind === 'wolf_claim') || !chance(m, pressed ? 0.1 : 0.4)) return null
+  // It makes a good first word of the day, and an odd one in the middle of somebody else's quarrel.
+  const isOpening = peopleAtHand(m.facts, m.view.day).length === 0
+  if (note === undefined || (pressed && hot.kind === 'wolf_claim') || !chance(m, pressed ? 0.1 : isOpening ? 0.8 : 0.2)) return null
   return [{ type: 'remark', note }, isWolf(m.view.role) ? `${WORKED_OUT[note]} พูดให้ดูเหมือนช่วยคิด` : WORKED_OUT[note]]
 }
 
@@ -1220,7 +1266,9 @@ function judgeAnswer(m: Mind, reply: Said): Line | null {
   if (convinced && doneToday(m, (i) => i.type === 'accept' && i.target === other) === 0) {
     return [{ type: 'accept', target: other }, `${name} อธิบายแล้วฟังขึ้น ลดความสงสัยลงหน่อย`]
   }
-  if (point && chance(m, 0.45 + m.p.boldness * 0.35 + m.stress * 0.3)) return [{ type: 'press', target: other, reason: point }, `คำตอบของ ${name} ยังไม่น่าพอใจ ต้องจี้ต่อ`]
+  // Once the talk has moved on, an old answer is not always worth going back to.
+  const interest = peopleAtHand(m.facts, m.view.day).includes(other) ? 1 : 0.5
+  if (point && chance(m, (0.45 + m.p.boldness * 0.35 + m.stress * 0.3) * interest)) return [{ type: 'press', target: other, reason: point }, `คำตอบของ ${name} ยังไม่น่าพอใจ ต้องจี้ต่อ`]
   return null
 }
 

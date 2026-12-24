@@ -1,4 +1,4 @@
-import { answersTo, pendingQuestion, pleaTo, readFacts, unanswered, type Facts } from '../brain/facts.ts'
+import { answersTo, freshLoss, peopleAtHand, pendingQuestion, pleaTo, readFacts, unanswered, type Facts } from '../brain/facts.ts'
 import type { Personality } from '../brain/personality.ts'
 import { isUnheeded, topicsOf, URGENT, weighedIn, type Topic } from '../brain/topic.ts'
 import type { Rng } from '../engine/rng.ts'
@@ -8,6 +8,8 @@ import type { PlayerId, PublicGame } from '../engine/types.ts'
 export const argumentLength = (living: number, spent = 0): number => Math.max(2, living - 2 - spent)
 
 const MAX_TURNS = 3
+/** Nobody follows up on their own line, not even when a new round begins. */
+const AGAIN = 0.02
 /** Someone just named as a wolf speaks before anyone else can change the subject. */
 const NAMED = 60
 const ROBBED = 25
@@ -15,21 +17,39 @@ const ROBBED = 25
 const BEGGED = 20
 /** Something big was just said, and nobody but the two people in it has answered yet. */
 const UNHEEDED = 7
+/** Lost a friend since everyone last met, and nothing bigger is waiting this morning. */
+const BEREAVED = 6
+/** Something was said against them: just now, earlier though the talk is back at it, or earlier and the talk has moved on. */
+const OWING = { justNow: 14, atHand: 8, elsewhere: 3 }
+/** Someone answered them: just now, or a while ago. */
+const ANSWERED = { justNow: 5, earlier: 2.5 }
 /** How often the floor goes straight to whoever was just asked. The rest of the time anyone may cut in, that person included. */
 const ASKED = 0.85
+/** How much likelier the last line makes those it was about to speak, and those who have had no say on its subject. */
+const DRAWN_IN = 1.8
 
 /** How much each candidate wants to speak now, from what everyone heard. */
 function urgeOf(facts: Facts, id: PlayerId, day: number, topics: readonly Topic[], unheeded: readonly Topic[]): number {
   const waiting = unanswered(facts, id, day)
+  const last = facts.said.findLast((s) => s.day === day)
+  if (last?.speaker === id) return AGAIN
   if (waiting.some((s) => s.intent.type === 'claim_result' && s.intent.target === id)) return NAMED
   // Nobody listens quietly while someone else takes their role.
   if (topics.some((t) => t.kind === 'same_role' && (t.subject === id || t.by === id) && !weighedIn(facts, id, t))) return ROBBED
   if (pleaTo(facts, id, day) !== null) return BEGGED
-  if (waiting.length > 0) return 5 + waiting.length * 2
+  const near = peopleAtHand(facts, day)
+  if (waiting.length > 0) {
+    const isAtHand = [id, ...waiting.map((s) => s.speaker)].some((other) => near.includes(other))
+    return OWING[waiting.some((s) => s === last) ? 'justNow' : isAtHand ? 'atHand' : 'elsewhere'] + waiting.length
+  }
   if (unheeded.some((t) => t.subject !== id && t.by !== id)) return UNHEEDED
-  if (answersTo(facts, id, day).length > 0) return 2.5
-  const [topic] = topics
-  return topic && topic.heat >= URGENT && !weighedIn(facts, id, topic) ? 1.5 : 0.5
+  const answers = answersTo(facts, id, day)
+  if (answers.length > 0) return ANSWERED[answers.some((s) => s === last) ? 'justNow' : 'earlier']
+  const urgent = topics.find((t) => t.heat >= URGENT)
+  if (last === undefined && !urgent && freshLoss(facts, id, day)) return BEREAVED
+  const subject = topics.find((t) => near.includes(t.subject))
+  const isDrawnIn = near.includes(id) || (subject !== undefined && !weighedIn(facts, id, subject))
+  return (urgent && !weighedIn(facts, id, urgent) ? 1.5 : 0.5) * (isDrawnIn ? DRAWN_IN : 1)
 }
 
 /** Whoever has to answer the question that was just put to them, if the last line asked one. */
