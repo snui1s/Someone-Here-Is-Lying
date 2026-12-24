@@ -28,6 +28,16 @@ const ASKED = 0.85
 /** How much likelier the last line makes those it was about to speak, and those who have had no say on its subject. */
 const DRAWN_IN = 1.8
 
+/** Once two people have gone at each other for this many lines, the others have heard enough. */
+const DUEL = 5
+const HUSHED = 0.01
+/** The two who have had the floor to themselves for too long, if any. */
+function duellists(facts: Facts, day: number): readonly PlayerId[] {
+  const latest = facts.said.slice(-DUEL)
+  const pair = [...new Set(latest.map((s) => s.speaker))]
+  return latest.length === DUEL && latest.every((s) => s.day === day) && pair.length <= 2 ? pair : []
+}
+
 /** How much each candidate wants to speak now, from what everyone heard. */
 function urgeOf(facts: Facts, id: PlayerId, day: number, topics: readonly Topic[], unheeded: readonly Topic[]): number {
   const waiting = unanswered(facts, id, day)
@@ -57,8 +67,8 @@ export const justAsked = (game: PublicGame, day: number): PlayerId | null => pen
 
 /**
  * Who speaks next out of `candidates`. Whoever was just asked nearly always does. After that come
- * people under attack, then people who were just answered, so quarrels run back and forth. Uses
- * only what everyone heard and how talkative each one is.
+ * people under attack, then people who were just answered, so quarrels run back and forth until
+ * somebody else has had enough of it. Uses only what everyone heard and how talkative each one is.
  */
 export function nextSpeaker(
   game: PublicGame,
@@ -71,10 +81,13 @@ export function nextSpeaker(
   const topics = topicsOf(facts, day)
   // Whoever was just named a wolf goes first. After that the floor belongs to those who have not spoken on it.
   const named = candidates.filter((id) => unanswered(facts, id, day).some((s) => s.intent.type === 'claim_result' && s.intent.target === id))
-  const asked = justAsked(game, day)
-  if (asked !== null && candidates.includes(asked) && (named.length === 0 || named.includes(asked)) && rng() < ASKED) return asked
   const unheeded = named.length > 0 ? [] : topics.filter((t) => isBig(t) && isUnheeded(facts, t))
-  const weights = candidates.map((id) => urgeOf(facts, id, day, topics, unheeded) * (0.6 + personalities[id]!.talkative * 0.8))
+  // Two people who have both made their claim to one role now wait to hear what the others make of it.
+  const heard = unheeded.flatMap((t) => (t.kind === 'same_role' && [t.subject, t.by].every((id) => weighedIn(facts, id, t)) ? [t.subject, t.by] : []))
+  const hushed = [...duellists(facts, day), ...heard]
+  const asked = justAsked(game, day)
+  if (asked !== null && candidates.includes(asked) && (named.length === 0 || named.includes(asked)) && !hushed.includes(asked) && rng() < ASKED) return asked
+  const weights = candidates.map((id) => urgeOf(facts, id, day, topics, unheeded) * (0.6 + personalities[id]!.talkative * 0.8) * (hushed.includes(id) ? HUSHED : 1))
   let roll = rng() * weights.reduce((a, b) => a + b, 0)
   return candidates.find((_, i) => (roll -= weights[i]!) < 0) ?? candidates.at(-1)!
 }
@@ -82,7 +95,7 @@ export function nextSpeaker(
 /** Someone was named a wolf, or two people want the same role. */
 const isBig = ({ kind, heat }: Topic) => (kind === 'wolf_claim' || kind === 'same_role') && heat >= URGENT
 
-/** Whether something big came up after the first `from` lines of the game and the table has not taken it up. */
+/** Whether something big came up after `from` lines that count and the table has not taken it up. */
 export function isLeftHanging(game: PublicGame, day: number, from: number): boolean {
   const facts = readFacts(game)
   return topicsOf(facts, day).some((t) => isBig(t) && t.since >= from && isUnheeded(facts, t))
