@@ -12,7 +12,7 @@ const says = (speaker: number, intent: SpeechIntent, day = 2): Heard => ({ speak
 function many(intent: SpeechIntent, speaker = 0, heard: readonly Heard[] = [], stress = 0): string[] {
   return Array.from({ length: 100 }, (_, i) =>
     new TemplateRenderer(createRng(`s${i}`, 'speech')).render(intent, {
-      speaker, day: 2, heard, stress, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: { ...createPersonalities(`p${i}`, 'normal')[speaker]!, wit: 0.5 },
+      speaker, day: 2, heard, stress, living: 7, wolves: 1, died: null, gone: [], caught: [], names: NAMES, personality: { ...createPersonalities(`p${i}`, 'normal')[speaker]!, wit: 0.5 },
     }),
   )
 }
@@ -63,7 +63,7 @@ describe('building on what others said', () => {
 it('does not make the same point twice while another is left', () => {
   const renderer = new TemplateRenderer(createRng('twice', 'speech'))
   const lines = [2, 4, 5].map((speaker) =>
-    renderer.render({ type: 'accuse', target: 1, reason: { kind: 'quiet' } }, { speaker, day: 2, heard: [], stress: 0, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! }),
+    renderer.render({ type: 'accuse', target: 1, reason: { kind: 'quiet' } }, { speaker, day: 2, heard: [], stress: 0, living: 7, wolves: 1, died: null, gone: [], caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! }),
   )
   for (const point of ['หลายรอบ', 'กลางๆ', 'ตั้งนาน', 'แทงกั๊ก']) expect(lines.filter((l) => l.includes(point)).length).toBeLessThanOrEqual(1)
 })
@@ -144,7 +144,7 @@ it('has enough to say for a long game, even for characters without particles', (
     const renderer = new TemplateRenderer(createRng('long', 'speech'))
     const lines = Array.from({ length: 8 }, (_, i) => {
       const speaker = i % 2 === 0 ? 2 : 4
-      return renderer.render(intent, { speaker, day: 2, heard: [], stress: 0, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! })
+      return renderer.render(intent, { speaker, day: 2, heard: [], stress: 0, living: 7, wolves: 1, died: null, gone: [], caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[speaker]! })
     })
     expect(new Set(lines).size).toBe(8)
   }
@@ -159,7 +159,7 @@ it('lets the character of fewest words say the same thing a dozen times without 
   for (const intent of intents) {
     const renderer = new TemplateRenderer(createRng('stubborn', 'speech'))
     const lines = Array.from({ length: 12 }, () =>
-      renderer.render(intent, { speaker: 2, day: 2, heard: accused, stress: 0, living: 7, wolves: 1, died: null, caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[2]! }),
+      renderer.render(intent, { speaker: 2, day: 2, heard: accused, stress: 0, living: 7, wolves: 1, died: null, gone: [], caught: [], names: NAMES, personality: createPersonalities('p', 'normal')[2]! }),
     )
     expect(new Set(lines).size).toBe(12)
   }

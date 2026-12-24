@@ -30,6 +30,8 @@ export interface SpeechContext {
   readonly wolves: number
   /** Who was found dead this morning. */
   readonly died: PlayerId | null
+  /** Everyone who has left the game, by night or by vote. */
+  readonly gone: readonly PlayerId[]
   /** Wolves the votes have exposed so far. */
   readonly caught: readonly PlayerId[]
 }

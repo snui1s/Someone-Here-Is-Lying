@@ -33,7 +33,7 @@ function exchange(seed: number, turns: readonly (readonly [number, SpeechIntent]
   const people = createPersonalities(`x${seed}`, 'normal').map((p) => ({ ...p, wit }))
   const heard: Heard[] = []
   return turns.map(([speaker, intent]) => {
-    const text = renderer.render(intent, { speaker, day, heard: [...heard], stress: 0, living: 9, wolves: 2, died: null, caught: [], names: NAMES, personality: people[speaker]! })
+    const text = renderer.render(intent, { speaker, day, heard: [...heard], stress: 0, living: 9, wolves: 2, died: null, gone: [], caught: [], names: NAMES, personality: people[speaker]! })
     // Nobody takes up a word thrown in, so the talk goes on from the line before it.
     if (intent.type !== 'react') heard.push({ speaker, intent, day })
     return text
@@ -151,7 +151,7 @@ describe('after an outburst', () => {
     const heard: Heard[] = [{ speaker: 7, intent: { type: 'accuse', target: BROKEN, reason: OLD }, day: 2 }, { speaker: BROKEN, intent: { type: 'snap', target: 7, blurt: 'wolf' }, day: 2 }]
     const { hot } = voiceOf(7)
     for (let i = 0; i < 150; i++) {
-      const line = renderer(i).render({ type: 'deny', accuser: BROKEN }, { speaker: 7, day: 2, heard, stress: 0.95, living: 9, wolves: 2, died: null, caught: [], names: NAMES, personality: createPersonalities('hot', 'normal')[7]! })
+      const line = renderer(i).render({ type: 'deny', accuser: BROKEN }, { speaker: 7, day: 2, heard, stress: 0.95, living: 9, wolves: 2, died: null, gone: [], caught: [], names: NAMES, personality: createPersonalities('hot', 'normal')[7]! })
       for (const opener of hot.openers) expect(line.startsWith(opener), line).toBe(false)
     }
   })
@@ -380,7 +380,7 @@ describe('leaving one subject for another', () => {
     const { hot } = voiceOf(8)
     let rough = 0
     for (let i = 0; i < 150; i++) {
-      const line = new TemplateRenderer(createRng(`hot${i}`, 'speech')).render(accuse(1), { speaker: 8, day: 2, heard: [{ speaker: 5, intent: accuse(3), day: 2 }], stress: 1, living: 9, wolves: 2, died: null, caught: [], names: NAMES, personality: createPersonalities('hot', 'normal')[8]! })
+      const line = new TemplateRenderer(createRng(`hot${i}`, 'speech')).render(accuse(1), { speaker: 8, day: 2, heard: [{ speaker: 5, intent: accuse(3), day: 2 }], stress: 1, living: 9, wolves: 2, died: null, gone: [], caught: [], names: NAMES, personality: createPersonalities('hot', 'normal')[8]! })
       expect(opensWith(line, [...allOf(say.BACK), ...allOf(say.NEW)]), line).toBe(false)
       if (!opensWith(line, say.LEAD_IN.heated)) continue
       rough++

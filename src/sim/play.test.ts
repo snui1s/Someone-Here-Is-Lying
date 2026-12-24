@@ -241,7 +241,7 @@ describe('renderer', () => {
     for (const [index, [intent, context, ...rest]] of calls.entries()) {
       expect(rest).toEqual([])
       expect(intent).toEqual(speeches(state.events)[index]!.intent)
-      expect(Object.keys(context as object).sort()).toEqual(['caught', 'day', 'died', 'heard', 'living', 'names', 'personality', 'speaker', 'stress', 'wolves'])
+      expect(Object.keys(context as object).sort()).toEqual(['caught', 'day', 'died', 'gone', 'heard', 'living', 'names', 'personality', 'speaker', 'stress', 'wolves'])
       expect((context as { heard: unknown }).heard).toEqual(speeches(state.events).slice(0, index).filter((s) => s.intent.type !== 'react'))
     }
   })

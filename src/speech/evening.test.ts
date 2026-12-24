@@ -103,7 +103,7 @@ describe('a repertoire for the evening', () => {
 
 const PEOPLE = createPersonalities('evening', 'normal')
 function contextOf(speaker: PlayerId): SpeechContext {
-  return { speaker, personality: PEOPLE[speaker]!, names: NAMES, day: 1, heard: [], stress: 0, living: 10, wolves: 2, died: null, caught: [] }
+  return { speaker, personality: PEOPLE[speaker]!, names: NAMES, day: 1, heard: [], stress: 0, living: 10, wolves: 2, died: null, gone: [], caught: [] }
 }
 
 /** Nothing decides what these say but the mood people are in. */

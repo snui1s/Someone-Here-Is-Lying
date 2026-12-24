@@ -89,6 +89,7 @@ export function playGame(
       living: state.players.filter((p) => p.alive).length,
       wolves: ROLE_SETS[difficulty].filter(isWolf).length - state.events.filter((e) => e.type === 'vote' && e.wolf).length,
       died: state.events.findLast((e) => e.type === 'dawn')?.died ?? null,
+      gone: state.players.filter((p) => !p.alive).map((p) => p.id),
       caught: state.events.flatMap((e) => (e.type === 'vote' && e.wolf && e.eliminated !== null ? [e.eliminated] : [])),
     })
     if (d.value.type === 'vote') record('vote', id, d, { round, target: d.value.target })
