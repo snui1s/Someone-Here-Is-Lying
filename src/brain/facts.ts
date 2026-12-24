@@ -360,6 +360,10 @@ export function attackedBy(intent: SpeechIntent): PlayerId | null {
   }
 }
 
+/** Whether a sentence says outright that this player is a suspect. Asking them something does not. */
+export const pointsAt = (intent: SpeechIntent, id: PlayerId): boolean =>
+  ((intent.type === 'accuse' || intent.type === 'press') && intent.target === id) || (intent.type === 'claim_result' && intent.isWolf && intent.target === id)
+
 /** Whether a sentence is aimed against this player, on its own account or by claiming their role. */
 export const strikes = (intent: SpeechIntent, id: PlayerId): boolean => attackedBy(intent) === id || (intent.type === 'claim_result' && intent.rival === id)
 
@@ -516,9 +520,10 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     if (s.intent.type !== 'accuse' || wasWolf(s.intent.target)) continue
     const against = s.intent.target
     if (s.intent.reason.kind === 'gut') reasons.push({ kind: 'no_reason', day: s.day, against })
-    const chorus = facts.said.filter((o) => o.day === s.day && o.intent.type === 'accuse' && o.intent.target === against)
+    const joined = facts.said.findIndex((o) => o.day === s.day && o.speaker === target && pointsAt(o.intent, against))
+    const others = new Set(facts.said.slice(0, joined).flatMap((o) => (o.day === s.day && o.intent.type === 'accuse' && o.intent.target === against ? [o.speaker] : [])))
     // Joined in only after at least two others had already spoken up.
-    if (chorus.findIndex((o) => o.speaker === target) >= 2) reasons.push({ kind: 'followed', day: s.day, against })
+    if (others.size >= 2) reasons.push({ kind: 'followed', day: s.day, against })
   }
   for (const v of facts.votes) {
     if (v.voter !== target) continue
@@ -622,6 +627,13 @@ const concerns = (reason: Reason, id: PlayerId): boolean =>
   (reason.kind === 'friend_doubts' && reason.by === id) ||
   (reason.kind === 'moved_vote' && (reason.from === id || reason.to === id))
 
+/** Whether `id` takes `other` at their word today: a seer nobody doubts any more, one they went by, or anyone they stood up for. */
+export const believesIn = (facts: Facts, id: PlayerId, other: PlayerId, day: number): boolean =>
+  other === facts.provenSeer || stanceOn(facts, id, other, day) === 'for' || facts.said.some((s) => s.day === day && s.speaker === id && speaksFor(s.intent, other))
+
+/** Whose side someone took, if a reason is about that. It is no fault to anyone who takes that side too. */
+export const sideTaken = (reason: Reason): PlayerId | null => (reason.kind === 'vouched' || reason.kind === 'shielded' ? reason.for : reason.kind === 'cosy' ? reason.with : null)
+
 /**
  * Every true, public thing `speaker` could say against `target` with a straight face: nothing they
  * did themselves, and nothing that rests on a seer they called a fake today.
@@ -634,8 +646,11 @@ export function reasonsAgainst(facts: Facts, speaker: PlayerId, target: PlayerId
   // Everyone else goes by one seer at a time.
   const chosen = [...facts.seerClaimers].filter((id) => stanceOn(facts, speaker, id, today) === 'for')
   const relies = (seer: PlayerId) => (isSeer ? seer === speaker : stanceOn(facts, speaker, seer, today) !== 'against' && (chosen.length === 0 || chosen.includes(seer)))
+  /** Nobody goes by the word of someone who called them a wolf. */
+  const maligned = (seer: PlayerId) => facts.claims.some((c) => c.speaker === seer && c.target === speaker && c.isWolf)
+  const shares = (side: PlayerId | null) => side !== null && believesIn(facts, speaker, side, today)
   const shared = faultsOf(facts, target).filter(
-    (r) => !concerns(r, speaker) && !mine.has(misstep(r) ?? '') && !(r.kind === 'seer_said' && !relies(r.by)),
+    (r) => !concerns(r, speaker) && !mine.has(misstep(r) ?? '') && !(r.kind === 'seer_said' && (!relies(r.by) || maligned(r.by))) && !shares(sideTaken(r)),
   )
   const friend = facts.friendOf.get(speaker)
   const close = friend === target

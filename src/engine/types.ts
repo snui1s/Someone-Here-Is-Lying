@@ -108,7 +108,7 @@ export type SpeechIntent =
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
   /**
    * `also` holds others who said something against the speaker and are answered in the same breath.
-   * `clearedBy` is the proven seer who inspected the speaker and found no wolf. `slip` is what came out instead of an answer.
+   * `clearedBy` is the seer, proven or not yet caught lying, who inspected the speaker and found no wolf. `slip` is what came out instead of an answer.
    */
   | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId; readonly slip?: Slip }
   | { readonly type: 'claim_role'; readonly role: ClaimedRole }
