@@ -99,7 +99,7 @@ describe('once a vote has shown who was telling the truth', () => {
     const s = after(false)
     for (let i = 0; i < 20; i++) {
       const view = playerView(s, OTHER)
-      const score = suspicionOf(view, readFacts(view), createPersonalities(`v${i}`, 'normal')[OTHER]!)
+      const score = suspicionOf(view, readFacts(view), { ...createPersonalities(`v${i}`, 'normal')[OTHER]!, wit: 0.5 })
       expect(Math.min(score[FRIEND]!, score[DOUBTER]!)).toBeGreaterThan(Math.max(score[GUARD]!, score[ALLY]!))
     }
   })
@@ -224,7 +224,7 @@ describe('lies that came out', () => {
 
 describe('who believes which seer', () => {
   const morning = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: VICTIM, guard: GUARD, inspect: OTHER })
-  const scores = (s: GameState, id: PlayerId) => Array.from({ length: 20 }, (_, i) => suspicionOf(playerView(s, id), readFacts(playerView(s, id)), createPersonalities(`b${i}`, 'normal')[id]!))
+  const scores = (s: GameState, id: PlayerId) => Array.from({ length: 20 }, (_, i) => suspicionOf(playerView(s, id), readFacts(playerView(s, id)), { ...createPersonalities(`b${i}`, 'normal')[id]!, wit: 0.5 }))
   /** Two people claim to be the seer. One cleared `OTHER`, who knows that much is true. */
   const claimed = () => talk(morning(), [
     [FRIEND, { type: 'claim_result', night: 1, target: SEER, isWolf: true }],

@@ -1,5 +1,7 @@
 import { useState, type RefObject } from 'react'
+import { NAMES, ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty } from '../engine/types.ts'
+import { Avatar } from './Avatar.tsx'
 import { DIFFICULTY_LABEL, DIFFICULTY_NOTE } from './labels.ts'
 import { RoleList } from './RoleList.tsx'
 import { roleCountsFor } from './session.ts'
@@ -70,6 +72,15 @@ export function Start({ headingRef, difficulty, onDifficulty, searching, failedA
         </button>
       </form>
 
+      <ul className="cast" aria-label="ตัวละคร">
+        {ROLE_SETS[difficulty].map((_, id) => (
+          <li key={id}>
+            <Avatar id={id} />
+            {NAMES[id]}
+          </li>
+        ))}
+      </ul>
+
       <section className="roles">
         <h2>บทในเกมนี้</h2>
         <RoleList counts={roleCountsFor(difficulty)} />
@@ -83,10 +94,10 @@ export function Start({ headingRef, difficulty, onDifficulty, searching, failedA
           <li>กลางคืนแต่ละบทใช้พลัง ตอนเช้าประกาศแค่ว่าใครตาย</li>
           <li>คุณแอบอ่านแชทหมาป่าตอนกลางคืนได้ แต่ชื่อโดนปิดและไม่รู้ว่าใครพิมพ์</li>
           <li>กลางวันคุยและเถียงกัน แล้วประกาศโหวตทีละคน เปลี่ยนโหวตได้คนละ 1 ครั้ง เสมอกันไม่มีใครออก</li>
-          <li>คนที่โดนโหวตออกจะประกาศแค่ว่าเป็นหมาป่าหรือไม่</li>
-          <li>ใครอ้างว่าเป็นบทอะไรก็ได้ อย่าเพิ่งเชื่อ</li>
-          <li>ไม่มีการเปิดบทของคนที่ตายหรือโดนโหวตออก</li>
-          <li>ทุกคนโกหกเรื่องบทตัวเองได้</li>
+          <li>คนที่โดนโหวตออกจะประกาศแค่ว่าเป็นหมาป่าหรือไม่ ส่วนบทของคนตายไม่มีการเปิด</li>
+          <li>ใครอ้างว่าเป็นบทอะไรก็ได้ และทุกคนโกหกได้ อย่าเพิ่งเชื่อ</li>
+          <li>กดที่หน้าตัวละครดูนิสัยได้ คนฉลาดน้อยโดนกดดันแล้วหลุดปากง่าย แต่หลุดได้ทุกบท ไม่ใช่แค่หมาป่า</li>
+          <li>คนที่ออกจากเกมได้พูดทิ้งท้าย แต่ไม่ใช่เบาะแส เพราะสุ่มโดยไม่ดูบทหรือคนฆ่า</li>
           <li>เกมจบแล้วส่งคำตอบได้ครั้งเดียว ต้องถูกครบทุกคนจึงชนะ</li>
         </ol>
       </section>

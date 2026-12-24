@@ -5,7 +5,7 @@ import { playGame } from '../sim/play.ts'
 import type { Personality } from './personality.ts'
 import { stressOf } from './stress.ts'
 
-const calm: Personality = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, quirk: 0.5 }
+const calm: Personality = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, quirk: 0.5 }
 const said = (speaker: number, intent: SpeechIntent, day = 1): PublicEvent => ({ type: 'speech', day, round: 1, speaker, intent })
 const dawn = (day: number, died: number | null): PublicEvent => ({ type: 'dawn', day, died })
 const accuse = (target: number): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'gut' } })

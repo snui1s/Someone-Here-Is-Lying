@@ -14,7 +14,7 @@ if (!['easy', 'normal', 'hard'].includes(level)) throw new Error(`unknown diffic
 
 const curated = args.includes('--curated') ? curate(seed, level as Difficulty) : null
 if (curated && !curated.found) throw new Error(`no passing game in ${curated.attempts} attempts, try another seed`)
-const { state, lines, thoughts, whispers } = curated?.found ? curated.game : playGame(seed, level as Difficulty)
+const { state, lines, thoughts, whispers, lastWords } = curated?.found ? curated.game : playGame(seed, level as Difficulty)
 const name = (id: number) => state.players[id]!.name
 const said = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
 const ROUND = { intro: 'แนะนำตัว', chat: 'คุยก่อนคืนแรก', 1: 'รอบ 1', 2: 'รอบ 2', clash: 'เถียงกัน', ballot: 'ประกาศโหวต', rebuttal: 'เถียงก่อนนับคะแนน', recount: 'ย้ายโหวต' }
@@ -23,7 +23,11 @@ console.log(`seed=${seed} ระดับ=${level}`)
 console.log(`เพื่อนกัน: ${state.friends.map((pair) => pair.map(name).join('-')).join(' ')}`)
 let lineIndex = 0
 let heading = ''
-for (const event of state.events) {
+const farewell = (index: number) => {
+  const last = lastWords.find((l) => l.event === index)
+  if (last) console.log(`  [คำพูดสุดท้าย] ${name(last.speaker)}: ${last.words.map((word) => word ?? '███').join('')}`)
+}
+for (const [index, event] of state.events.entries()) {
   if (event.type === 'dawn') {
     console.log(`\n-- คืนที่ ${event.day} --`)
     for (const w of whispers) if (w.day === event.day) console.log(`  [แชทลับ] ${showThoughts ? `${name(w.by)}: ` : ''}${w.words.map((x) => (typeof x !== 'number' ? x : showThoughts ? name(x) : '███')).join('')}`)
@@ -33,6 +37,7 @@ for (const event of state.events) {
       }
     }
     console.log(`\n=== เช้าวันที่ ${event.day}: ${event.died === null ? 'ไม่มีใครตาย' : `${name(event.died)} ตาย`} ===`)
+    farewell(index)
   }
   if (event.type === 'speech') {
     const thought = said[lineIndex]!
@@ -50,9 +55,11 @@ for (const event of state.events) {
       console.log(`  ${name(v.voter)} → ${name(v.target)}`)
     }
     console.log(event.eliminated === null ? '  เสมอ ไม่มีใครออก' : `  ${name(event.eliminated)} ถูกโหวตออก ${event.wolf ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}`)
+    farewell(index)
   }
   if (event.type === 'drag') {
     console.log(`  ${name(event.by)} เป็นลูกหมาป่า ลาก ${name(event.victim)} ตายไปด้วย`)
+    farewell(index)
     const t = thoughts.find((x) => x.kind === 'drag' && x.day === event.day)
     if (showThoughts && t) console.log(`      (ในใจ: ${t.text})`)
   }

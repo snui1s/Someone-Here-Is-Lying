@@ -10,6 +10,7 @@ interface Props {
   departures: ReadonlyMap<PlayerId, string>
   /** As of what has been shown. */
   ties: readonly Tie[]
+  onClose: () => void
 }
 
 const SIZE = 360
@@ -17,7 +18,6 @@ const MIDDLE = SIZE / 2
 const REACH = 138
 /** Threads stop short of the faces. */
 const FACE = 25
-const RINGS = [0.3, 0.55, 0.8, 1]
 /** How many of the strongest ties are put into words when nobody is picked. */
 const TOP = 4
 
@@ -42,24 +42,7 @@ function threadPath(a: Point, b: Point, bend: number): string {
   return `M${at(start)} Q${at(control)} ${at(end)}`
 }
 
-/** The empty web behind the threads. */
-function Cobweb({ seats }: { seats: readonly Point[] }) {
-  const ring = (share: number) => {
-    const points = seats.map((seat) => toward([MIDDLE, MIDDLE], seat, share))
-    return points.map((p, i) => {
-      const next = points[(i + 1) % points.length]!
-      return `${i === 0 ? `M${at(p)} ` : ''}Q${at(toward(toward(p, next, 0.5), [MIDDLE, MIDDLE], 0.16))} ${at(next)}`
-    }).join(' ')
-  }
-  return (
-    <g className="cobweb">
-      {seats.map((seat, id) => <path key={id} d={`M${MIDDLE} ${MIDDLE} L${at(seat)}`} />)}
-      {RINGS.map((share) => <path key={share} d={ring(share)} />)}
-    </g>
-  )
-}
-
-export function Web({ players, friends, departures, ties }: Props) {
+export function Web({ players, friends, departures, ties, onClose }: Props) {
   const [picked, setPicked] = useState<PlayerId | null>(null)
   const name = (id: PlayerId) => players[id]!.name
   const seats = players.map(({ id }) => seatOf(id, players.length))
@@ -72,7 +55,14 @@ export function Web({ players, friends, departures, ties }: Props) {
 
   return (
     <section className="web">
-      <h2>ใยความสัมพันธ์</h2>
+      <div className="web-head">
+        <h2>สายใยความสัมพันธ์</h2>
+        <button className="button quiet" type="button" aria-label="ปิดสายใย" onClick={onClose}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m3 3 10 10M13 3 3 13" />
+          </svg>
+        </button>
+      </div>
       <p className="web-note">มาจากคำพูดและโหวตที่ทุกคนได้ยิน ไม่ใช่ความคิดจริงของใคร</p>
       <div className="web-board">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
@@ -83,7 +73,6 @@ export function Web({ players, friends, departures, ties }: Props) {
               </marker>
             ))}
           </defs>
-          <Cobweb seats={seats} />
           {pairs.map(([a, b]) => (
             <g key={`${a}-${b}`} className="thread" data-kind="friend" data-from={a} data-to={b}>
               <path d={threadPath(seats[a]!, seats[b]!, 0)} />

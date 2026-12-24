@@ -8,6 +8,7 @@ import { createGame, endDiscussion, endIntro, isWolf, livingPack, playerView, pu
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, Role, Round, SpeechIntent } from '../engine/types.ts'
 import { argumentLength, freeToArgue, isLeftHanging, nextSpeaker, stillOwing } from './argue.ts'
+import { lastWordsOf, type LastWords } from '../speech/lastWords.ts'
 import { TemplateRenderer, type SpeechRenderer } from '../speech/renderer.ts'
 import { WhisperWriter, type Whisper } from '../speech/whispers.ts'
 
@@ -36,6 +37,8 @@ export interface PlayedGame {
   readonly thoughts: readonly Thought[]
   /** What the wolves wrote to each other at night. It is no event, so nobody at the table ever knows. */
   readonly whispers: readonly Whisper[]
+  /** What people said as they left. No event either: nobody at the table takes it up. */
+  readonly lastWords: readonly LastWords[]
   readonly personalities: readonly Personality[]
 }
 
@@ -188,5 +191,5 @@ export function playGame(
       state = resolveDrag(state, d.value)
     }
   }
-  return { state, lines, thoughts, whispers, personalities }
+  return { state, lines, thoughts, whispers, lastWords: lastWordsOf(publicGame(state), createRng(seed, 'last-words')), personalities }
 }

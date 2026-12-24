@@ -8,13 +8,15 @@ interface Props {
   players: Session['players']
   roleCounts: Session['roleCounts']
   departures: ReadonlyMap<PlayerId, string>
+  /** Whose line was shown last. */
+  speaker: PlayerId | null
   guesses: Notes['guesses']
   onGuess: (id: PlayerId, role: Role | null) => void
   stats: StatsControls
 }
 
 /** Everyone at the table, each with the role the viewer has in mind for them. */
-export function Roster({ players, roleCounts, departures, guesses, onGuess, stats }: Props) {
+export function Roster({ players, roleCounts, departures, speaker, guesses, onGuess, stats }: Props) {
   const placed = countRoles(guesses)
   const roles = rolesIn(roleCounts)
   return (
@@ -22,7 +24,7 @@ export function Roster({ players, roleCounts, departures, guesses, onGuess, stat
       {players.map(({ id, name }) => {
         const guess = guesses[id] ?? null
         return (
-          <li key={id} data-out={departures.has(id) || undefined}>
+          <li key={id} data-out={departures.has(id) || undefined} data-speaking={id === speaker || undefined}>
             <ProfileButton id={id} name={name} out={departures.has(id)} controls={stats} />
             <div className="pick">
               <span className="name">{name}</span>

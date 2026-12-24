@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attackedBy, heldRoles, UNIQUE_ROLES } from '../brain/facts.ts'
+import { attackedBy, heldRoles, readFacts, stanceOn, UNIQUE_ROLES } from '../brain/facts.ts'
+import { publicGame } from '../engine/game.ts'
 import type { ClaimedRole, Difficulty, PublicEvent } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
 
@@ -53,6 +54,69 @@ const about = (s: Speech, ids: readonly number[]) => {
   return ['target' in i ? i.target : null, ...(i.type === 'side' ? [i.with, i.against] : []), ...(i.type === 'deny' ? [i.accuser, ...(i.also ?? [])] : [])].some((id) => id !== null && ids.includes(id))
 }
 
+describe('whom the table turns to over one role', () => {
+  /** Everyone else's words about who holds it, for the rest of that day. True when they are against the one who came later. */
+  const against = (level: Difficulty, types: readonly string[]) =>
+    clashes(level).flatMap(({ first, second, after }) =>
+      after.flatMap(({ speaker, intent }) => {
+        const target = attackedBy(intent)
+        const isAbout = intent.type === 'side' || intent.type === 'dispute' || ('reason' in intent && intent.reason.kind === 'same_role')
+        return isAbout && types.includes(intent.type) && speaker !== first && speaker !== second && (target === first || target === second) ? [target === second] : []
+      }),
+    )
+
+  it('rarely holds it against someone that their role was copied', () => {
+    const blamed = LEVELS.flatMap((level) =>
+      games(level).flatMap((game) => {
+        const said: Speech[] = []
+        return game.state.events.flatMap((e): boolean[] => {
+          if (e.type !== 'speech') return []
+          const held = heldRoles(said)
+          said.push(e)
+          if ((e.intent.type !== 'accuse' && e.intent.type !== 'vote') || e.intent.reason.kind !== 'same_role') return []
+          const { target, reason } = e.intent
+          // Between the two of them it is only natural, and whoever has made up their mind stands by it.
+          const decided = said.slice(0, -1).some((s) => s.day === e.day && s.speaker === e.speaker && s.intent.type !== 'vote' && attackedBy(s.intent) === target)
+          return decided || e.speaker === reason.with ? [] : [held.get(target)!.since > held.get(reason.with)!.since]
+        })
+      }),
+    )
+    expect(blamed.length).toBeGreaterThan(300)
+    expect(share(blamed)).toBeGreaterThan(0.75)
+  })
+
+  it('has nobody back one of them and then pick the other the same day', () => {
+    let picks = 0
+    for (const level of LEVELS) for (const game of games(level)) {
+      const said: Speech[] = []
+      for (const e of game.state.events) {
+        if (e.type !== 'speech') continue
+        const past = readFacts({ ...publicGame(game.state), events: [...said] })
+        said.push(e)
+        const real = e.intent.type === 'side' && past.held.get(e.intent.with)?.role === 'seer' && past.held.get(e.intent.against)?.role === 'seer' ? e.intent.with : null
+        if (real === null) continue
+        picks++
+        expect(stanceOn(past, e.speaker, real, e.day)).not.toBe('against')
+        for (const other of past.seerClaimers) if (other !== real) expect(stanceOn(past, e.speaker, other, e.day), JSON.stringify(e)).not.toBe('for')
+      }
+    }
+    expect(picks).toBeGreaterThan(50)
+  })
+
+  it('asks the one who came later to explain, not the one who had said so all along', () => {
+    const asked = LEVELS.flatMap((level) => against(level, ['question']))
+    expect(asked.length).toBeGreaterThan(40)
+    expect(share(asked)).toBeGreaterThan(0.8)
+  })
+
+  it('doubts the later one more, though some doubt the first', () => {
+    const doubted = LEVELS.flatMap((level) => against(level, ['accuse', 'side', 'dispute']))
+    expect(doubted.length).toBeGreaterThan(100)
+    expect(share(doubted)).toBeGreaterThan(0.62)
+    expect(share(doubted)).toBeLessThan(0.9)
+  })
+})
+
 describe('two players claiming one role', () => {
   it.each(LEVELS)('brings the first one back to claim it, in %s', (level) => {
     const answered = clashes(level).map(({ first, second, after }) => after.some((s) => s.speaker === first && (attackedBy(s.intent) === second || about(s, [second]))))
@@ -79,7 +143,8 @@ describe('two players claiming one role', () => {
   })
 
   it('covers the bodyguard, which nobody used to notice', () => {
-    const guards = clashes('hard').filter((c) => c.role === 'bodyguard')
+    // Only a slow wolf takes this name, so one level alone has too few of them to count.
+    const guards = [...clashes('normal'), ...clashes('hard')].filter((c) => c.role === 'bodyguard')
     expect(guards.length).toBeGreaterThan(20)
     expect(share(guards.map(({ first, second, after }) => after.some((s) => s.speaker === first && about(s, [second]))))).toBeGreaterThan(0.8)
   })

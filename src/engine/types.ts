@@ -46,6 +46,8 @@ export type Reason =
   /** Lays claim to a role only one player can hold, and so does `with`. */
   | { readonly kind: 'same_role'; readonly role: ClaimedRole; readonly with: PlayerId }
   | { readonly kind: 'snapped'; readonly day: number }
+  /** Said something under fire that sounded like more than they meant to say. */
+  | { readonly kind: 'slipped'; readonly day: number; readonly what: Slip }
   /** Shouted that they are the wolf. Sarcasm or a slip, nobody can tell. */
   | { readonly kind: 'blurted_wolf'; readonly day: number }
   | { readonly kind: 'false_claim'; readonly about: PlayerId }
@@ -81,6 +83,18 @@ export type ClaimedRole = Exclude<Role, 'wolf'>
 /** How a friend left: killed at night, voted out as innocent or as a wolf, or taken along by the cub. */
 export type Loss = 'killed' | 'innocent' | 'wolf' | 'dragged'
 
+/**
+ * What slips out of someone who cannot take the pressure: "we" where it should be "I", a plan
+ * nobody knew of, or losing track of their own story. Innocent people do it too.
+ */
+export type Slip = 'we' | 'plan' | 'lost_track'
+
+/**
+ * What anyone who counts can work out from the votes and deaths: the cub is still in, the cub is
+ * gone, the bodyguard cannot save anyone else and live, or one more wrong vote loses the game.
+ */
+export type Deduction = 'cub_left' | 'cub_gone' | 'guard_spent' | 'last_chance'
+
 /** What a speaker means. It never says whether the content is true. */
 export type SpeechIntent =
   /** Before the first night. Null keeps the role to oneself. */
@@ -91,14 +105,14 @@ export type SpeechIntent =
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
   /**
    * `also` holds others who said something against the speaker and are answered in the same breath.
-   * `clearedBy` is the proven seer who inspected the speaker and found no wolf.
+   * `clearedBy` is the proven seer who inspected the speaker and found no wolf. `slip` is what came out instead of an answer.
    */
-  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId }
+  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId; readonly slip?: Slip }
   | { readonly type: 'claim_role'; readonly role: ClaimedRole }
   /** `rival` is someone who already claims to be the seer, and is called a fake in the same breath. */
   | { readonly type: 'claim_result'; readonly night: number; readonly target: PlayerId; readonly isWolf: boolean; readonly rival?: PlayerId }
   | { readonly type: 'claim_guard'; readonly night: number; readonly target: PlayerId }
-  | { readonly type: 'remark' }
+  | { readonly type: 'remark'; readonly note?: Deduction }
   /** Not satisfied with the answer to an earlier attack. */
   | { readonly type: 'press'; readonly target: PlayerId; readonly reason: Reason }
   /** Satisfied with it. */

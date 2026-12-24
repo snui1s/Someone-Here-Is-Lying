@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react'
 import type { PlayerId, Role } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -21,8 +21,18 @@ const SPEEDS = [
 /** Long enough to read the item that was just shown. */
 function readingTime(item: FeedItem): number {
   if (item.kind === 'speech') return 900 + item.text.length * 28
-  if (item.kind === 'whisper') return 1100 + item.words.reduce((sum, word) => sum + (word?.length ?? 6), 0) * 28
-  return item.kind === 'vote' ? 4000 : 1800
+  if (item.kind === 'whisper') return 1100 + lengthOf(item.words) * 28
+  const lastWords = 'lastWords' in item && item.lastWords ? 1500 + lengthOf(item.lastWords) * 28 : 0
+  return (item.kind === 'vote' ? 4000 : 1800) + lastWords
+}
+/** A name behind a bar counts as six letters. */
+const lengthOf = (words: readonly (string | null)[]) => words.reduce((sum, word) => sum + (word?.length ?? 6), 0)
+
+/** Which night or day it is, and how many are left to see the next one. */
+function momentOf(item: FeedItem, living: number): string {
+  if (item.kind === 'over') return `จบแล้ว เหลือ ${living} คน`
+  if (item.kind === 'meeting' || item.day === 0) return 'ก่อนเริ่มเกม'
+  return `${item.kind === 'whisper' ? 'คืนที่' : 'วันที่'} ${item.day} เหลือ ${living} คน`
 }
 
 /** How each player left, counting only what has been shown. */
@@ -47,8 +57,14 @@ function complaintAbout(guesses: Notes['guesses'], roleCounts: Session['roleCoun
   return wrong.length > 0 ? `จำนวนบทยังไม่ตรง: ${wrong.join(', ')}` : null
 }
 
-type Side = 'notebook' | 'web'
-const SIDE_LABEL: Readonly<Record<Side, string>> = { web: 'ใยความสัมพันธ์', notebook: 'สมุดจด' }
+const TiesIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M12 5 5 18h14Z" />
+    <circle cx="12" cy="5" r="2.5" />
+    <circle cx="5" cy="18" r="2.5" />
+    <circle cx="19" cy="18" r="2.5" />
+  </svg>
+)
 
 /** Where the notebook has room beside the game. The same width is written out in app.css. */
 const WIDE = '(min-width: 60rem)'
@@ -73,10 +89,10 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const [count, setCount] = useState(saved ? Math.min(saved.count, feed.length) : 1)
   const [playing, setPlaying] = useState(saved === null)
   const [speed, setSpeed] = useState(1)
-  /** What covers a small screen. */
-  const [tab, setTab] = useState<'feed' | Side>('feed')
-  /** What lies beside the game on a wide one. */
-  const [side, setSide] = useState<Side>('notebook')
+  const [tab, setTab] = useState<'feed' | 'notebook'>('feed')
+  /** The web of ties. It lies over the notebook on a wide screen, and over the game on a small one. */
+  const [webOpen, setWebOpen] = useState(false)
+  const webButton = useRef<HTMLButtonElement>(null)
   const wide = useWide()
   const [notes, setNotes] = useState<Notes>(
     saved?.notes ?? { guesses: players.map(() => null), texts: players.map(() => '') },
@@ -89,6 +105,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const shown = feed.slice(0, count)
   const over = count === feed.length
   const out = departures(shown)
+  const now = shown.at(-1)!
   const { opened, controls: stats } = useStatsCard()
   const running = playing && !over && dialog === null
 
@@ -115,7 +132,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   useLayoutEffect(() => {
     const box = scroller.current
     if (box && following.current) box.scrollTop = box.scrollHeight
-  }, [count, tab])
+  }, [count, tab, webOpen])
 
   // The playback buttons disappear at the end. Catch the focus they held, but never take it from the notebook.
   const closing = useRef<HTMLParagraphElement>(null)
@@ -128,71 +145,94 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     setComplaint(null)
   }
 
-  const openSide = (next: Side) => {
+  const showTab = (next: typeof tab) => {
     setTab(next)
-    setSide(next)
+    setWebOpen(false)
+  }
+  const toggleWeb = () => {
+    // On a small screen it covers the game, so the game waits.
+    if (!webOpen && !wide) setPlaying(false)
+    setWebOpen(!webOpen)
+  }
+  const closeWeb = () => {
+    setWebOpen(false)
+    webButton.current?.focus()
+  }
+  const closeOnEscape = ({ key }: KeyboardEvent) => {
+    if (key === 'Escape' && webOpen) closeWeb()
   }
 
   const trySubmit = () => {
     const problem = complaintAbout(notes.guesses, roleCounts)
     setComplaint(problem)
     if (problem) {
-      openSide('notebook')
+      showTab('notebook')
       setNotebookOpen(true)
     } else setDialog('submit')
   }
 
-  // On small screens the notebook hides the game, so moving it on also brings it back into view.
+  // On small screens the notebook and the web hide the game, so moving it on also brings it back into view.
+  const backToGame = () => {
+    setTab('feed')
+    if (!wide) setWebOpen(false)
+  }
   const togglePlaying = () => {
-    if (!playing) setTab('feed')
+    if (!playing) backToGame()
     setPlaying(!playing)
   }
   const showNext = () => {
-    setTab('feed')
+    backToGame()
     follow()
     setCount((n) => Math.min(n + 1, feed.length))
   }
 
   return (
     <main className="watch-frame">
-      <div className="watch" data-tab={tab} data-notebook={notebookOpen ? 'open' : 'folded'}>
+      <div className="watch" data-tab={tab} data-notebook={notebookOpen ? 'open' : 'folded'} data-web={webOpen || undefined}>
         <header className="watch-head">
           <h1 ref={headingRef} tabIndex={-1}>ใครคือหมาป่า</h1>
           <p className="case-id">
-            {DIFFICULTY_LABEL[session.difficulty]} <span>รหัส {session.seed}</span>
+            <b>{momentOf(now, players.length - out.size)}</b> <span className="level-tag">{DIFFICULTY_LABEL[session.difficulty]}</span> <span>รหัส {session.seed}</span>
           </p>
+          <button ref={webButton} className="button web-button" type="button" aria-expanded={webOpen} onClick={toggleWeb} onKeyDown={closeOnEscape}>
+            <TiesIcon />
+            สายใย
+          </button>
           <button className="button quiet" type="button" onClick={() => setDialog('leave')}>
             เลิกดู
           </button>
         </header>
+        {webOpen && (
+          <div className="web-pane" onKeyDown={closeOnEscape}>
+            <Web players={players} friends={friends} departures={out} ties={session.ties(count)} onClose={closeWeb} />
+          </div>
+        )}
 
         <Roster
           players={players}
           roleCounts={roleCounts}
           departures={out}
+          speaker={now.kind === 'speech' ? now.speaker : null}
           guesses={notes.guesses}
           onGuess={(id, role) => changeNotes(withGuess(notes, id, role))}
           stats={stats}
         />
 
         <div className="tabs" role="group" aria-label="เลือกหน้าที่จะดู">
-          <button type="button" aria-pressed={tab === 'feed'} onClick={() => setTab('feed')}>
+          <button type="button" aria-pressed={tab === 'feed' && !webOpen} onClick={() => showTab('feed')}>
             เหตุการณ์
           </button>
-          {(['web', 'notebook'] as const).map((which) => (
-            <button
-              key={which}
-              type="button"
-              aria-pressed={(wide ? side : tab) === which}
-              onClick={() => {
-                openSide(which)
-                // On a small screen it covers the game, so the game waits.
-                if (!wide) setPlaying(false)
-              }}
-            >
-              {SIDE_LABEL[which]}
-            </button>
-          ))}
+          <button
+            type="button"
+            aria-pressed={tab === 'notebook' && !webOpen}
+            onClick={() => {
+              showTab('notebook')
+              // These tabs exist only on small screens, where the notebook covers the game.
+              setPlaying(false)
+            }}
+          >
+            สมุดจด
+          </button>
         </div>
 
         <div
@@ -229,7 +269,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
         <button
           className="fold"
           type="button"
-          aria-label={`${notebookOpen ? 'ซ่อน' : 'เปิด'}${SIDE_LABEL[side]}`}
+          aria-label={notebookOpen ? 'ซ่อนสมุดจด' : 'เปิดสมุดจด'}
           aria-expanded={notebookOpen}
           aria-controls="notebook"
           onClick={() => setNotebookOpen(!notebookOpen)}
@@ -238,21 +278,17 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             <path d="m3 5 6 7-6 7" />
           </svg>
         </button>
-        <div className="notebook-pane" id="notebook" data-side={side}>
-          {side === 'web' ? (
-            <Web players={players} friends={friends} departures={out} ties={session.ties(count)} />
-          ) : (
-            <Notebook
-              players={players}
-              roleCounts={roleCounts}
-              departures={out}
-              notes={notes}
-              complaint={complaint}
-              onChange={changeNotes}
-              onShowRoles={() => setDialog('roles')}
-              stats={stats}
-            />
-          )}
+        <div className="notebook-pane" id="notebook">
+          <Notebook
+            players={players}
+            roleCounts={roleCounts}
+            departures={out}
+            notes={notes}
+            complaint={complaint}
+            onChange={changeNotes}
+            onShowRoles={() => setDialog('roles')}
+            stats={stats}
+          />
         </div>
 
         <footer className="controls">

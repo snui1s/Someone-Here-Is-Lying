@@ -164,12 +164,20 @@ function Stress({ level }: { level: number }) {
   )
 }
 
+const LastWords = ({ words }: { words: string | null }) =>
+  words && (
+    <p className="last-words">
+      <small>คำพูดสุดท้าย</small> {words}
+    </p>
+  )
+
 function Entry({ entry, name }: { entry: TimelineEntry; name: (id: number) => string }) {
   const mark = entry.clue && <span className="clue-mark">เบาะแส</span>
   if (entry.player === null) {
     return (
       <li className="milestone" data-clue={entry.clue || undefined}>
         {describe(entry, name)} {mark}
+        <LastWords words={entry.lastWords} />
       </li>
     )
   }
@@ -183,6 +191,7 @@ function Entry({ entry, name }: { entry: TimelineEntry; name: (id: number) => st
         <p className="thought">
           <span>ในใจ</span> {entry.thought}
         </p>
+        <LastWords words={entry.lastWords} />
         {entry.stress !== null && <Stress level={entry.stress} />}
       </div>
     </li>
