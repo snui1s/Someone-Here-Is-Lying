@@ -232,6 +232,10 @@ describe('yesterday', () => {
 })
 
 describe('the rhythm of the talk', () => {
+  it('sets a number apart from the word that ends the sentence', () => {
+    for (const { lines } of EVENINGS_OUT) for (const { text } of lines) expect(text).not.toMatch(/\d(นะ|น้า|คะ|ค่ะ|ครับ|จ้ะ|จ้า|จ๊ะ|เว้ย|ว่ะ|วะ|อะ|เนอะ)/)
+  })
+
   it('has short lines among the long ones, and seldom two long ones in a row', () => {
     const all = EVENINGS_OUT.flatMap(({ lines }) => lines.map(({ text }) => text.length))
     const share = (test: (length: number, i: number) => boolean) => all.filter(test).length / all.length
