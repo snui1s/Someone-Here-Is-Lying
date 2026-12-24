@@ -286,7 +286,7 @@ it('always has something to say to two people, even when the topic is one of the
 
 describe('stress in the voice', () => {
   const attack = [says(1, { type: 'accuse', target: 0, reason: { kind: 'gut' } }), says(0, { type: 'deny', accuser: 1 }), says(1, { type: 'press', target: 0, reason: { kind: 'gut' } })]
-  const outburst = /ไม่รู้จะพูดอะไรแล้ว|ต้องเป็นผมด้วย|โมโห|เสียใจทีหลัง|พอเถอะครับ|โอ๊ย|ไม่ใช่นะครับ/
+  const outburst = /ไม่รู้จะพูดอะไรแล้ว|ต้องเป็นผมด้วย|ผมก็พูดไปหมดแล้วนะ|เสียใจทีหลัง|พอเถอะครับ|โอ๊ย|ไม่ใช่นะครับ/
 
   it('never boils over while calm, and does ever more often as stress grows', () => {
     const share = (stress: number) => many({ type: 'deny', accuser: 1 }, 0, attack, stress).filter((l) => outburst.test(l)).length

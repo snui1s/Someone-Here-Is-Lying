@@ -10,7 +10,7 @@ import * as say from './phrases.ts'
 import { reactionsOf, type Shock } from './reactions.ts'
 import { spend, type Evening, type Line } from './recorded.ts'
 import { TemplateRenderer, type SpeechContext } from './renderer.ts'
-import { callsThem, voiceOf } from './voices.ts'
+import { AUNT, callsThem, voiceOf } from './voices.ts'
 
 const EVENINGS_OUT = Array.from({ length: 60 }, (_, i) => spend(`evening-${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!))
 const phrasesOf = ({ lines }: Evening) => new Set(lines.flatMap((line) => line.phrases))
@@ -69,6 +69,20 @@ const PEOPLE = createPersonalities('evening', 'normal')
 function contextOf(speaker: PlayerId): SpeechContext {
   return { speaker, personality: PEOPLE[speaker]!, names: NAMES, day: 1, heard: [], stress: 0, living: 10, wolves: 2, died: null, gone: [], caught: [] }
 }
+
+describe('a voice of one’s own', () => {
+  it('leaves the ready-made phrases of a quarrel to the few they suit', () => {
+    const belongs = (phrase: string) => NAMES.some((_, id) => !say.suits(phrase, id))
+    const said = EVENINGS_OUT.flatMap(({ lines }) => lines.flatMap(({ phrases, context }) => phrases.filter(belongs).map((phrase) => say.suits(phrase, context.speaker))))
+    expect(said.length).toBeGreaterThan(1000)
+    expect(said.filter((isTheirs) => isTheirs).length / said.length).toBeGreaterThan(0.8)
+    for (const bank of [say.RETORT, say.VOTE, say.VOTE_ALLY, say.VOTE_ECHO, say.PRESS_DODGED, say.PRESS_DOUBT, say.NOT_ME, say.ANSWER_ALL, say.ALREADY_SAID, say.SIDE, say.AGREE]) expect(bank.every(belongs)).toBe(true)
+  })
+
+  it('has everyone call the oldest of them their aunt', () => {
+    for (const { lines } of EVENINGS_OUT) for (const { text, context } of lines) if (context.speaker !== AUNT.id && text.includes(NAMES[AUNT.id]!)) expect(text).toContain(`${AUNT.name}${NAMES[AUNT.id]}`)
+  })
+})
 
 /** Nothing decides what these say but the mood people are in. */
 const isOpen = ({ intent }: Line): boolean =>

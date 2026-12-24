@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claimedIn, speaksFor, strikes, struckBy } from '../brain/facts.ts'
+import { attackedBy, claimedIn, speaksFor, strikes, struckBy } from '../brain/facts.ts'
 import { NAMES } from '../engine/game.ts'
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import * as say from './phrases.ts'
@@ -44,12 +44,14 @@ const isAfter = (line: Told, id: PlayerId, target: PlayerId) => {
   return last !== undefined && isAgainst(last, target) && names(last, target)
 }
 /** What spells out what there is against someone. */
-const REASONS = [say.NOTICED, say.SEER_SAID, say.I_CHECKED, say.SAME_ROLE, say.SLIPS, say.ASK_SHORT, say.RESULT, say.AGAIN, say.AGAIN_GUT, say.AGAIN_SEER, say.AGAIN_MINE, say.AGREE_AGAIN, say.AGREE_GUT, say.STILL, say.STILL_GUT, say.STILL_SEER, say.STILL_MINE, say.NAMED_GUT, say.VOTE_AGAIN, say.VOTE_AGAIN_GUT, say.VOTE_SEER, say.VOTE_CHECKED, say.ASK_AGAIN, say.PRESS_ON, say.RETORT_AGAIN]
+const REASONS = [say.NOTICED, say.STARTED_IT, say.SEER_SAID, say.I_CHECKED, say.SAME_ROLE, say.SLIPS, say.ASK_SHORT, say.RESULT, say.POINT, say.AGAIN_GUT, say.AGAIN_SEER, say.AGAIN_MINE, say.AGREE_GUT, say.STILL_GUT, say.STILL_SEER, say.STILL_MINE, say.NAMED_GUT, say.VOTE_AGAIN_GUT, say.VOTE_SEER, say.VOTE_CHECKED, Object.values(say.ASK_SHORT).flat().map((phrase) => phrase.replace('{T} ', ''))]
 const every = (check: (line: Told) => boolean, claim: (line: Told) => void, atLeast: number) => {
   const claims = LINES.filter(check)
   expect(claims.length).toBeGreaterThanOrEqual(atLeast)
   claims.forEach(claim)
 }
+/** Whether a line speaks for someone, in whatever way. */
+const isFor = ({ intent }: Line, id: PlayerId) => speaksFor(intent, id) || ((intent.type === 'accept' || intent.type === 'credit' || (intent.type === 'claim_result' && !intent.isWolf)) && intent.target === id)
 const targetOf = ({ intent }: Line) => ('target' in intent ? intent.target : intent.type === 'side' ? intent.against : null)
 
 describe('what a line says about the talk', () => {
@@ -118,6 +120,46 @@ describe('what a line says about the talk', () => {
 
   it('asks for proof only of someone who has not just said there is none', () => {
     for (const { before, text } of LINES) if (/หลักฐานล่ะ/.test(text)) expect(before.slice(-3).some((said) => /ไม่มีหลักฐาน/.test(said.text)), text).toBe(false)
+  })
+
+  it('owns up to it when a vote takes back what the speaker said today', () => {
+    const plain = LINES.filter(({ intent, phrases }) => intent.type === 'vote' && intent.from === null && !intent.betrays && !leaves(say.DESPITE).some((phrase) => phrases.includes(phrase)))
+    let seen = 0
+    for (const line of plain) {
+      const target = targetOf(line)!
+      const last = by(today(line), line.context.speaker).findLast(takesSides)
+      const other = last === undefined ? undefined : struckBy(last.intent).find((id) => id !== target && !line.context.gone.includes(id))
+      const word = by(today(line), line.context.speaker).findLast((said) => isAgainst(said, target) || isFor(said, target))
+      if (word && isFor(word, target)) expect(uses(line, say.VOTE_BELIEVED), `${word.text} → ${line.text}`).toBe(true)
+      else if (other !== undefined && ['accuse', 'press', 'side', 'claim_result', 'vote'].includes(last!.intent.type) && attackedBy(last!.intent) === other && names(last!, other)) expect(uses(line, say.VOTE_INSTEAD), `${last!.text} → ${line.text}`).toBe(true)
+      else continue
+      seen++
+    }
+    expect(seen).toBeGreaterThan(20)
+  })
+
+  it('takes back or gives up only what was really said', () => {
+    every((line) => uses(line, say.VOTE_INSTEAD, say.ALSO), (line) => {
+      for (const other of namedIn(line, [say.VOTE_INSTEAD, say.ALSO], 'other')) expect(isAfter(line, line.context.speaker, other), line.text).toBe(true)
+    }, 20)
+    every((line) => uses(line, say.TURNED, say.VOTE_BELIEVED), (line) => {
+      expect(by(line.before, line.context.speaker).some((said) => said.context.day >= line.context.day - 1 && isFor(said, targetOf(line)!)), line.text).toBe(true)
+    }, 10)
+  })
+
+  it('goes after someone in spite of an inspection only if there was one, and mentions it once', () => {
+    const waved = new Set<string>()
+    every((line) => uses(line, say.DESPITE), (line) => {
+      const target = targetOf(line)!
+      expect(line.before.some(({ intent }) => ((intent.type === 'claim_result' && !intent.isWolf) || intent.type === 'claim_guard') && intent.target === target), line.text).toBe(true)
+      const key = [GAMES.findIndex((game) => game.includes(line)), line.context.speaker, target].join()
+      expect(waved.has(key), line.text).toBe(false)
+      waved.add(key)
+    }, 5)
+  })
+
+  it('says what happened rather than what the matter was', () => {
+    expect(LINES.filter(({ text }) => /เรื่องที่/.test(text)).length / LINES.length).toBeLessThan(1 / 40)
   })
 
   it('lets a role out as if for the first time only once', () => {

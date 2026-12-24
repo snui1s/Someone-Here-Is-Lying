@@ -42,6 +42,8 @@ function exchange(seed: number, turns: readonly (readonly [number, SpeechIntent]
 const many = (turns: Parameters<typeof exchange>[1], day = 2, wit = 0.5) => Array.from({ length: 150 }, (_, i) => exchange(i, turns, day, wit))
 
 const DODGED = /ไม่ตรงคำถาม|เลี่ยง|ไม่ตอบ|ยังไม่ได้ตอบ|เปลี่ยนเรื่อง|ล่ะ( |$|คะ|จ๊ะ|ครับ|วะ|ฮะ|ลูก|ยะ|อะ)|ตกลงเรื่อง|ถามเรื่อง|จะว่ายังไง/
+/** Someone who asks again shows that they are still waiting. */
+const waits = (press: string): boolean => DODGED.test(press) || holds(press, [...say.PRESS_DODGED, ...say.EXPLAIN.open, ...say.ASK_ONCE_MORE])
 const REASONS: readonly Reason[] = [
   { kind: 'gut' }, { kind: 'hid_role' }, { kind: 'no_reason', day: 1, against: 3 }, { kind: 'voted_for', day: 1, against: 3 }, { kind: 'accused_me', day: 1 }, { kind: 'followed', day: 1, against: 3 },
   { kind: 'mismatch', day: 1, said: 3, voted: 4 }, { kind: 'nervous', day: 1 }, { kind: 'dodged', day: 1 }, { kind: 'vouched', day: 1, for: 3 }, { kind: 'switched', day: 1, from: 3, to: 4 }, { kind: 'hounded', day: 1, against: 3 },
@@ -58,7 +60,7 @@ describe('pressing on after an answer', () => {
   it('says so when the answer went round the question, or was meant for someone else', () => {
     const [mine, theirs]: Reason[] = [{ kind: 'hid_role' }, { kind: 'no_reason', day: 1, against: 3 }]
     const asked = many([[8, { type: 'accuse', target: 0, reason: mine! }], [5, { type: 'accuse', target: 0, reason: theirs! }], [0, { type: 'deny', accuser: 5, also: [8] }], [8, { type: 'press', target: 0, reason: mine! }]])
-    for (const [, , answer, press] of asked) expect(press, `${answer} → ${press}`).toMatch(DODGED)
+    for (const [, , answer, press] of asked) expect(waits(press!), `${answer} → ${press}`).toBe(true)
   })
 })
 
@@ -102,7 +104,7 @@ describe('wit in the way people talk', () => {
     expect(lost(0.1).length).toBeGreaterThan(20)
     expect(lost(0.5)).toHaveLength(0)
     expect(lost(0.9)).toHaveLength(0)
-    for (const [, answer, press] of lost(0.1)) expect(press, `${answer} → ${press}`).toMatch(DODGED)
+    for (const [, answer, press] of lost(0.1)) expect(waits(press!), `${answer} → ${press}`).toBe(true)
   })
 
   it('has the sharp argue from what makes sense', () => {
@@ -542,7 +544,7 @@ describe('an answer without an answer', () => {
       if (!taken(lines[1]!)) continue
       seen++
       expect(holds(lines[1]!, say.FUMBLED), lines[1]).toBe(true)
-      expect(lines[2], lines.join(' → ')).toMatch(DODGED)
+      expect(waits(lines[2]!), lines.join(' → ')).toBe(true)
     }
     expect(seen).toBeGreaterThan(5)
   })
@@ -600,7 +602,7 @@ describe('across a whole game', () => {
       const all = speeches(g)
       all.forEach((s, i) => {
         const { text } = g.lines[i]!
-        if (!('reason' in s.intent) || !/ยังไม่ได้ตอบ|จะเงียบ|ตอบหรือยัง|ต้องตอบ/.test(text)) return
+        if (!('reason' in s.intent) || !(/ยังไม่ได้ตอบ|จะเงียบ|ตอบหรือยัง|ต้องตอบ/.test(text) || holds(text, say.UNSETTLED.open))) return
         seen++
         const { target, reason } = s.intent
         const key = JSON.stringify(reason)
