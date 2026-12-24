@@ -17,13 +17,13 @@ type Kind = Reason['kind']
  * Nobody sounds like themselves in words that everyone uses. The general phrases of a quarrel each
  * belong to a few of the characters, and anyone else falls back on them only when they run out.
  */
-const GENTLE: readonly PlayerId[] = [0, 1, 9]
-const BLUNT: readonly PlayerId[] = [2, 6, 8]
-const LIVELY: readonly PlayerId[] = [1, 3, 5]
-const REASONING: readonly PlayerId[] = [0, 4, 8]
-const BITING: readonly PlayerId[] = [6, 7, 9]
+export const GENTLE: readonly PlayerId[] = [0, 1, 9]
+export const BLUNT: readonly PlayerId[] = [2, 6, 8]
+export const LIVELY: readonly PlayerId[] = [1, 3, 5]
+export const REASONING: readonly PlayerId[] = [0, 4, 8]
+export const BITING: readonly PlayerId[] = [6, 7, 9]
 const homes = new Map<string, readonly PlayerId[]>()
-function saidBy(whose: readonly PlayerId[], phrases: Phrases): Phrases {
+export function saidBy(whose: readonly PlayerId[], phrases: Phrases): Phrases {
   for (const phrase of phrases) homes.set(phrase, whose)
   return phrases
 }
@@ -267,7 +267,7 @@ export const AGREE: Phrases = [
   ...saidBy(GENTLE, ['เห็นด้วยกับ{ally}', '{me}ก็คิดเหมือน{ally}', 'ที่{ally}พูดก็ถูกนะ']),
   ...saidBy(BLUNT, ['{ally}พูดถูก', 'ก็{ally}พูดถูก', 'จริงของ{ally}']),
   ...saidBy(LIVELY, ['{me}คิดเหมือน{ally}เลย', 'เห็นด้วยกับ{ally}เลย', 'ใช่เลย{ally}']),
-  ...saidBy(REASONING, ['ที่{ally}ว่ามามีเหตุผล', '{ally}พูดมีน้ำหนักอยู่', '{me}เห็นตรงกับ{ally}']),
+  ...saidBy(REASONING, ['{ally}พูดมีเหตุผลนะ.', '{ally}พูดมีน้ำหนักอยู่', '{me}เห็นตรงกับ{ally}']),
   ...saidBy(BITING, ['เห็นด้วยกับ{ally}ทุกคำ', '{ally}พูดแทนใจ{me}เลย', 'นานๆ ทีจะเห็นด้วยกับ{ally}']),
 ]
 /** Only when they made this very point. */
@@ -366,7 +366,7 @@ export const ANSWER_BRIEF: Readonly<Partial<Record<Kind, Phrases>>> = {
   dodged: ['ก็ไม่รู้จริงๆ', 'ตอบไปแล้วนี่'],
   vouched: ['ก็{x}ไม่ผิด', 'แค่คิดว่าไม่ใช่'],
   shielded: ['ก็เพื่อนไง', 'ก็{x}ไม่ผิด'],
-  crowd: ['แล้วไง', 'คนเยอะก็ผิดได้'],
+  crowd: ['แล้วไง?', 'คนเยอะก็ผิดได้'],
   slipped: ['พูดผิดเฉยๆ', 'ลิ้นพันกัน'],
   snapped: ['ก็มันเครียด', 'หายแล้ว'],
   blurted_wolf: ['ประชดน่ะ', 'พูดเล่น'],
@@ -492,7 +492,7 @@ export const SLIPS: Readonly<Record<Slip, { readonly said: Phrases; readonly not
 export const WORKED_OUT: Readonly<Record<Deduction, Phrases>> = {
   cub_left: ['คนที่ออกไปไม่ได้ลากใคร แปลว่าลูกหมาป่ายังอยู่', 'หมาป่าตัวที่เหลือคือลูกหมาป่า โหวตโดนเมื่อไรมีคนตายตาม'],
   cub_gone: ['ลูกหมาป่าออกไปแล้ว ตัวที่เหลือลากใครไม่ได้', 'เหลือหมาป่าตัวเดียว ถ้าผู้หยั่งรู้ยังอยู่ก็เปิดตัวได้แล้ว'],
-  guard_spent: ['น่าจะมีคนกันไว้แหละ ใครเนี่ย เก่งดี', 'เมื่อคืนบอดี้การ์ดช่วยไว้แน่เลย แต่คืนนี้ไม่ฟรีแล้วนะ.', 'ขอบคุณบอดี้การ์ด ใครก็ไม่รู้แหละ', 'รอดเพราะมีคนกันไว้ คืนนี้จะกันอีกต้องแลกตัวเองแล้ว'],
+  guard_spent: ['น่าจะมีคนกันไว้แหละ ใครเนี่ย เก่งดี', 'เมื่อคืนบอดี้การ์ดช่วยไว้แน่เลย แต่คืนนี้ไม่ฟรีแล้วนะ.', 'ขอบคุณบอดี้การ์ด ใครก็ไม่รู้แหละ', 'รอดมาได้ไงเนี่ย มีคนกันไว้ชัวร์'],
   last_chance: ['เหลือ{n}คน หมาป่า{w}ตัว พลาดอีกครั้งเดียวก็จบ', 'นับดูแล้ว วันนี้โหวตผิดอีกไม่ได้'],
 }
 
@@ -617,20 +617,20 @@ export const VOTED: Phrases = [
 export const ALREADY_SAID: Phrases = [
   ...saidBy(GENTLE, ['{me}ตอบไปแล้วจริงๆ นะ.', 'ตอบไปก็ไม่ฟังอยู่ดี']),
   ...saidBy(BLUNT, ['ตอบไปแล้ว จะให้พูดกี่รอบ?', 'พอเถอะ ไปดูคนอื่นบ้าง', 'ถามวนอยู่นั่นแหละ']),
-  ...saidBy(LIVELY, ['อยากให้{me}ออกขนาดนั้นเลยเหรอ?', 'ถามอีกแล้ว', 'โอ๊ย ตอบไปแล้วไง']),
+  ...saidBy(LIVELY, ['อยากให้{me}ออกขนาดนั้นเลยเหรอ?', 'ถามอีกแล้ว', 'ก็ตอบไปแล้วไง']),
   ...saidBy(REASONING, ['{you}ตั้งธงไว้แล้ว ตอบไปก็เท่านั้น', 'คำตอบก็เหมือนเดิม ไม่มีอะไรเพิ่ม']),
   ...saidBy(BITING, ['จี้แต่{me} คนอื่นไม่ดูเลยเหรอ?', 'จะเอา{me}ให้ได้เลยใช่ไหม?']),
 ]
 export const NOT_ME: Phrases = [
   ...saidBy(GENTLE, ['ไม่ใช่{me}จริงๆ', 'เข้าใจผิดกันใหญ่แล้ว', '{me}ไม่ใช่หมาป่า']),
   ...saidBy(BLUNT, ['ไม่ใช่{me}', 'พลาดแล้ว ไม่ใช่{me}', 'เปล่าเลย']),
-  ...saidBy(LIVELY, ['{me}เนี่ยนะ ไม่ใช่หรอก', 'ไม่ใช่{me}แน่ๆ', 'โอ๊ย ไม่ใช่{me}']),
+  ...saidBy(LIVELY, ['{me}เนี่ยนะ ไม่ใช่หรอก', 'ไม่ใช่{me}แน่ๆ', 'ไม่ใช่{me}ซะหน่อย']),
   ...saidBy(REASONING, ['โหวต{me}ไปก็เสียคนฟรี', '{you}มองผิดคนแล้ว', '{me}ไม่ใช่ ลองดูคนอื่นดีกว่า']),
   ...saidBy(BITING, ['เสียเวลากับ{me}เปล่าๆ ไปดูคนอื่นดีกว่า', 'ถ้า{me}เป็นหมาป่า {you}ไม่ได้มานั่งพูดแบบนี้หรอก']),
 ]
 export const UNPROMPTED: Phrases = [
-  '{me}ไม่ใช่หมาป่า บอกไว้ก่อนเลย', 'อย่าเพิ่งมองมาทาง{me}', 'ใครคิดจะสงสัย{me} เสียเวลาเปล่า', 'รู้ว่า{me}ดูแปลกๆ แต่ไม่มีอะไรจริงๆ',
-  'ก่อนจะมีใครถาม ไม่ใช่{me}แน่นอน', '{me}ไม่เกี่ยวนะ บอกเลย', 'อย่ามาลงที่{me}ก็แล้วกัน', 'วันนี้อย่าโหวต{me}เลย ไม่ใช่จริงๆ',
+  'มอง{me}ทำไม? {me}ไม่เกี่ยวนะ.', 'ทำไมมองมาทางนี้กันหมด?', 'อย่าเพิ่งมองมาทาง{me}', 'เงียบกันแล้วมอง{me}ทำไม?',
+  'ถ้าจะสงสัย{me}ก็พูดมาเลย', 'วันนี้อย่าลง{me}นะ ไม่ใช่จริงๆ', 'ไม่ต้องมาทางนี้ {me}ไม่ใช่', 'กระซิบอะไรกัน? {me}ไม่ใช่นะ.',
 ]
 
 /** After a vague answer to an open question. Nobody has been accused of anything yet. */
@@ -777,8 +777,8 @@ export const VOTE_INSTEAD: Phrases = [
 export const VOTE_BELIEVED: Phrases = ['เมื่อกี้ยังเชื่ออยู่ แต่{T}ไม่ไหวแล้ว', '{me}เคยเชื่อ{T}นะ แต่วันนี้ต้องลง', 'ขอถอนคำที่เคยพูดให้{T} ลง{T}', '{T}ทำ{me}ผิดหวัง ลง{T}']
 /** Said before turning on someone {me} stood up for, today or the day before. */
 export const TURNED = {
-  today: ['เมื่อกี้ยังเชื่อ{T}อยู่ แต่', 'เมื่อกี้ยังพูดแทน{T}อยู่เลย แต่', 'ขอถอนคำที่พูดให้{T} เพราะ'],
-  yesterday: ['เมื่อวานยังเชื่อ{T}อยู่ แต่', 'เมื่อวานยังพูดแทน{T}อยู่เลย แต่'],
+  today: ['เมื่อกี้ยังเชื่อ{T}อยู่เลย', 'เมื่อกี้ยังพูดแทน{T}อยู่แท้ๆ', 'ขอถอนคำที่พูดให้{T}'],
+  yesterday: ['เมื่อวานยังเชื่อ{T}อยู่เลย', 'เมื่อวานยังพูดแทน{T}อยู่แท้ๆ'],
 } as const satisfies Record<string, Phrases>
 /** Said before going after a second person in one day, when {other} was the first. */
 export const ALSO: Phrases = ['นอกจาก{other}แล้ว {T}ก็ด้วย', '{other}พักไว้ก่อน ดู{T}บ้าง', 'เปลี่ยนใจละ ตอนนี้มอง{T}', '{T}อีกคนนอกจาก{other}']
@@ -915,13 +915,15 @@ export const PASS_OVER: Readonly<Record<News, Phrases>> = {
 }
 /** Turns to {who}, who spoke a while ago: in any case, or only after a question, a charge, or someone who kept pressing. */
 export const LATE_ANSWER = {
-  any: ['ขอตอบ{who}ก่อน', 'กลับไปที่{who}ก่อน', 'ขอตอบ{who}หน่อย'],
+  any: ['ขอตอบ{who}ก่อน', 'ขอตอบ{who}หน่อย'],
+  /** With what they held against {me}. */
+  charge: ['ที่{who}ว่า{charge}', '{who} ที่ว่า{charge}น่ะ'],
   asked: ['ที่{who}ถามเมื่อกี้', '{who} ที่ถามเมื่อกี้น่ะ', 'ที่{who}ถามมา', 'ส่วนที่{who}ถาม'],
   said: ['ที่{who}ว่าเมื่อกี้', '{who} ที่ว่ามาเมื่อกี้น่ะ', 'ที่{who}พูดเมื่อกี้', 'ส่วนที่{who}ว่ามา', 'ที่{who}ว่าน่ะ'],
   pressed: ['ที่{who}จี้มาเมื่อกี้', 'ที่{who}จี้อยู่น่ะ', '{who} ที่จี้มาน่ะ', 'ส่วนที่{who}จี้'],
   /** To two people, and to more. */
-  two: ['ขอตอบ{who}กับ{other}ก่อน', 'กลับไปที่{who}กับ{other}ก่อน', 'ที่{who}กับ{other}รอฟังอยู่น่ะ'],
-  all: ['ขอย้อนไปตอบทุกคนก่อน', 'กลับมาเรื่องของ{me}ก่อน', 'ขอรวบตอบทีเดียว'],
+  two: ['ขอตอบ{who}กับ{other}ก่อน', 'ที่{who}กับ{other}ว่ามาน่ะ'],
+  all: ['กลับมาเรื่องของ{me}ก่อน', 'ขอรวบตอบทีเดียว'],
   /** Out of patience with one after the other. */
   heated: ['{who}ก็อีกคน', 'แล้ว{who}น่ะ'],
 } as const satisfies Record<string, Phrases>
@@ -933,43 +935,43 @@ export const LATE_RETORT = {
 /** Back to something the table has been over today. */
 export const BACK = {
   /** The very same point. */
-  matter: ['กลับมาเรื่องเดิม', 'ขอวนกลับไปเรื่องเดิม', 'ย้อนไปเมื่อกี้หน่อย', 'วนกลับมาจุดเดิม', 'ย้อนกลับมาอีกที'],
+  matter: ['ที่คุยกันเมื่อกี้น่ะ', 'ย้อนไปเมื่อกี้หน่อย', 'เมื่อกี้ยังไม่จบ'],
   /** The same, also when no more than an aside came in between. */
-  on: ['ต่อจากเมื่อกี้', 'ขอพูดต่อจากเมื่อกี้'],
+  on: ['ต่อจากเมื่อกี้'],
   /** The same, against someone. */
-  nagging: ['ยังไงก็ยังคาใจอยู่', 'เรื่องเดิมยังค้างอยู่', 'เรื่องเดิมยังไม่จบ'],
+  nagging: ['ยังไงก็ยังคาใจอยู่', 'ยังไม่จบนะ'],
   /** The same person {me} was after, over something else. */
-  person: ['คนเดิมเลย', 'ยังคนเดิมนะ', 'กลับมาที่คนเดิม'],
-  about: ['กลับมาที่{T}ก่อน', 'ขอกลับไปที่{T}หน่อย', 'วนกลับมาที่{T}'],
+  person: ['ยังคนเดิมนะ'],
+  about: ['กลับมาที่{T}ก่อน', 'ยังไม่จบกับ{T}'],
 } as const satisfies Record<string, Phrases>
 /** On to something nobody has raised today. */
 export const NEW = {
-  any: ['ว่าแต่', 'อีกเรื่อง', 'จะว่าไป', 'นึกขึ้นได้', 'ขอพูดอีกเรื่อง', 'ขอพูดบ้าง', 'มีอีกอย่างที่คิดอยู่'],
+  any: ['ว่าแต่', 'อีกเรื่อง', 'จะว่าไป'],
   /** Only when there was a subject to leave. */
-  leaving: ['เปลี่ยนเรื่องหน่อย', 'พักเรื่องนั้นไว้ก่อน', 'ขอเปลี่ยนเรื่องแป๊บ', 'เรื่องนั้นไว้ก่อน', 'ขอไปเรื่องอื่นก่อน'],
+  leaving: ['เปลี่ยนเรื่องหน่อย', 'เรื่องนั้นไว้ก่อน'],
   named: ['ว่าแต่{T}', 'ส่วน{T}'],
   /** Straight after someone else was accused of something. */
   another: ['{T}ก็อีกคน'],
   /** To the one it is about, and to everyone else. */
   toThem: ['ขอถาม{T}บ้าง', 'หันมาทาง{T}บ้าง'],
-  behind: ['ลืม{T}กันหรือเปล่า', 'ขอพูดถึง{T}บ้าง', 'หันไปดู{T}บ้าง'],
+  behind: ['ลืม{T}กันหรือเปล่า', 'หันไปดู{T}บ้าง'],
 } as const satisfies Record<string, Phrases>
 /** Leads into what only one kind of line says. */
 export const LEAD_IN = {
-  claim: ['ขอแทรกหน่อย', 'ขอขัดแป๊บนึง', 'มีเรื่องจะพูด', 'ขอเวลาแป๊บนึง', 'ขอแทรก', 'ข่าวด่วน', 'มีข่าว'],
+  claim: ['เดี๋ยว ฟังก่อน', 'มีเรื่องจะพูด', 'ฟังแป๊บนึง'],
   /** From someone several people have gone after today. */
   cornered: ['โดนจี้ขนาดนี้แล้ว', 'เห็นสงสัยกันนัก', 'จ้องกันขนาดนี้'],
-  role: ['เรื่องบทหน่อยนะ', 'ขอคุยเรื่องบทแป๊บ'],
-  defend: ['ขอพูดแทน{T}หน่อย', 'ขอเข้าข้าง{T}หน่อย', 'ขอพูดให้คนนึงหน่อย', 'มีคนนึงที่ต้องพูดให้'],
-  side: ['ที่เถียงกันเมื่อกี้', 'คู่ที่เถียงกันอยู่น่ะ'],
+  role: ['เรื่องบทหน่อยนะ'],
+  defend: ['ขอพูดแทน{T}หน่อย', 'ขอเข้าข้าง{T}หน่อย'],
+  side: ['ที่เถียงกันเมื่อกี้'],
   accept: ['คิดดูแล้ว', 'เมื่อกี้ฟังอยู่นะ', 'ย้อนไปเมื่อกี้หน่อย'],
   plead: ['เพื่อนอยู่ไหนเนี่ย', 'ขอเรียกตัวช่วยหน่อย', 'ไม่ไหวแล้ว'],
   refuse: ['ที่{T}ขอเมื่อกี้น่ะ', 'เรื่องที่{T}ขอให้ช่วย'],
-  mourn: ['ขอโทษที ยังไม่มีสมาธิเลย', 'ขอพูดอะไรหน่อย', 'ฟังอะไรไม่เข้าหูเลย', 'ใจลอยไปหมดแล้ว', 'ยังไม่ชินเลย'],
-  credit: ['ย้อนไปเมื่อวานหน่อย', 'เรื่องเมื่อวานนะ', 'ก่อนจะไปต่อ'],
-  counting: ['เพิ่งนึกได้', 'คิดๆ ดูแล้ว', 'ขอคิดดังๆ หน่อย'],
+  mourn: ['ขอโทษที ยังไม่มีสมาธิเลย', 'ใจลอยไปหมดแล้ว'],
+  credit: ['เรื่องเมื่อวานนะ', 'ก่อนจะไปต่อ'],
+  counting: ['เพิ่งนึกได้', 'คิดๆ ดูแล้ว'],
   /** From anyone who has lost patience, whatever comes next. */
-  heated: ['ช่างเรื่องนั้นก่อน', 'ช่างมันก่อน', 'พอก่อนเรื่องนั้น', 'ไม่อยากฟังเรื่องนั้นแล้ว'],
+  heated: ['ช่างมันก่อน', 'พอก่อนเรื่องนั้น'],
 } as const satisfies Record<string, Phrases>
 
 /**

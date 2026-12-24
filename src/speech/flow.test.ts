@@ -283,7 +283,7 @@ describe('leaving one subject for another', () => {
   const starts = (turns: Parameters<typeof exchange>[1]) => many(turns).map((lines) => lines.at(-1)!)
   const share = (lines: readonly string[], phrases: readonly string[]) => lines.filter((line) => opensWith(line, phrases)).length / lines.length
 
-  const { any, asked, said, pressed } = say.LATE_ANSWER
+  const { any, asked, said, pressed, charge } = say.LATE_ANSWER
   it.each<[string, Parameters<typeof exchange>[1], readonly string[]]>([
     ['a role is passed over', [[6, { type: 'claim_role', role: 'bodyguard' }], [8, accuse(1)]], say.PASS_OVER.role],
     ['someone owned up to a lie', [[6, { type: 'claim_role', role: 'villager' }], [8, accuse(1)]], say.PASS_OVER.backed_down],
@@ -293,21 +293,28 @@ describe('leaving one subject for another', () => {
     ['a threat is passed over', [[6, { type: 'threaten', target: 3 }], [8, ask(1)]], say.PASS_OVER.threat],
     ['a slip is passed over', [[6, { type: 'deny', accuser: 3, slip: 'plan' }], [8, ask(1)]], say.PASS_OVER.slip],
     ['a question is answered late', [[8, ask(0)], [5, accuse(3)], [0, { type: 'deny', accuser: 8 }]], [...any, ...asked]],
-    ['a charge is answered late', [[8, accuse(0)], [5, accuse(3)], [0, { type: 'deny', accuser: 8 }]], [...any, ...said]],
-    ['someone who pressed is answered late', [[8, accuse(0)], [0, { type: 'deny', accuser: 8 }], [8, { type: 'press', target: 0, reason: HID! }], [5, accuse(3)], [0, { type: 'deny', accuser: 8 }]], [...any, ...pressed]],
+    ['a charge is answered late', [[8, accuse(0)], [5, accuse(3)], [0, { type: 'deny', accuser: 8 }]], [...any, ...said, ...charge]],
+    ['someone who pressed is answered late', [[8, accuse(0)], [0, { type: 'deny', accuser: 8 }], [8, { type: 'press', target: 0, reason: HID! }], [5, accuse(3)], [0, { type: 'deny', accuser: 8 }]], [...any, ...pressed, ...charge]],
     ['two people are answered late', [[8, accuse(0)], [6, accuse(0)], [5, accuse(3)], [0, { type: 'deny', accuser: 6, also: [8] }]], say.LATE_ANSWER.two],
     ['an attacker is hit back late', [[8, accuse(0)], [5, accuse(3)], [0, accuse(8)]], allOf(say.LATE_RETORT)],
+    ['an inspection comes out of nowhere', [[5, accuse(3)], [8, { type: 'claim_result', night: 2, target: 1, isWolf: true }]], say.LEAD_IN.claim],
+  ])('says so when %s', (_, turns, expected) => {
+    const lines = starts(turns)
+    expect(share(lines, expected), lines.slice(0, 5).join(' / ')).toBeGreaterThan(0.6)
+    expect(share(lines, expected)).toBeLessThan(1)
+    for (const line of lines) if (opensWith(line, BRIDGES)) expect(opensWith(line, expected), line).toBe(true)
+  })
+
+  it.each<[string, Parameters<typeof exchange>[1], readonly string[]]>([
     ['the same point comes back', [[8, accuse(1)], [5, accuse(3)], [6, accuse(1)]], [...say.BACK.matter, ...say.BACK.on, ...say.BACK.nagging, ...say.BACK.about]],
     ['the same person comes back over something else', [[8, accuse(1, ODD)], [5, accuse(3)], [6, accuse(1)]], [...say.BACK.about, ...say.NEW.any]],
     ['someone goes on about the same person', [[8, accuse(1, ODD)], [5, accuse(3)], [8, accuse(1)]], [...say.BACK.person, ...say.BACK.about, ...say.NEW.any]],
     ['a role claimed a while ago is doubted', [[1, { type: 'claim_role', role: 'bodyguard' }], [5, accuse(3)], [8, { type: 'dispute', target: 1, role: 'bodyguard' }]], [...say.LEAD_IN.role, ...say.BACK.matter, ...say.BACK.on, ...say.BACK.nagging]],
     ['someone new comes up', [[5, accuse(3)], [8, accuse(1)]], [...say.NEW.any, ...say.NEW.leaving, ...say.NEW.named, ...say.NEW.another, ...say.NEW.behind]],
     ['someone new is asked something', [[5, accuse(3)], [8, ask(1)]], [...say.NEW.any, ...say.NEW.leaving, ...say.NEW.named, ...say.NEW.toThem]],
-    ['an inspection comes out of nowhere', [[5, accuse(3)], [8, { type: 'claim_result', night: 2, target: 1, isWolf: true }]], say.LEAD_IN.claim],
-  ])('says so when %s', (_, turns, expected) => {
+  ])('begins with a name, or else says so, when %s', (_, turns, expected) => {
     const lines = starts(turns)
-    expect(share(lines, expected), lines.slice(0, 5).join(' / ')).toBeGreaterThan(0.6)
-    expect(share(lines, expected)).toBeLessThan(1)
+    expect(lines.filter((line) => NAMES.some((name) => line.slice(0, 18).includes(name)) || opensWith(line, expected)).length / lines.length, lines.slice(0, 5).join(' / ')).toBeGreaterThan(0.6)
     for (const line of lines) if (opensWith(line, BRIDGES)) expect(opensWith(line, expected), line).toBe(true)
   })
 
@@ -594,7 +601,8 @@ describe('across a whole game', () => {
     return { said: all.filter((_, at) => kept[at]), lines: lines.filter((_, at) => kept[at]) }
   })
   const speeches = (g: (typeof games)[number]) => g.said
-  const vague = (text: string, id: number) => holds(text, [...say.ANSWER_ALL, ...say.ALREADY_SAID, ...say.NOT_ME, ...say.VOTED, ...say.FUMBLED, ...say.REASONED, ...Object.values(say.SLIPS).flatMap((slip) => slip.said), ...voiceOf(id).own.notMe, ...voiceOf(id).own.alreadySaid, ...voiceOf(id).hot.cornered])
+  const moody = Object.values(EVENINGS).flatMap(({ quarrel }) => quarrel.reply)
+  const vague = (text: string, id: number) => moody.some((phrase) => new RegExp(`${spoken(phrase)}[ก-๙]{0,8}$`).test(text)) || holds(text, [...say.ANSWER_ALL, ...say.ALREADY_SAID, ...say.NOT_ME, ...say.VOTED, ...say.FUMBLED, ...say.REASONED, ...Object.values(say.SLIPS).flatMap((slip) => slip.said), ...voiceOf(id).own.notMe, ...voiceOf(id).own.alreadySaid, ...voiceOf(id).hot.cornered])
 
   it('says someone has kept quiet about a matter only if they have', () => {
     let seen = 0
@@ -656,13 +664,19 @@ describe('across a whole game', () => {
     })
   })
 
-  it('announces most changes of subject, and nothing else', () => {
+  /** Someone who first names what they were asked about is not changing the subject. */
+  const announces = (text: string) => opensWith(text, BRIDGES.filter((phrase) => !phrase.includes('{charge}'))) && !holds(text, allOf(say.TAKE_UP))
+
+  it('leads into a new subject by naming it or by announcing it, and announces nothing else', () => {
     const jumps = steps.filter((s) => s.link === 'jump')
     const connected = jumps.filter((s) => opensWith(s.text, BRIDGES) || holds(s.text, allOf(say.ASK_NEXT)) || (s.now.intent.type === 'remark' && holds(s.text, [...allOf(say.REMARK_ON), ...say.REMARK_SNAP])))
-    expect(connected.length / jumps.length).toBeGreaterThan(0.65)
+    // Whoever hears a name first knows what the line is about.
+    const named = jumps.filter((s) => !connected.includes(s) && NAMES.some((name) => s.text.slice(0, 18).includes(name)))
+    expect((connected.length + named.length) / jumps.length).toBeGreaterThan(0.65)
+    expect(jumps.filter((s) => opensWith(s.text, BRIDGES)).length / jumps.length).toBeLessThan(0.6)
     // What is left are lines that come out of nowhere.
-    expect((jumps.length - connected.length) / steps.length).toBeLessThan(0.1)
-    for (const s of steps) if (s.link !== 'jump') expect(opensWith(s.text, BRIDGES), `${s.last} → ${s.text}`).toBe(false)
+    expect((jumps.length - connected.length - named.length) / steps.length).toBeLessThan(0.1)
+    for (const s of steps) if (s.link !== 'jump') expect(announces(s.text), `${s.last} → ${s.text}`).toBe(false)
   })
 
   it('names a suspect when asked for one, to whoever asked, and never as if that had been an attack', () => {
@@ -710,7 +724,7 @@ describe('across a whole game', () => {
     for (const g of games) {
       const bridged = new Map<PlayerId, string>()
       for (const { speaker, text } of g.lines) {
-        const now = opensWith(text, BRIDGES) ? text : ''
+        const now = announces(text) ? text : ''
         expect(now !== '' && (bridged.get(speaker) ?? '') !== '', `${bridged.get(speaker)} / ${text}`).toBe(false)
         bridged.set(speaker, now)
       }
