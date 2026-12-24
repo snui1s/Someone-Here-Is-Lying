@@ -120,7 +120,7 @@ const TOO_LONG = 68
 const TAKING_UP = { calm: 0.65, heated: 0.4 }
 /** An open question this many lines back is still in everyone's ears. */
 const ECHO = 3
-const EXTRA_CHANCE = 0.35
+const EXTRA_CHANCE = 0.4
 /** How often a question comes without first saying what it is about. */
 const TO_THE_POINT = 0.45
 /** Below this stress nobody loses their temper. Above it, ever more of their lines come out heated. */
@@ -143,7 +143,7 @@ const GASP = 25
 /** How often someone falls back on the opener or the ending they have taken to this evening. */
 const HABIT = 0.45
 /** How often an opener is one that the whole table has taken to. */
-const CATCHING = 0.3
+const CATCHING = 0.45
 /** How much of what anyone is free to say comes from the evening. */
 const SHARE = 1 / 3
 /** How often someone brings up yesterday when there is reason to, and how many lines later the next one may. */
@@ -355,7 +355,7 @@ function fill(phrase: string, vars: Vars): string {
   return filled.includes('{') ? fill(filled, vars) : filled
 }
 
-const tidy = (text: string) => text.replace(/ๆ(?=[ก-๙])/g, 'ๆ ').replace(/ +/g, ' ').trim()
+const tidy = (text: string) => text.replace(/ๆ(?=[ก-ๅ็-๙])/g, 'ๆ ').replace(/ +/g, ' ').trim()
 
 /** Some closing words clash with a particle right after them. */
 function fits(body: string, ending: string): boolean {

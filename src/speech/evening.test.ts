@@ -113,11 +113,11 @@ const isOpen = ({ intent }: Line): boolean =>
 describe('wording by mood', () => {
   const everyday = new Set([...leaves(say), ...NAMES.flatMap((_, id) => [...leaves(voiceOf(id)), ...leaves(reactionsOf(id))])])
   /** What only this kind of evening could have brought up. */
-  const own = Object.fromEntries(MOODS.map((mood) => [mood, new Set(leaves(EVENINGS[mood]).filter((phrase) => !everyday.has(phrase)))])) as Record<TableMood, Set<string>>
+  const own = new Map(MOODS.map((mood) => [mood, new Set(leaves(EVENINGS[mood]).filter((phrase) => !everyday.has(phrase)))]))
 
   it.each(MOODS)('colours a clear share of what people are free to say (%s)', (mood) => {
     const open = EVENINGS_OUT.filter((evening) => evening.mood === mood).flatMap(({ lines }) => lines.filter(isOpen))
-    const share = open.filter(({ phrases }) => phrases.some((phrase) => own[mood].has(phrase))).length / open.length
+    const share = open.filter(({ phrases }) => phrases.some((phrase) => own.get(mood)!.has(phrase))).length / open.length
     expect(share).toBeGreaterThan(0.2)
     expect(share).toBeLessThan(0.5)
   })
@@ -125,7 +125,7 @@ describe('wording by mood', () => {
   it('never borrows from another kind of evening', () => {
     for (const evening of EVENINGS_OUT) {
       for (const { phrases, text } of evening.lines) {
-        for (const other of MOODS) if (other !== evening.mood) expect(phrases.filter((phrase) => own[other].has(phrase) && !own[evening.mood].has(phrase)), text).toEqual([])
+        for (const other of MOODS) if (other !== evening.mood) expect(phrases.filter((phrase) => own.get(other)!.has(phrase) && !own.get(evening.mood)!.has(phrase)), text).toEqual([])
       }
     }
   })
@@ -182,8 +182,12 @@ describe('words thrown in', () => {
 })
 
 describe('yesterday', () => {
-  const kindOf = (phrases: readonly string[]) => (Object.keys(say.YESTERDAY) as (keyof typeof say.YESTERDAY)[]).find((kind) => phrases.some((phrase) => (say.YESTERDAY[kind] as readonly string[]).includes(phrase)))
-  const recalled = EVENINGS_OUT.flatMap(({ lines, events }) => lines.flatMap((line) => (kindOf(line.phrases) ? [{ ...line, kind: kindOf(line.phrases)!, events }] : [])))
+  const KINDS = ['said', 'voted', 'regret', 'shrug', 'quarrelled'] as const
+  const kindOf = (phrases: readonly string[]) => KINDS.find((kind) => say.YESTERDAY[kind].some((phrase) => phrases.includes(phrase)))
+  const recalled = EVENINGS_OUT.flatMap(({ lines, events }) => lines.flatMap((line) => {
+    const kind = kindOf(line.phrases)
+    return kind ? [{ ...line, kind, events }] : []
+  }))
 
   it('is brought up truly, whatever is said about it', () => {
     const seen = new Set<string>()
@@ -218,7 +222,7 @@ describe('yesterday', () => {
         }
       }
     }
-    expect([...seen].sort()).toEqual(Object.keys(say.YESTERDAY).sort())
+    expect(seen.size).toBe(KINDS.length)
   })
 
   it('comes up at most once a day from anyone, and in no more than one line in eight', () => {
@@ -232,8 +236,8 @@ describe('yesterday', () => {
 })
 
 describe('the rhythm of the talk', () => {
-  it('sets a number apart from the word that ends the sentence', () => {
-    for (const { lines } of EVENINGS_OUT) for (const { text } of lines) expect(text).not.toMatch(/\d(นะ|น้า|คะ|ค่ะ|ครับ|จ้ะ|จ้า|จ๊ะ|เว้ย|ว่ะ|วะ|อะ|เนอะ)/)
+  it('sets a number apart from the word that ends the sentence, and leaves a drawn-out word in one piece', () => {
+    for (const { lines } of EVENINGS_OUT) for (const { text } of lines) expect(text).not.toMatch(/ๆ ๆ|\d(นะ|น้า|คะ|ค่ะ|ครับ|จ้ะ|จ้า|จ๊ะ|เว้ย|ว่ะ|วะ|อะ|เนอะ)/)
   })
 
   it('has short lines among the long ones, and seldom two long ones in a row', () => {

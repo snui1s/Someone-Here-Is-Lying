@@ -198,7 +198,7 @@ export const AGREE: Phrases = ['{ally}พูดถูก', 'เห็นด้�
 /** Only when they made this very point. */
 export const AS_THEY_SAID: Phrases = ['อย่างที่{ally}บอก', 'อย่างที่{ally}พูด', 'ก็อย่างที่{ally}บอก']
 /** The same without saying what the point was, which the table has just heard. */
-export const AGREE_BRIEF: Phrases = ['{ally}พูดถูก', 'จริงของ{ally}', 'ก็{T}จริงๆ', 'ใช่ {T}เลย', '{me}ก็ว่า{T}', 'คิดเหมือน{ally}']
+export const AGREE_BRIEF: Phrases = ['{ally}พูดถูก', 'จริงของ{ally}', 'ก็{T}จริงๆ', '{T}จริงด้วย', '{me}ก็ว่า{T}', 'คิดเหมือน{ally}']
 /** Agrees with someone, then adds something they did not say. */
 export const AGREE_PLUS: Phrases = ['{ally}พูดถูก เพิ่มให้อีกข้อ', 'เห็นด้วยกับ{ally} อีกอย่าง', '{me}ก็คิดเหมือน{ally} ขอเติมอีกนิด', '{ally}พูดถูก อีกอย่าง', 'จริงของ{ally} มีอีกเรื่อง', 'เห็นด้วยกับ{ally} แล้วก็', '{ally}พูดถูก ยังไม่หมดด้วย', '{me}คิดเหมือน{ally} แล้วยังมีอีก']
 export const AGREE_AGAIN: SayAgain = {
