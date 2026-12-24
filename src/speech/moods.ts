@@ -86,7 +86,7 @@ export const EVENINGS: Readonly<Record<TableMood, Evening>> = {
       point: [
         ...saidBy(GENTLE, ['ไม่ได้อยากจับผิดนะ', 'ขอพูดตามที่จำได้']),
         ...saidBy(BLUNT, ['ย้อนดูกันก่อน', 'เอาตามที่เห็น']),
-        ...saidBy(LIVELY, ['ลองนึกตามนะ', 'จำกันได้ไหมว่า']),
+        ...saidBy(LIVELY, ['ลองนึกตามนะ', 'จำกันได้ใช่ไหม']),
         ...saidBy(REASONING, ['เรียงให้ฟังนะ', 'ดูจากที่ผ่านมา']),
         ...saidBy(BITING, ['ถ้าจำไม่ผิด', 'ฟังให้ดีนะ']),
       ],
