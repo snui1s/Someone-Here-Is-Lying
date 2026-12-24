@@ -11,7 +11,8 @@ function games(level: Difficulty): PlayedGame[] {
   cache.set(level, known)
   return known
 }
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
+/** Everything said, apart from a gasp or a joke here and there: nobody takes those up. */
+const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
 const average = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length
 
 describe('voting out loud', () => {

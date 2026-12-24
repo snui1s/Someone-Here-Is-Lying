@@ -27,8 +27,8 @@ describe('full games', () => {
         if (e.type === 'dawn' && e.died !== null) dead.add(e.died)
         if (e.type === 'vote' && e.eliminated !== null) dead.add(e.eliminated)
         if (e.type === 'drag') dead.add(e.victim)
-        // An outburst comes on top of one's turn.
-        if (e.type === 'speech' && e.intent.type !== 'snap' && (e.round === 1 || e.round === 2 || e.round === 'ballot')) {
+        // An outburst or a gasp comes on top of one's turn.
+        if (e.type === 'speech' && e.intent.type !== 'snap' && e.intent.type !== 'react' && (e.round === 1 || e.round === 2 || e.round === 'ballot')) {
           expect(dead.has(e.speaker)).toBe(false)
           const key = `${e.day}:${e.round}`
           const before = spoken.get(key) ?? []
@@ -242,7 +242,7 @@ describe('renderer', () => {
       expect(rest).toEqual([])
       expect(intent).toEqual(speeches(state.events)[index]!.intent)
       expect(Object.keys(context as object).sort()).toEqual(['caught', 'day', 'died', 'heard', 'living', 'names', 'personality', 'speaker', 'stress', 'wolves'])
-      expect((context as { heard: unknown }).heard).toEqual(speeches(state.events).slice(0, index))
+      expect((context as { heard: unknown }).heard).toEqual(speeches(state.events).slice(0, index).filter((s) => s.intent.type !== 'react'))
     }
   })
 })

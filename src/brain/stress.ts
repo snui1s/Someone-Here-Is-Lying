@@ -36,8 +36,8 @@ const emptySeat = (living: number) => 0.4 / Math.max(2, living)
  *
  * Only words can take it to 1. It then stays there until night, whatever anyone says.
  */
-export function stressOf(game: PublicGame, id: PlayerId, { boldness, paranoia }: Personality): number {
-  const nerves = 0.6 + paranoia * 0.6 + (1 - boldness) * 0.4
+export function stressOf(game: PublicGame, id: PlayerId, { boldness, paranoia, temper }: Personality): number {
+  const nerves = (0.6 + paranoia * 0.6 + (1 - boldness) * 0.4) * temper
   let stress = 0
   let snapped = false
   let living = game.players.length

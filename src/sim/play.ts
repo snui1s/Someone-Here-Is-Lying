@@ -1,12 +1,14 @@
-import { struckBy } from '../brain/facts.ts'
+import { strikes, struckBy } from '../brain/facts.ts'
+import { isNews } from '../brain/thread.ts'
+import { TABLES, tableMoodOf } from '../brain/table.ts'
 import { stressOf } from '../brain/stress.ts'
-import { decideArgument, decideBallot, decideChat, decideDrag, decideIntroduction, decideNightTarget, decideRecount, decideSnap, decideSpeech, type Decision } from '../brain/decide.ts'
+import { decideArgument, decideBallot, decideChat, decideDrag, decideIntroduction, decideNightTarget, decideReaction, decideRecount, decideSnap, decideSpeech, type Decision } from '../brain/decide.ts'
 import { hunt } from '../brain/hunt.ts'
 import { createPersonalities, type Personality } from '../brain/personality.ts'
 import type { Suspicion } from '../brain/suspicion.ts'
 import { createGame, endDiscussion, endIntro, isWolf, livingPack, playerView, publicGame, resolveDrag, resolveNight, resolveVote, ROLE_SETS, say, speakingOrder } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, Role, Round, SpeechIntent } from '../engine/types.ts'
+import { createRng, type Rng } from '../engine/rng.ts'
+import type { Difficulty, GameState, PlayerId, Reaction, Role, Round, SpeechIntent } from '../engine/types.ts'
 import { argumentLength, freeToArgue, isLeftHanging, justAsked, nextSpeaker, stillOwing } from './argue.ts'
 import { lastWordsOf, type LastWords } from '../speech/lastWords.ts'
 import { TemplateRenderer, type SpeechRenderer } from '../speech/renderer.ts'
@@ -44,6 +46,8 @@ export interface PlayedGame {
 
 /** Extra lines per round for people who are asked something after they have had their turn. */
 const REPLIES = 3
+/** Words thrown in per day, apart from the first thing said in the morning. */
+const CHIMES_A_DAY = 3
 /** Extra turns after an argument for people who still owe an answer. */
 const CLOSING_WORDS = 3
 /** Extra turns when something big came up too late for anyone to take it up. */
@@ -60,6 +64,7 @@ export function playGame(
   renderer: SpeechRenderer = new TemplateRenderer(createRng(seed, 'speech')),
 ): PlayedGame {
   const personalities = createPersonalities(seed, difficulty)
+  const table = TABLES[tableMoodOf(seed)]
   const lines: Line[] = []
   const thoughts: Thought[] = []
   const whispers: Whisper[] = []
@@ -72,7 +77,8 @@ export function playGame(
     thoughts.push({ kind, day: state.day, player, text: d.thought, suspicion: d.suspicion, stress: d.stress, ...extra })
 
   const speak = (round: Round, id: PlayerId, d: Decision<SpeechIntent>) => {
-    const heard = state.events.filter((e) => e.type === 'speech')
+    // Nobody loses the thread over a gasp, so what comes after one still follows the line before it.
+    const heard = state.events.flatMap((e) => (e.type === 'speech' && e.intent.type !== 'react' ? [e] : []))
     const text = renderer.render(d.value, {
       speaker: id,
       personality: personalities[id]!,
@@ -89,7 +95,48 @@ export function playGame(
     else record('speech', id, d, { round })
     lines.push({ day: state.day, round, speaker: id, text })
     state = say(state, id, round, d.value)
+    const soFar = state.events.length
     burst(round, d.value)
+    if (state.events.length === soFar) chime(round, id, d.value)
+  }
+  const exclaim = (round: Round, among: readonly PlayerId[], rng: Rng, what: Reaction, to: PlayerId | null) => {
+    // The more someone talks, the sooner they are the one to say it.
+    const id = among.map((one) => ({ one, eager: rng() * personalities[one]!.talkative })).sort((a, b) => b.eager - a.eager)[0]?.one
+    if (id !== undefined) speak(round, id, decideReaction(playerView(state, id), personalities[id]!, rng, what, to))
+  }
+  const livingBut = (...left: readonly PlayerId[]) => state.players.filter((p) => p.alive && !left.includes(p.id)).map((p) => p.id)
+  const friendOf = (id: PlayerId | null) => state.friends.find((pair) => pair.some((one) => one === id))?.find((one) => one !== id)
+  const today = () => state.events.flatMap((e) => (e.type === 'speech' && e.day === state.day ? [e] : []))
+
+  /** Whoever still has their turn in this round. */
+  const waiting = new Set<PlayerId>()
+  /** Now and then somebody gasps at big news, or teases a friend who had nothing to say. */
+  const chime = (round: Round, speaker: PlayerId, words: SpeechIntent) => {
+    if (state.day === 0 || (round !== 1 && round !== 2 && round !== 'clash')) return
+    if (today().filter((e) => e.intent.type === 'react' && e.intent.to !== null).length >= CHIMES_A_DAY) return
+    const rng = createRng(seed, `chime:${state.events.length}`)
+    /** The last one left in a round speaks next anyway. */
+    const isNext = (id: PlayerId) => waiting.size === 1 && waiting.has(id)
+    if (isNews(words)) {
+      // Those it was aimed at have more to say than that.
+      if (rng() < table.gasps) exclaim(round, livingBut(speaker, ...struckBy(words)).filter((id) => !isNext(id)), rng, 'news', speaker)
+      return
+    }
+    const friend = friendOf(speaker)
+    const isIdle = (words.type === 'remark' && !words.note) || (words.type === 'deny' && words.accuser === null)
+    if (!isIdle || friend === undefined || isNext(friend) || !state.players[friend]!.alive || rng() >= table.teases) return
+    const atOdds = today().some((e) => (e.speaker === friend && strikes(e.intent, speaker)) || (e.speaker === speaker && strikes(e.intent, friend)))
+    if (!atOdds) exclaim(round, [friend], rng, 'tease', speaker)
+  }
+  /** The first thing anyone says in the morning is about the night. The friend of someone who died has more than a word to say, in their own time. */
+  const wakeUp = () => {
+    const died = state.events.findLast((e) => e.type === 'dawn')?.died ?? null
+    const rng = createRng(seed, `morning:${state.day}`)
+    const what = died === null ? 'nobody_died' : 'died'
+    const mourner = friendOf(died)
+    const among = livingBut(...(mourner === undefined ? [] : [mourner]))
+    exclaim(1, among, rng, what, null)
+    if (rng() < table.gasps) exclaim(1, among.filter((id) => id !== lines.at(-1)!.speaker), rng, what, null)
   }
   /** Whoever those words pushed to 100 percent breaks in at once. One outburst may set off another. */
   const burst = (round: Round, words: SpeechIntent) => {
@@ -106,12 +153,14 @@ export function playGame(
   /** Everyone speaks once, and whoever is asked something answers at once, on top of their turn if need be. Returns how many lines that added. */
   const takeTurns = (round: 1 | 2): number => {
     const order = createRng(seed, `order:${state.day}:${round}`)
-    const waiting = new Set(speakingOrder(state, order))
+    for (const id of speakingOrder(state, order)) waiting.add(id)
     let replies = 0
     const next = (): PlayerId | null => {
+      const last = lines.at(-1)?.speaker
       const asked = justAsked(publicGame(state), state.day)
       if (asked !== null && (waiting.has(asked) || replies < REPLIES)) return asked
-      return waiting.size > 0 ? nextSpeaker(publicGame(state), state.day, personalities, [...waiting], order) : null
+      const rested = [...waiting].filter((id) => id !== last)
+      return waiting.size > 0 ? nextSpeaker(publicGame(state), state.day, personalities, rested.length > 0 ? rested : [...waiting], order) : null
     }
     for (let id = next(); id !== null; id = next()) {
       const turn = waiting.delete(id) ? `speech${round}` : `reply${round}:${++replies}`
@@ -124,7 +173,7 @@ export function playGame(
     const decide = round === 'chat' ? decideChat : decideArgument
     const spoken: PlayerId[] = []
     const rng = createRng(seed, `order:${state.day}:${round}`)
-    const turns = argumentLength(state.players.filter((p) => p.alive).length, spent)
+    const turns = argumentLength(state.players.filter((p) => p.alive).length, spent - table.pace)
     const take = (id: PlayerId, closing: boolean) => {
       const rngOfTurn = brainRng(id, `${round}${spoken.length}`)
       spoken.push(id)
@@ -177,6 +226,7 @@ export function playGame(
     state = resolveNight(state, { ...actions, kill: killing.target })
     if (state.phase !== 'discussion') break
 
+    wakeUp()
     const replies = takeTurns(1) + takeTurns(2)
     quarrel('clash', replies)
 

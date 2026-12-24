@@ -741,6 +741,10 @@ function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
     case 'claim_role':
       if (intent.role === 'villager') return plain([say.BACK_DOWN])
       return plain([intent.role === 'jester' ? say.CLAIM_JESTER : say.CLAIM_ROLE], { role: say.ROLE_NAME[intent.role] })
+    case 'react': {
+      const about = intent.to ?? context.died
+      return plain([say.REACT[intent.what]], { T: about === null ? '' : scene.name(about) })
+    }
     case 'threaten':
       return plain([say.THREATEN], { T: scene.name(intent.target) })
     case 'claim_guard':

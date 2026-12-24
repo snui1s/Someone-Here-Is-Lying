@@ -1,4 +1,4 @@
-import type { ClaimedRole, Deduction, Reason, Slip } from '../engine/types.ts'
+import type { ClaimedRole, Deduction, Reaction, Reason, Slip } from '../engine/types.ts'
 
 /*
  * Everything the characters can say, as data. A phrase ends with "?" to take a question
@@ -581,6 +581,14 @@ export const ASK_CHAT: Readonly<Record<Asked, Phrases>> = {
   trust: ['{T} ไว้ใจใครที่สุดในวงนี้?', '{T} ในนี้ไว้ใจใครบ้าง?'],
   odd: ['{T} เห็นใครท่าทางแปลกๆ ไหม?'],
   mind: ['{T} คิดยังไงกับวงนี้?', '{T} รู้สึกยังไงกับคนในวง?'],
+}
+
+/** A word thrown in. {T} is who died, or whoever it is said to. */
+export const REACT: Readonly<Record<Reaction, Phrases>> = {
+  died: ['{T}ไปแล้วเหรอ?', 'ไม่จริงน่า {T}เนี่ยนะ?', 'โห {T}โดนซะแล้ว'],
+  nobody_died: ['เอ๊ะ ครบกันทุกคนเลย', 'เมื่อคืนรอดกันหมดเลยเหรอ?', 'โล่งไป ไม่มีใครเป็นอะไร'],
+  news: ['หา จริงดิ?', 'เดี๋ยวๆ ว่าไงนะ?', 'โห เอางี้เลย'],
+  tease: ['{T} พูดแค่นี้เองเหรอ?', '{T}มาเล่นหรือมานั่งดูเนี่ย?'],
 }
 
 /** Said as the game closes in. Used only when it is true. */

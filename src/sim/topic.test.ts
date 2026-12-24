@@ -12,7 +12,8 @@ function games(level: Difficulty): PlayedGame[] {
   cache.set(level, known)
   return known
 }
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
+/** Everything said, apart from a gasp or a joke here and there: nobody takes those up. */
+const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
 const mentions = (i: SpeechIntent): (number | null | undefined)[] => [
   'target' in i ? i.target : null, 'against' in i ? i.against : null, 'with' in i ? i.with : null,
   ...(i.type === 'deny' ? [i.accuser, ...(i.also ?? [])] : []),

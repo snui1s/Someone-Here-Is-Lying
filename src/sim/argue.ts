@@ -4,7 +4,7 @@ import { isUnheeded, topicsOf, URGENT, weighedIn, type Topic } from '../brain/to
 import type { Rng } from '../engine/rng.ts'
 import type { PlayerId, PublicGame } from '../engine/types.ts'
 
-/** How many lines an open argument runs, given how many are still in the game and how much of its time is gone already. */
+/** How many lines an open argument runs, given how many are still in the game and how much of its time is gone already. A lively table has time to spare. */
 export const argumentLength = (living: number, spent = 0): number => Math.max(2, living - 2 - spent)
 
 const MAX_TURNS = 3

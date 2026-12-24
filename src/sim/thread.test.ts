@@ -17,7 +17,8 @@ function games(level: Difficulty): PlayedGame[] {
   cache.set(level, known)
   return known
 }
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
+/** Everything said, apart from a gasp or a joke here and there: nobody takes those up. */
+const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
 const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
 const isOpen = (intent: SpeechIntent) => intent.type === 'question' && intent.reason.kind === 'gut'
 const DISCUSSION: readonly Round[] = ['chat', 1, 2, 'clash', 'rebuttal']
@@ -55,8 +56,8 @@ describe('whoever is asked answers right away', () => {
         if (e.type === 'dawn' && e.died !== null) gone.add(e.died)
         if (e.type === 'vote' && e.eliminated !== null) gone.add(e.eliminated)
         if (e.type === 'drag') gone.add(e.victim)
-        // An outburst comes on top of one's turn.
-        if (e.type !== 'speech' || e.intent.type === 'snap' || (e.round !== 1 && e.round !== 2)) continue
+        // An outburst or a gasp comes on top of one's turn.
+        if (e.type !== 'speech' || e.intent.type === 'snap' || e.intent.type === 'react' || (e.round !== 1 && e.round !== 2)) continue
         const key = `${e.day}:${e.round}`
         const round = rounds.get(key) ?? { alive: g.state.players.map((p) => p.id).filter((id) => !gone.has(id)), spoken: [], extra: 0 }
         rounds.set(key, round)

@@ -126,7 +126,7 @@ function soloOf(
   votes: readonly VoteEvent[],
   quietNights: readonly number[],
 ): Record<(typeof SOLO)[number], number | boolean> {
-  const own = speeches.filter((s) => s.speaker === id && s.day > 0 && s.intent.type !== 'vote')
+  const own = speeches.filter((s) => s.speaker === id && s.day > 0 && s.intent.type !== 'vote' && s.intent.type !== 'react')
   const ballotsSaid = speeches.flatMap((s) => (s.speaker === id && s.intent.type === 'vote' ? [s.intent] : []))
   const count = (test: (s: SpeechEvent) => boolean) => own.filter(test).length
   const rate = (test: (s: SpeechEvent) => boolean) => (own.length === 0 ? 0 : count(test) / own.length)

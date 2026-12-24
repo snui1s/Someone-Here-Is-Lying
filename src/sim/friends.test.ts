@@ -177,14 +177,14 @@ describe('losing a friend', () => {
   })
 
   it('weighs on them more than on anyone else', () => {
-    const p = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, quirk: 0.5 }
+    const p = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, temper: 1, quirk: 0.5 }
     const level = (friends: readonly FriendPair[]) => stressOf(publicGame(morning(friends)), ME, p)
     expect(level([[ME, VICTIM]])).toBeGreaterThan(level([]) + 0.08)
     expect(level([[OTHER, VICTIM]])).toBe(level([]))
   })
 
   it('hurts more to be attacked by a friend than by a stranger', () => {
-    const p = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, quirk: 0.5 }
+    const p = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, temper: 1, quirk: 0.5 }
     const level = (friends: readonly FriendPair[]) => stressOf(publicGame(talk(morning(friends), [[PAL, { type: 'accuse', target: ME, reason: { kind: 'gut' } }]])), ME, p)
     expect(level([[ME, PAL]])).toBeGreaterThan(level([]) + 0.03)
   })

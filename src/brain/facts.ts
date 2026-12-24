@@ -126,7 +126,8 @@ function collectFacts(game: PublicGame): Facts {
         }
       }
     }
-    if (event.type !== 'speech') continue
+    // A gasp or a joke changes nothing, so the talk goes on from whatever was said before it.
+    if (event.type !== 'speech' || event.intent.type === 'react') continue
     const { speaker, intent, day } = event
     said.push({ day, speaker, intent })
     const friend = friendOf.get(speaker)

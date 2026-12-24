@@ -1,6 +1,6 @@
 import { isWolf, ROLE_SETS } from '../engine/game.ts'
 import { pick, type Rng } from '../engine/rng.ts'
-import type { ClaimedRole, Deduction, PlayerId, PlayerView, Reason, Role, Slip, SpeechIntent } from '../engine/types.ts'
+import type { ClaimedRole, Deduction, PlayerId, PlayerView, Reaction, Reason, Role, Slip, SpeechIntent } from '../engine/types.ts'
 import {
   accusersOf,
   answersTo,
@@ -779,6 +779,17 @@ export function decideSnap(view: PlayerView, p: Personality, rng: Rng): Decision
     : blurt === view.role ? `คุมตัวเองไม่อยู่ หลุดปากว่าเป็น${ROLE_THOUGHT[blurt]}`
     : `สติแตกแล้วก็ยังเกาะเรื่องที่โกหกไว้ว่าเป็น${ROLE_THOUGHT[blurt]}`
   return { value: { type: 'snap', target, blurt }, thought: `${nameOf(m, target)} ทำให้ทนไม่ไหวแล้ว ${slip}`, suspicion: m.score, stress: m.stress }
+}
+
+const REACTION_THOUGHT: Readonly<Record<Reaction, string>> = {
+  died: 'ตื่นมาก็มีคนหายไปแล้ว ตกใจ',
+  nobody_died: 'เมื่อคืนรอดกันครบ โล่งอก',
+  news: 'ได้ยินแล้วตกใจ หลุดปากออกไปก่อนคิด',
+  tease: 'เพื่อนพูดมาแค่นี้ ขอแซวหน่อย',
+}
+/** A word thrown in. It is the same for every role, since nobody thinks before a gasp. */
+export function decideReaction(view: PlayerView, p: Personality, rng: Rng, what: Reaction, to: PlayerId | null): Decision<SpeechIntent> {
+  return decided(think(view, p, rng), [{ type: 'react', what, to }, REACTION_THOUGHT[what]])
 }
 
 /** For the rest of the day, whoever is nearest gets it. */

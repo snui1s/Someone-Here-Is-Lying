@@ -95,6 +95,9 @@ export type Slip = 'we' | 'plan' | 'lost_track'
  */
 export type Deduction = 'cub_left' | 'cub_gone' | 'guard_spent' | 'last_chance'
 
+/** What a word thrown in is about: someone found dead, a night without a death, big news, or a friend who said nothing much. */
+export type Reaction = 'died' | 'nobody_died' | 'news' | 'tease'
+
 /** What a speaker means. It never says whether the content is true. */
 export type SpeechIntent =
   /** Before the first night. Null keeps the role to oneself. */
@@ -137,6 +140,8 @@ export type SpeechIntent =
   | { readonly type: 'refuse'; readonly target: PlayerId }
   /** Speaks of a friend who has left the game since everyone last met. */
   | { readonly type: 'mourn'; readonly target: PlayerId; readonly how: Loss }
+  /** A word or two on top of anyone's turn. It takes no side and nobody takes it up. `to` is whoever it is said to, if anyone. */
+  | { readonly type: 'react'; readonly what: Reaction; readonly to: PlayerId | null }
   /** A vote declared out loud. `from` is the earlier choice when it is a change of mind. */
   | { readonly type: 'vote'; readonly target: PlayerId; readonly reason: Reason; readonly from: PlayerId | null; readonly betrays?: true }
 
