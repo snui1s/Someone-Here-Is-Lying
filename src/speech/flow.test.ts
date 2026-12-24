@@ -325,7 +325,7 @@ describe('leaving one subject for another', () => {
   it('says something about the last line rather than nothing in particular', () => {
     const cases: [SpeechIntent, readonly string[]][] = [
       [accuse(3), say.REMARK_ON.charge], [ask(3), say.REMARK_ON.question], [{ type: 'deny', accuser: 3 }, say.REMARK_ON.answer], [{ type: 'defend', target: 3, reason: { kind: 'gut' } }, say.REMARK_ON.support],
-      [{ type: 'side', with: 3, against: 1 }, say.REMARK_ON.side], [{ type: 'mourn', target: 2, how: 'killed' }, say.REMARK_ON.grief], [{ type: 'remark' }, say.REMARK_ON.musing], [{ type: 'remark', note: 'cub_gone' }, say.REMARK_ON.counting],
+      [{ type: 'side', with: 3, against: 1 }, say.REMARK_ON.side], [{ type: 'mourn', target: 2, how: 'killed' }, say.REMARK_ON.grief], [{ type: 'remark' }, [...say.REMARK_ON.musing, ...say.REMARK_ON.inviting]], [{ type: 'remark', note: 'cub_gone' }, say.REMARK_ON.counting], [{ type: 'credit', target: 3, wolf: 2 }, say.REMARK_ON.credit],
       [{ type: 'claim_role', role: 'bodyguard' }, say.REMARK_ON.role], [{ type: 'claim_result', night: 2, target: 3, isWolf: true }, say.REMARK_ON.result], [{ type: 'warn', target: 3 }, say.REMARK_ON.warning],
     ]
     for (const [intent, comments] of cases) {
@@ -333,6 +333,16 @@ describe('leaving one subject for another', () => {
       expect(lines.filter((line) => holds(line, comments)).length / lines.length, `${intent.type}: ${lines[0]}`).toBeGreaterThan(0.6)
       for (const line of lines) expect(opensWith(line, BRIDGES), line).toBe(false)
     }
+  })
+
+  it('offers someone else the floor when the last line asked who wants to begin, and only then', () => {
+    let invited = 0
+    for (const [first, next] of many([[6, { type: 'remark' }], [8, { type: 'remark' }]])) {
+      const asked = holds(first!, say.REMARK_EARLY)
+      if (asked) invited++
+      expect(holds(next!, asked ? say.REMARK_ON.musing : say.REMARK_ON.inviting), `${first} → ${next}`).toBe(false)
+    }
+    expect(invited).toBeGreaterThan(20)
   })
 
   it('never has one person change the subject in so many words twice running', () => {

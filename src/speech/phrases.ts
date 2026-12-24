@@ -607,12 +607,13 @@ export const CLAIM_ROLE: Phrases = ['พอก่อน {me}เป็น{role}',
 export const CLAIM_JESTER: Phrases = ['อยากโหวตก็โหวตเลย {me}เป็นตัวตลก', '{me}เป็นตัวตลก โหวต{me}ก็เข้าทางพอดี', 'บอกไว้ก่อน {me}เป็นตัวตลก โหวตมาเกมจบเลย', 'รุมอีกสิ {me}เป็นตัวตลก ชอบอยู่แล้ว']
 export const CLAIM_GUARD: Phrases = ['{me}เป็นบอดี้การ์ด {night}กัน{T}ไว้เอง', '{night}ที่ไม่มีใครตาย เพราะ{me}กัน{T}ไว้ {me}เป็นบอดี้การ์ด', 'บอกเลยก็ได้ {me}เป็นบอดี้การ์ด {night}ที่รอดเพราะ{me}กัน{T}']
 
-export const REMARK: Phrases = ['ยังไม่กล้าชี้ใคร', 'รู้แค่นี้ยังเดาไม่ถูก', 'ยังดูไม่ออกเลย', 'อย่าเพิ่งรีบ เดี๋ยวโหวตผิด', 'ขอดูอีกแป๊บ', 'ยังไม่มีใครเด่นเป็นพิเศษ', 'ค่อยๆ ดูกันไปก่อน']
-export const REMARK_EARLY: Phrases = ['ขอฟังก่อน', 'ใครเห็นอะไรบ้าง?', 'เริ่มจากใครดี?', 'มีใครอยากพูดก่อนไหม?']
+export const REMARK: Phrases = ['ยังไม่กล้าชี้ใคร', 'รู้แค่นี้ยังเดาไม่ถูก', 'ยังดูไม่ออกเลย', 'อย่าเพิ่งรีบ เดี๋ยวโหวตผิด', 'ขอดูอีกแป๊บ', 'ยังไม่มีใครเด่นเป็นพิเศษ', 'ค่อยๆ ดูกันไปก่อน', 'ขอฟังก่อน']
+/** Asks anyone at all to begin. */
+export const REMARK_EARLY: Phrases = ['ใครเห็นอะไรบ้าง?', 'เริ่มจากใครดี?', 'มีใครอยากพูดก่อนไหม?']
 export const REMARK_FIRST_DAY: Phrases = ['เพิ่งเริ่ม ยังไม่มีอะไรให้จับเลย', 'วันแรกก็ต้องเดากันไปก่อน', 'ยังไม่รู้จะดูจากอะไรเลย']
 /** What the line before did, for someone with nothing of their own to add. {S} said it, {T} is whom it was about or said to. */
 export type Comment =
-  | 'charge' | 'question' | 'answer' | 'unsure' | 'unprompted' | 'support' | 'side' | 'doubt' | 'claim_clash' | 'musing' | 'counting' | 'grief' | 'warning' | 'letting_go' | 'credit' | 'plea' | 'refusal' | 'ballot'
+  | 'charge' | 'question' | 'answer' | 'unsure' | 'unprompted' | 'support' | 'side' | 'doubt' | 'claim_clash' | 'musing' | 'inviting' | 'small_talk' | 'counting' | 'grief' | 'warning' | 'letting_go' | 'credit' | 'plea' | 'refusal' | 'ballot'
   | 'role' | 'backed_down' | 'result' | 'save' | 'threat' | 'slip'
 export const REMARK_ON: Readonly<Record<Comment, Phrases>> = {
   charge: ['ที่{S}พูดก็น่าคิด แต่ยังไม่ชัวร์', 'ฟัง{S}แล้วก็ยังงงๆ อยู่', 'ขอฟัง{T}ก่อน ยังเลือกข้างไม่ถูก', 'ที่{S}บอกมา {me}ขอคิดดูก่อน', 'รอดูว่า{T}จะว่าไง', 'ถ้า{S}พูดถูกก็น่ากลัวอยู่', 'เอาแล้ว {T}โดนแล้ว'],
@@ -625,6 +626,8 @@ export const REMARK_ON: Readonly<Record<Comment, Phrases>> = {
   doubt: ['เรื่องบทใครบทมัน {me}ก็ดูไม่ออก', '{S}ไม่เชื่อ แต่{me}ยังก้ำกึ่ง', 'จริงไม่จริงเดี๋ยวก็รู้', 'พิสูจน์กันยากนะแบบนี้'],
   claim_clash: ['เอาแล้ว ชนกันแล้ว', 'ฟังแล้วปวดหัวเลย', 'ใครพูดจริง{me}ก็ดูไม่ออก', 'ขอดูสองคนนี้คุยกันก่อน'],
   musing: ['เหมือนกันเลย{S}', '{me}ก็คิดไม่ออกเหมือนกัน', '{me}ก็ไม่ต่างจาก{S}หรอก', 'เห็น{S}เป็นแบบนี้ {me}ก็โล่งไปที'],
+  inviting: ['{S}เริ่มก่อนเลย', 'ให้{S}พูดก่อนเลย', 'ใครก็ได้ ขอแค่ไม่ใช่{me}'],
+  small_talk: ['ฟัง{S}แล้วเริ่มเสียวเลย', 'คืนนี้คงนอนไม่หลับแน่', '{S}นี่พูดเล่นไปเรื่อย', 'ขออย่าให้เป็น{me}ก็พอ'],
   counting: ['อ๋อ ลืมคิดไปเลย', '{S}นับแล้วน่ากลัวกว่าเดิมอีก', 'ดีนะที่{S}ช่วยนับ', 'ฟัง{S}แล้วเห็นภาพเลย'],
   grief: ['เสียใจด้วยนะ{S}', '{S}ไหวไหม?', 'โอ๋ๆ นะ{S}.', 'เห็น{S}แล้วใจหายเลย'],
   warning: ['เกือบลืมเรื่องตัวตลกไปแล้ว', 'ฟัง{S}แล้วไม่กล้าโหวตเลย', 'ถ้าจริงแบบ{S}ว่าก็ยุ่งเลย', 'ตัวตลกก็น่ากลัวพอๆ กับหมาป่า'],
@@ -704,11 +707,11 @@ export const LATE_RETORT = {
 /** Back to something the table has been over today. */
 export const BACK = {
   /** The very same point. */
-  matter: ['กลับมาเรื่องเดิม', 'ขอวนกลับไปเรื่องเดิม', 'เรื่องเดิมยังไม่จบ', 'ย้อนไปเมื่อกี้หน่อย', 'วนกลับมาจุดเดิม'],
+  matter: ['กลับมาเรื่องเดิม', 'ขอวนกลับไปเรื่องเดิม', 'ย้อนไปเมื่อกี้หน่อย', 'วนกลับมาจุดเดิม'],
   /** The same, also when no more than an aside came in between. */
   on: ['ต่อจากเมื่อกี้', 'ขอพูดต่อจากเมื่อกี้'],
   /** The same, against someone. */
-  nagging: ['ยังไงก็ยังคาใจอยู่', 'เรื่องเดิมยังค้างอยู่'],
+  nagging: ['ยังไงก็ยังคาใจอยู่', 'เรื่องเดิมยังค้างอยู่', 'เรื่องเดิมยังไม่จบ'],
   /** The same person {me} was after, over something else. */
   person: ['คนเดิมเลย', 'ยังคนเดิมนะ', 'กลับมาที่คนเดิม'],
   about: ['กลับมาที่{T}ก่อน', 'ขอกลับไปที่{T}หน่อย', 'วนกลับมาที่{T}', 'ส่วน{T}'],

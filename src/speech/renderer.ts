@@ -45,6 +45,8 @@ type Manner =
   /** Said something, though not about what was asked. */
   | { readonly kind: 'evasive' }
   | { readonly kind: 'asked'; readonly after: say.Asked }
+  /** Asked for someone to begin. */
+  | { readonly kind: 'inviting' }
 
 /** What the lines so far did, by their position in the talk. */
 interface Minutes {
@@ -484,6 +486,11 @@ class Scene {
     return manner?.kind === 'asked' && !strikes(heard[at]!.intent, target) ? manner.after : null
   }
 
+  /** Whether the last line asked for someone to begin. */
+  invited(): boolean {
+    return this.manners.get(this.context.heard.length - 1)?.kind === 'inviting'
+  }
+
   /** The suspect `id` gave when the speaker last asked them for one. */
   namedBy(id: PlayerId): PlayerId | null {
     const { speaker } = this.context
@@ -864,7 +871,7 @@ function commentOn(line: Heard, scene: Scene): say.Comment | null {
       return intent.slip ? 'slip' : asked?.type === 'question' && asked.reason.kind === 'gut' ? 'unsure' : 'answer'
     }
     case 'remark':
-      return intent.note ? 'counting' : 'musing'
+      return intent.note ? 'counting' : line.day === 0 ? 'small_talk' : scene.invited() ? 'inviting' : 'musing'
     default:
       return COMMENTS[intent.type] ?? newsIn(intent)
   }
@@ -907,9 +914,9 @@ function remarking({ note }: Extract<SpeechIntent, { type: 'remark' }>, scene: S
   if (day === 0) return [...reaction, ...reaction, muse(say.CHAT)]
   if (scene.heated) return [{ ...muse(scene.voice.hot.remark), mood: null }, ...scene.clock().map((plan) => ({ ...plan, once: true }))]
   if (reaction.length > 0) return [...reaction, ...reaction, ...reaction, muse([...scene.voice.own.remark, ...say.REMARK])]
-  const opening = scene.today.length < 4 ? say.REMARK_EARLY : []
-  const early = [...opening, ...(day === 1 ? say.REMARK_FIRST_DAY : [])]
-  return [muse(scene.voice.own.remark), muse(say.REMARK), ...(early.length > 0 ? [{ ...muse(early), mood: null }] : [])]
+  const early = scene.today.length < 4 ? say.REMARK_EARLY : []
+  const first = day === 1 ? say.REMARK_FIRST_DAY : []
+  return [muse(scene.voice.own.remark), muse(say.REMARK), ...(first.length > 0 ? [{ ...muse(first), mood: null }] : []), ...(early.length > 0 ? [{ ...muse(early), mood: null, manner: { kind: 'inviting' } as const }] : [])]
 }
 
 /** What a line that leaves the last one for something else may start with. */
@@ -980,6 +987,7 @@ function waysTo(intent: SpeechIntent, scene: Scene, leaves: boolean): Bridge[] {
       const own = intent.type === 'defend' ? say.LEAD_IN.defend : intent.type === 'dispute' || intent.type === 'contest' ? say.LEAD_IN.role : []
       const known = scene.trodden(intent)
       const general = known === 'point' ? [...old, ...(intent.type === 'defend' || intent.type === 'warn' ? [] : say.BACK.nagging), ...say.BACK.about] : known === 'person' ? [...(scene.standsAgainst(intent.target) ? say.BACK.person : []), ...say.BACK.about, ...say.NEW.any] : [...fresh, ...say.NEW.named, ...(intent.type === 'question' ? say.NEW.toThem : []), ...(charged && intent.type === 'accuse' ? say.NEW.another : [])]
+      if (intent.type === 'defend') return [{ options: own }, { options: general }]
       return [{ options: [...own, ...general], ...(known === null && intent.type === 'accuse' && { behind: say.NEW.behind }) }]
     }
     default:
