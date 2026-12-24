@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { attackedBy, mayBeSeer, readFacts } from '../brain/facts.ts'
+import { attackedBy, mayBeSeer, readFacts, strikes } from '../brain/facts.ts'
+import { putTo } from '../brain/thread.ts'
 import type { Difficulty, PublicEvent, SpeechIntent } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
 
@@ -19,7 +20,8 @@ const mentions = (i: SpeechIntent): (number | null | undefined)[] => [
 const claims = (i: SpeechIntent) => i.type === 'claim_result' || i.type === 'claim_role' || i.type === 'claim_guard' || i.type === 'contest' || i.type === 'snap'
 /** Whether `s` is `target` dealing with what `attacker` said. */
 const answers = (s: Speech, target: number, attacker: number) =>
-  s.speaker === target && ((s.intent.type === 'deny' && mentions(s.intent).includes(attacker)) || (s.intent.type !== 'vote' && attackedBy(s.intent) === attacker) || claims(s.intent))
+  s.speaker === target &&
+  ((s.intent.type === 'deny' && mentions(s.intent).includes(attacker)) || (s.intent.type === 'accuse' && s.intent.answers === attacker) || (s.intent.type !== 'vote' && attackedBy(s.intent) === attacker) || claims(s.intent))
 const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
 
 describe('keeping to the subject', () => {
@@ -38,6 +40,7 @@ describe('keeping to the subject', () => {
   it.each(LEVELS)('an inspection that names a wolf stops everything else in %s', (level) => {
     const next: boolean[] = []
     const reply: boolean[] = []
+    const settled: boolean[] = []
     for (const g of games(level)) {
       const all = speeches(g)
       all.forEach((s, i) => {
@@ -46,12 +49,18 @@ describe('keeping to the subject', () => {
         const later = all.slice(i + 1).filter((l) => l.day === s.day && l.round !== 'ballot' && l.round !== 'recount')
         const subject = [intent.target, s.speaker]
         if (later[0]) next.push(mentions(later[0].intent).some((id) => subject.includes(id!)) || (subject.includes(later[0].speaker) && claims(later[0].intent)))
-        const own = later.find((l) => l.speaker === intent.target)
-        if (own) reply.push(answers(own, intent.target, s.speaker))
+        const own = later.findIndex((l) => l.speaker === intent.target)
+        if (own < 0) return
+        // Whoever has just asked them about it is answered first, and the one who said it later the same day.
+        const asked = own > 0 && putTo(later[own - 1]!.intent) === intent.target
+        reply.push(answers(later[own]!, intent.target, asked ? later[own - 1]!.speaker : s.speaker))
+        if (asked && later.length > own + 6) settled.push(later.some((l) => answers(l, intent.target, s.speaker)))
       })
     }
     expect(share(next)).toBeGreaterThan(0.9)
     expect(share(reply)).toBeGreaterThan(0.95)
+    expect(settled.length).toBeGreaterThan(5)
+    expect(share(settled)).toBeGreaterThan(0.9)
   })
 
   it.each(LEVELS)('nobody forgets overnight who was called a wolf in %s', (level) => {
@@ -128,7 +137,7 @@ describe('keeping to the subject', () => {
         crowds++
         const everyone = [s.intent.accuser, ...s.intent.also]
         expect(new Set(everyone).size).toBe(everyone.length)
-        for (const id of s.intent.also) expect(all.slice(0, i).some((e) => e.day === s.day && e.speaker === id && attackedBy(e.intent) === s.speaker)).toBe(true)
+        for (const id of s.intent.also) expect(all.slice(0, i).some((e) => e.day === s.day && e.speaker === id && strikes(e.intent, s.speaker))).toBe(true)
       })
     }
     expect(crowds).toBeGreaterThan(50)

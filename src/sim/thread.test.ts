@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest'
+import { decideArgument, decideChat, decideSpeech } from '../brain/decide.ts'
+import { answersTo, attackedBy, readFacts, reasonsAgainst, settles, speaksFor, unanswered } from '../brain/facts.ts'
+import { createPersonalities } from '../brain/personality.ts'
+import { linkOf, putTo } from '../brain/thread.ts'
+import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
+import { createRng } from '../engine/rng.ts'
+import type { Difficulty, FriendPair, GameState, PlayerId, PublicEvent, Role, Round, SpeechIntent } from '../engine/types.ts'
+import { freeToArgue, nextSpeaker } from './argue.ts'
+import { playGame, type PlayedGame } from './play.ts'
+
+type Speech = Extract<PublicEvent, { type: 'speech' }>
+const LEVELS = ['easy', 'normal', 'hard'] as const
+const cache = new Map<Difficulty, PlayedGame[]>()
+function games(level: Difficulty): PlayedGame[] {
+  const known = cache.get(level) ?? Array.from({ length: 150 }, (_, i) => playGame(`thread${i}`, level))
+  cache.set(level, known)
+  return known
+}
+const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
+const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
+const isOpen = (intent: SpeechIntent) => intent.type === 'question' && intent.reason.kind === 'gut'
+const DISCUSSION: readonly Round[] = ['chat', 1, 2, 'clash', 'rebuttal']
+/** Every line of open talk with the one right before it in the same round. */
+const pairs = (level: Difficulty) =>
+  games(level).flatMap((g) => {
+    const all = speeches(g)
+    return all.flatMap((s, i) => {
+      const before = all[i - 1]
+      return before && before.day === s.day && before.round === s.round && DISCUSSION.includes(s.round) ? [{ g, before, s, past: all.slice(0, i) }] : []
+    })
+  })
+
+describe('whoever is asked answers right away', () => {
+  it.each(LEVELS)('in the very next line, in %s', (level) => {
+    const answered = games(level).flatMap((g) => {
+      const all = speeches(g)
+      return all.flatMap((s, i) => {
+        const [asked, next] = [putTo(s.intent), all[i + 1]]
+        if (asked === null || next?.day !== s.day) return []
+        return [next.speaker === asked && (next.intent.type === 'snap' || linkOf(s, next) === 'reply')]
+      })
+    })
+    expect(answered.length).toBeGreaterThan(300)
+    expect(share(answered)).toBeGreaterThanOrEqual(0.8)
+  })
+
+  it.each(LEVELS)('with a line on top of their turn if need be, at most three a round and never for anything else, in %s', (level) => {
+    let extras = 0
+    for (const g of games(level)) {
+      const all = speeches(g)
+      const gone = new Set<PlayerId>()
+      const rounds = new Map<string, { readonly alive: readonly PlayerId[]; readonly spoken: PlayerId[]; extra: number }>()
+      for (const e of g.state.events) {
+        if (e.type === 'dawn' && e.died !== null) gone.add(e.died)
+        if (e.type === 'vote' && e.eliminated !== null) gone.add(e.eliminated)
+        if (e.type === 'drag') gone.add(e.victim)
+        // An outburst comes on top of one's turn.
+        if (e.type !== 'speech' || e.intent.type === 'snap' || (e.round !== 1 && e.round !== 2)) continue
+        const key = `${e.day}:${e.round}`
+        const round = rounds.get(key) ?? { alive: g.state.players.map((p) => p.id).filter((id) => !gone.has(id)), spoken: [], extra: 0 }
+        rounds.set(key, round)
+        expect(gone.has(e.speaker)).toBe(false)
+        if (round.spoken.includes(e.speaker)) {
+          round.extra++
+          extras++
+          expect(putTo(all[all.indexOf(e) - 1]!.intent)).toBe(e.speaker)
+        }
+        round.spoken.push(e.speaker)
+      }
+      for (const { alive, spoken, extra } of rounds.values()) {
+        expect(extra).toBeLessThanOrEqual(3)
+        expect([...new Set(spoken)].sort()).toEqual([...alive].sort())
+      }
+    }
+    expect(extras).toBeGreaterThan(50)
+  })
+})
+
+describe('an open question', () => {
+  /** Every open question that got an answer in the very next line. */
+  const replies = (level: Difficulty) => pairs(level).filter(({ before, s }) => isOpen(before.intent) && putTo(before.intent) === s.speaker)
+
+  it.each(LEVELS)('is answered with a name about half the time once there is something to go by, in %s', (level) => {
+    const named = replies(level).flatMap(({ before, s }) => (s.day > 0 ? [s.intent.type === 'accuse' && s.intent.answers === before.speaker] : []))
+    expect(named.length).toBeGreaterThan(40)
+    expect(share(named)).toBeGreaterThanOrEqual(0.3)
+    expect(share(named)).toBeLessThanOrEqual(0.7)
+  })
+
+  it.each(LEVELS)('gets no name on the first morning, when the only thing to accuse anyone of is a role two people claim, in %s', (level) => {
+    for (const g of games(level)) for (const { day, intent } of speeches(g)) {
+      if (day === 0 && intent.type === 'accuse') expect([intent.answers, intent.reason.kind]).toEqual([undefined, 'same_role'])
+    }
+  })
+
+  it.each(LEVELS)('is never answered with a name that makes no sense, in %s', (level) => {
+    let seen = 0
+    for (const g of games(level)) {
+      const all = speeches(g)
+      all.forEach((s, i) => {
+        if (s.intent.type !== 'accuse' || s.intent.answers === undefined) return
+        seen++
+        const { target, answers } = s.intent
+        const before = all[i - 1]!
+        // It goes to whoever asked just now, or asked again just now.
+        expect([before.speaker, putTo(before.intent), before.day]).toEqual([answers, s.speaker, s.day])
+        const asked = all.slice(0, i).findLast((x) => x.speaker === answers && x.intent.type !== 'press' && attackedBy(x.intent) === s.speaker)!
+        expect(isOpen(asked.intent)).toBe(true)
+        expect([answers, s.speaker]).not.toContain(target)
+        const { role } = g.state.players[s.speaker]!
+        if (isWolf(role)) expect(isWolf(g.state.players[target]!.role)).toBe(false)
+        expect(all.slice(0, i).some((x) => x.day === s.day && x.speaker === s.speaker && speaksFor(x.intent, target))).toBe(false)
+      })
+    }
+    expect(seen).toBeGreaterThan(20)
+  })
+})
+
+const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const [WOLF, PARTNER, SEER, GUARD, , ME, ASKER, OTHER, THIRD, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
+const met = (friends: readonly FriendPair[] = []) => ROLES.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: 'villager' }), createGameWithRoles('normal', ROLES, friends))
+const morning = (friends?: readonly FriendPair[]) => resolveNight(endIntro(met(friends)), { kill: VICTIM, guard: GUARD, inspect: WOLF })
+const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[], round: Round = 1) => lines.reduce((state, [who, intent]) => say(state, who, round, intent), s)
+const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech): SpeechIntent[] =>
+  Array.from({ length: 200 }, (_, i) => decide(playerView(s, id), createPersonalities(`q${i}`, 'normal')[id]!, createRng(`q${i}`, 'mood')).value)
+const accuse = (target: PlayerId): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'gut' } })
+const ask = (target: PlayerId): SpeechIntent => ({ type: 'question', target, reason: { kind: 'gut' } })
+const pointed = (target: PlayerId): SpeechIntent => ({ type: 'question', target, reason: { kind: 'changed_story', was: 'villager', now: 'seer' } })
+const factsOf = (s: GameState) => readFacts(publicGame(s))
+
+describe('what someone says who has just been asked', () => {
+  it.each([['decideSpeech', decideSpeech], ['decideArgument', decideArgument]] as const)('answers that person and nobody else, whatever else is waiting (%s)', (_, decide) => {
+    const s = talk(morning(), [[OTHER, accuse(ME)], [THIRD, accuse(ME)], [ASKER, pointed(ME)]])
+    for (const i of often(s, ME, decide)) {
+      expect(settles(i, ASKER), JSON.stringify(i)).toBe(true)
+      if (i.type === 'deny') expect([i.accuser, i.also]).toEqual([ASKER, undefined])
+    }
+    // The others are still owed an answer.
+    const answered = talk(s, [[ME, { type: 'deny', accuser: ASKER }]])
+    expect(unanswered(factsOf(answered), ME, 1).map((w) => w.speaker)).toEqual([OTHER, THIRD])
+  })
+
+  it.each([WOLF, SEER, GUARD])('holds for every role (%i)', (id) => {
+    const s = talk(morning(), [[OTHER, accuse(id)], [ASKER, pointed(id)]])
+    for (const decide of [decideSpeech, decideArgument]) for (const i of often(s, id, decide)) expect(settles(i, ASKER), JSON.stringify(i)).toBe(true)
+  })
+
+  it('answers whoever asked on the first morning as well', () => {
+    const s = talk(met(), [[OTHER, { type: 'question', target: ME, reason: { kind: 'friend' } }], [ASKER, ask(ME)]], 'chat')
+    for (const i of often(s, ME, decideChat)) if (i.type === 'deny') expect([i.accuser, i.also]).toEqual([ASKER, undefined])
+  })
+
+  it('answers a friend who begs for help before anything else', () => {
+    const s = talk(morning([[ME, ASKER]]), [[OTHER, accuse(ASKER)], [THIRD, accuse(ASKER)], [THIRD, accuse(ME)], [ASKER, { type: 'plead', target: ME }]])
+    for (const i of often(s, ME)) expect(speaksFor(i, ASKER) || (i.type === 'refuse' && i.target === ASKER), JSON.stringify(i)).toBe(true)
+  })
+
+  it('turns to whoever spoke last first when several people wait and nobody asked', () => {
+    const s = talk(morning(), [[OTHER, { type: 'accuse', target: ME, reason: { kind: 'changed_story', was: 'villager', now: 'seer' } }], [ASKER, accuse(ME)]])
+    const answers = often(s, ME).filter((i) => i.type === 'deny')
+    expect(answers.length).toBeGreaterThan(50)
+    for (const i of answers) expect(i).toMatchObject({ accuser: ASKER, also: [OTHER] })
+  })
+})
+
+describe('a name given in answer', () => {
+  const asked = () => talk(morning(), [[OTHER, accuse(THIRD)], [ASKER, ask(ME)]])
+  const named: SpeechIntent = { type: 'accuse', target: THIRD, reason: { kind: 'gut' }, answers: ASKER }
+
+  it('settles the question, is heard as an answer, and dodges nothing', () => {
+    const s = talk(asked(), [[ME, named]])
+    expect(unanswered(factsOf(s), ME, 1)).toEqual([])
+    expect(answersTo(factsOf(s), ASKER, 1).map((a) => a.speaker)).toEqual([ME])
+    expect(reasonsAgainst(factsOf(s), OTHER, ME).map((r) => r.kind)).not.toContain('dodged')
+    const vague = talk(asked(), [[ME, { type: 'deny', accuser: ASKER }]])
+    expect(reasonsAgainst(factsOf(vague), OTHER, ME).map((r) => r.kind)).toContain('dodged')
+  })
+
+  it('leaves whoever asked nothing more to ask', () => {
+    for (const i of often(talk(asked(), [[ME, named]]), ASKER, decideArgument)) expect(i.type === 'press' && i.target === ME, JSON.stringify(i)).toBe(false)
+  })
+
+  it('comes more readily from the bold', () => {
+    const rate = (boldness: number) =>
+      share(Array.from({ length: 200 }, (_, i) => decideSpeech(playerView(asked(), ME), { ...createPersonalities(`q${i}`, 'normal')[ME]!, boldness }, createRng(`q${i}`, 'mood')).value).map((i) => i.type === 'accuse' && i.answers === ASKER))
+    expect(rate(0.9)).toBeGreaterThan(rate(0.1) + 0.1)
+  })
+
+  it('never gives a packmate away', () => {
+    for (const i of often(asked(), WOLF)) expect('target' in i && i.target === PARTNER && i.type === 'accuse' && i.answers !== undefined).toBe(false)
+  })
+})
+
+describe('who speaks next', () => {
+  const people = createPersonalities('next', 'normal')
+  const everyone = ROLES.map((_, id) => id).filter((id) => id !== VICTIM)
+  const picks = (s: GameState, candidates: readonly PlayerId[]) => Array.from({ length: 300 }, (_, i) => nextSpeaker(publicGame(s), 1, people, candidates, createRng(`n${i}`, 'order')))
+
+  it('is nearly always whoever was just asked, even after having said a lot', () => {
+    const s = talk(morning(), [[OTHER, accuse(THIRD)], [ASKER, ask(ME)]])
+    const free = freeToArgue(publicGame(s), 1, [ME, THIRD, ME, OTHER, ME, ASKER])
+    expect(free).toContain(ME)
+    const asked = share(picks(s, free).map((id) => id === ME))
+    expect(asked).toBeGreaterThan(0.84)
+    expect(asked).toBeLessThan(1)
+    expect(freeToArgue(publicGame(talk(s, [[ME, { type: 'deny', accuser: ASKER }], [OTHER, { type: 'remark' }]])), 1, [ME, THIRD, ME, OTHER, ME, ASKER])).not.toContain(ME)
+  })
+
+  it('is still whoever was named a wolf when both wait', () => {
+    const s = talk(morning(), [[SEER, { type: 'claim_result', night: 1, target: WOLF, isWolf: true }], [ASKER, ask(ME)]])
+    expect(share(picks(s, everyone.filter((id) => id !== ASKER)).map((id) => id === WOLF))).toBeGreaterThan(0.6)
+  })
+})

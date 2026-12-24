@@ -1,6 +1,7 @@
 import { habitsOf, involves } from './habits.ts'
 import { isWolf } from '../engine/game.ts'
 import type { ClaimedRole, Loss, PlayerId, PlayerView, PublicGame, Reason, SpeechIntent, Vote } from '../engine/types.ts'
+import { peopleIn, putTo } from './thread.ts'
 
 export interface Said {
   readonly day: number
@@ -369,10 +370,30 @@ export function struckBy(intent: SpeechIntent): PlayerId[] {
 }
 
 /** Whether a line by the one under attack deals with what `attacker` said. Claiming a role answers everyone. */
-function settles(intent: SpeechIntent, attacker: PlayerId): boolean {
+export function settles(intent: SpeechIntent, attacker: PlayerId): boolean {
   if (intent.type === 'claim_result' || intent.type === 'claim_role' || intent.type === 'claim_guard' || intent.type === 'threaten' || intent.type === 'snap') return true
   if (intent.type === 'deny') return intent.accuser === attacker || (intent.also?.includes(attacker) ?? false)
+  if (intent.type === 'accuse' && intent.answers === attacker) return true
   return intent.type !== 'vote' && attackedBy(intent) === attacker
+}
+
+/** The question that ends today's talk so far, put to someone who can still answer it. */
+export function pendingQuestion(facts: Facts, day: number): { readonly said: Said; readonly to: PlayerId } | null {
+  const said = facts.said.at(-1)
+  const to = said?.day === day ? putTo(said.intent) : null
+  return said && to !== null && facts.alive.includes(to) ? { said, to } : null
+}
+
+/** Whether a line asks `id` for their own opinion, for the first time or because the first answer named nobody. */
+export function asksOpinion(facts: Facts, { day, speaker, intent }: Said, id: PlayerId): boolean {
+  if ((intent.type !== 'question' && intent.type !== 'press') || intent.reason.kind !== 'gut') return false
+  return facts.said.findLast((s) => s.day === day && s.speaker === speaker && s.intent.type !== 'press' && attackedBy(s.intent) === id)?.intent.type === 'question'
+}
+
+/** Everyone the last line of the day spoke to or about, and whoever said it. */
+export function peopleAtHand(facts: Facts, day: number): PlayerId[] {
+  const last = facts.said.at(-1)
+  return last?.day === day ? [...new Set([...peopleIn(last.intent), last.speaker])] : []
 }
 
 /** Attacks on `id` today that still wait for an answer, the latest from each attacker. */
@@ -403,12 +424,12 @@ function findUnanswered(facts: Facts, id: PlayerId, day: number): Said[] {
   return [...waiting.values()]
 }
 
-/** People who defended themselves to `id` since `id` last spoke. A declared vote does not count as speaking. */
+/** People who defended themselves to `id`, or named whom they suspect when `id` asked, since `id` last spoke. A declared vote does not count as speaking. */
 export function answersTo(facts: Facts, id: PlayerId, day: number): Said[] {
   const today = facts.said.filter((s) => s.day === day)
   return today
     .slice(today.findLastIndex((s) => s.speaker === id && s.intent.type !== 'vote') + 1)
-    .filter((s) => s.intent.type === 'deny' && s.speaker !== id && settles(s.intent, id) && facts.alive.includes(s.speaker))
+    .filter((s) => s.speaker !== id && facts.alive.includes(s.speaker) && (s.intent.type === 'deny' ? settles(s.intent, id) : s.intent.type === 'accuse' && s.intent.answers === id))
 }
 
 export interface Quarrel {

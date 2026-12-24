@@ -7,7 +7,7 @@ import type { Suspicion } from '../brain/suspicion.ts'
 import { createGame, endDiscussion, endIntro, isWolf, livingPack, playerView, publicGame, resolveDrag, resolveNight, resolveVote, ROLE_SETS, say, speakingOrder } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, Role, Round, SpeechIntent } from '../engine/types.ts'
-import { argumentLength, freeToArgue, isLeftHanging, nextSpeaker, stillOwing } from './argue.ts'
+import { argumentLength, freeToArgue, isLeftHanging, justAsked, nextSpeaker, stillOwing } from './argue.ts'
 import { lastWordsOf, type LastWords } from '../speech/lastWords.ts'
 import { TemplateRenderer, type SpeechRenderer } from '../speech/renderer.ts'
 import { WhisperWriter, type Whisper } from '../speech/whispers.ts'
@@ -42,6 +42,8 @@ export interface PlayedGame {
   readonly personalities: readonly Personality[]
 }
 
+/** Extra lines per round for people who are asked something after they have had their turn. */
+const REPLIES = 3
 /** Extra turns after an argument for people who still owe an answer. */
 const CLOSING_WORDS = 3
 /** Extra turns when something big came up too late for anyone to take it up. */
@@ -101,11 +103,28 @@ export function playGame(
       return
     }
   }
-  const quarrel = (round: 'chat' | 'clash' | 'rebuttal') => {
+  /** Everyone speaks once, and whoever is asked something answers at once, on top of their turn if need be. Returns how many lines that added. */
+  const takeTurns = (round: 1 | 2): number => {
+    const order = createRng(seed, `order:${state.day}:${round}`)
+    const waiting = new Set(speakingOrder(state, order))
+    let replies = 0
+    const next = (): PlayerId | null => {
+      const asked = justAsked(publicGame(state), state.day)
+      if (asked !== null && (waiting.has(asked) || replies < REPLIES)) return asked
+      return waiting.size > 0 ? nextSpeaker(publicGame(state), state.day, personalities, [...waiting], order) : null
+    }
+    for (let id = next(); id !== null; id = next()) {
+      const turn = waiting.delete(id) ? `speech${round}` : `reply${round}:${++replies}`
+      speak(round, id, decideSpeech(playerView(state, id), personalities[id]!, brainRng(id, turn)))
+    }
+    return replies
+  }
+  /** An open argument, shorter by the `spent` lines that people have already used up answering each other. */
+  const quarrel = (round: 'chat' | 'clash' | 'rebuttal', spent = 0) => {
     const decide = round === 'chat' ? decideChat : decideArgument
     const spoken: PlayerId[] = []
     const rng = createRng(seed, `order:${state.day}:${round}`)
-    const turns = argumentLength(state.players.filter((p) => p.alive).length)
+    const turns = argumentLength(state.players.filter((p) => p.alive).length, spent)
     const take = (id: PlayerId, closing: boolean) => {
       const rngOfTurn = brainRng(id, `${round}${spoken.length}`)
       spoken.push(id)
@@ -117,7 +136,7 @@ export function playGame(
     const from = lines.length
     const anyone = () => {
       const game = publicGame(state)
-      take(nextSpeaker(game, state.day, personalities, freeToArgue(game, spoken), rng), false)
+      take(nextSpeaker(game, state.day, personalities, freeToArgue(game, state.day, spoken), rng), false)
     }
     for (let turn = 0; turn < turns; turn++) anyone()
     let [news, words] = [LATE_NEWS, CLOSING_WORDS]
@@ -158,16 +177,8 @@ export function playGame(
     state = resolveNight(state, { ...actions, kill: killing.target })
     if (state.phase !== 'discussion') break
 
-    for (const round of [1, 2] as const) {
-      const order = createRng(seed, `order:${state.day}:${round}`)
-      const waiting = new Set(speakingOrder(state, order))
-      while (waiting.size > 0) {
-        const id = nextSpeaker(publicGame(state), state.day, personalities, [...waiting], order)
-        waiting.delete(id)
-        speak(round, id, decideSpeech(playerView(state, id), personalities[id]!, brainRng(id, `speech${round}`)))
-      }
-    }
-    quarrel('clash')
+    const replies = takeTurns(1) + takeTurns(2)
+    quarrel('clash', replies)
 
     state = endDiscussion(state)
     const inOrder = (round: Round) => speakingOrder(state, createRng(seed, `order:${state.day}:${round}`))

@@ -111,7 +111,7 @@ describe('arguing', () => {
           expect(attacked(intent.accuser, speaker) || exposed).toBe(true)
         }
         if (intent.type === 'press') expect(attacked(speaker, intent.target)).toBe(true)
-        if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && s.intent.type === 'deny' && (s.intent.accuser === speaker || s.intent.also?.includes(speaker)))).toBe(true)
+        if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && ((s.intent.type === 'deny' && (s.intent.accuser === speaker || s.intent.also?.includes(speaker))) || (s.intent.type === 'accuse' && s.intent.answers === speaker)))).toBe(true)
         if (intent.type === 'side') {
           expect(new Set([speaker, intent.with, intent.against]).size).toBe(3)
           expect(attacked(intent.with, intent.against) || attacked(intent.against, intent.with)).toBe(true)

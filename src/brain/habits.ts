@@ -67,7 +67,7 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
   return habits
 }
 
-/** Asked an open question that day, and answered it. An open question only ever gets a vague answer. */
+/** Asked an open question that day, and gave an answer that names nobody. */
 function dodged(facts: Facts, id: PlayerId, day: number): boolean {
   const today = facts.said.filter((s) => s.day === day)
   const asked = today.findIndex((s) => s.intent.type === 'question' && s.intent.target === id && s.intent.reason.kind === 'gut')

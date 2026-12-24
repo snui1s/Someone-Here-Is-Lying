@@ -3,6 +3,7 @@ import { decideBallot, decideSpeech } from '../brain/decide.ts'
 import { attackedBy, claimedIn, heldRoles, readFacts } from '../brain/facts.ts'
 import { stressOf } from '../brain/stress.ts'
 import { createPersonalities } from '../brain/personality.ts'
+import { putTo } from '../brain/thread.ts'
 import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
@@ -16,12 +17,13 @@ describe('full games', () => {
     expect(playGame('again', 'hard')).toEqual(playGame('again', 'hard'))
   })
 
-  it('every living player speaks exactly once in each round and ballot', () => {
+  it('every living player speaks exactly once in each round and ballot, and in a round again only to answer a question just put to them', () => {
     for (const seed of seeds(50)) {
       const { state } = playGame(seed, 'normal')
       const dead = new Set<number>()
       const spoken = new Map<string, number[]>()
-      for (const e of state.events) {
+      const replies = new Map<string, number>()
+      for (const [at, e] of state.events.entries()) {
         if (e.type === 'dawn' && e.died !== null) dead.add(e.died)
         if (e.type === 'vote' && e.eliminated !== null) dead.add(e.eliminated)
         if (e.type === 'drag') dead.add(e.victim)
@@ -29,7 +31,12 @@ describe('full games', () => {
         if (e.type === 'speech' && e.intent.type !== 'snap' && (e.round === 1 || e.round === 2 || e.round === 'ballot')) {
           expect(dead.has(e.speaker)).toBe(false)
           const key = `${e.day}:${e.round}`
-          spoken.set(key, [...(spoken.get(key) ?? []), e.speaker])
+          const before = spoken.get(key) ?? []
+          if (e.round !== 'ballot' && before.includes(e.speaker)) {
+            const last = state.events[at - 1]
+            expect(last?.type === 'speech' && putTo(last.intent)).toBe(e.speaker)
+            replies.set(key, (replies.get(key) ?? 0) + 1)
+          } else spoken.set(key, [...before, e.speaker])
         }
       }
       for (const [key, ids] of spoken) {
@@ -38,6 +45,7 @@ describe('full games', () => {
         const gone = before.filter((e) => (e.type === 'dawn' && e.died !== null) || (e.type === 'vote' && e.eliminated !== null) || e.type === 'drag')
         expect(new Set(ids).size).toBe(ids.length)
         expect(ids).toHaveLength(state.players.length - gone.length)
+        expect(replies.get(key) ?? 0).toBeLessThanOrEqual(3)
       }
     }
   })
