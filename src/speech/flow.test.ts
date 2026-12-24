@@ -6,7 +6,9 @@ import { NAMES } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { PlayerId, PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
+import { EVENINGS } from './moods.ts'
 import * as say from './phrases.ts'
+import { reactionsOf } from './reactions.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
 import { callsThem, voiceOf } from './voices.ts'
 
@@ -20,6 +22,9 @@ const opensWith = (text: string, phrases: readonly string[]): boolean => phrases
 const allOf = (banks: Readonly<Record<string, say.Phrases>>): string[] => Object.values(banks).flat()
 /** Everything that leads from one subject to another. */
 const BRIDGES = [say.PASS_OVER, say.LATE_ANSWER, say.LATE_RETORT, say.BACK, say.NEW, say.LEAD_IN].flatMap(allOf)
+
+/** What an open question is after, whether it was put in the usual words or in those of a plain evening. */
+const kindOf = (text: string) => (['suspect', 'trust', 'odd', 'mind'] as const).find((kind) => holds(text, [...say.ASK_ANYTHING[kind], ...EVENINGS.earnest.ask[kind]]))
 
 /** Renders a short exchange with one renderer, so that every line knows the ones before it. */
 function exchange(seed: number, turns: readonly (readonly [number, SpeechIntent])[], day = 2, wit = 0.5): string[] {
@@ -111,7 +116,7 @@ describe('wit in the way people talk', () => {
     for (const [, said, asked, answer] of many(slipping(slip), 2, 0.2)) {
       expect(holds(said!, say.SLIPS[slip].said), said).toBe(true)
       expect(holds(asked!, [...say.SLIPS[slip].noticed, ...say.NOTICED.slipped]), `${said} → ${asked}`).toBe(true)
-      expect(holds(answer!, [...say.ANSWER.slipped, ...say.FUMBLED]), `${asked} → ${answer}`).toBe(true)
+      expect(holds(answer!, [...say.ANSWER.slipped, ...say.ANSWER_BRIEF.slipped!, ...say.FUMBLED]), `${asked} → ${answer}`).toBe(true)
     }
   })
 })
@@ -331,7 +336,7 @@ describe('leaving one subject for another', () => {
     ]
     for (const [intent, comments] of cases) {
       const lines = starts([[6, intent], [8, { type: 'remark' }]])
-      expect(lines.filter((line) => holds(line, comments)).length / lines.length, `${intent.type}: ${lines[0]}`).toBeGreaterThan(0.6)
+      expect(lines.filter((line) => holds(line, [...comments, ...EVENINGS.earnest.comment])).length / lines.length, `${intent.type}: ${lines[0]}`).toBeGreaterThan(0.6)
       for (const line of lines) expect(opensWith(line, BRIDGES), line).toBe(false)
     }
   })
@@ -358,7 +363,9 @@ describe('leaving one subject for another', () => {
   it.each(['news', 'died', 'tease'] as const)('starts a word thrown in with nothing at all (%s)', (what) => {
     for (const before of [accuse(3), { type: 'claim_role', role: 'bodyguard' }] as const) {
       for (const [, text] of many([[5, before], [8, { type: 'react', what, to: what === 'died' ? null : 5 }]])) {
-        expect(opensWith(text!, [...BRIDGES, ...voiceOf(8).openers.agree, ...voiceOf(8).openers.against, ...voiceOf(8).openers.reply]), text).toBe(false)
+        const { died, tease, gasp, news } = reactionsOf(8)
+        const own = { died, tease, news: [...gasp, ...allOf(news)] }[what]
+        expect([...own, ...EVENINGS.earnest.react[what]].some((phrase) => new RegExp(`^${spoken(phrase)}`).test(text!)), text).toBe(true)
       }
     }
   })
@@ -422,7 +429,6 @@ describe('picking up the thread', () => {
   })
 
   const open: SpeechIntent = { type: 'question', target: 0, reason: { kind: 'gut' } }
-  const kindOf = (text: string) => (['suspect', 'trust', 'odd', 'mind'] as const).find((kind) => holds(text, say.ASK_ANYTHING[kind]))
 
   it('puts the same open question to the next one in a few words', () => {
     const seen = new Set<string>()
@@ -443,7 +449,7 @@ describe('picking up the thread', () => {
 
   it('answers the short form of a question for what it asked', () => {
     for (const [first, , next, answer] of many([[8, open], [0, { type: 'deny', accuser: 8 }], [8, { ...open, target: 6 }], [6, { type: 'deny', accuser: 8 }]])) {
-      if (kindOf(first!) === 'trust') expect(answer, `${next} → ${answer}`).toMatch(/ไว้ใจ/)
+      if (kindOf(first!) === 'trust') expect(answer, `${next} → ${answer}`).toMatch(/ไว้ใจ|เชื่อ/)
     }
   })
 })
@@ -453,13 +459,12 @@ describe('naming a suspect in reply', () => {
   const open: SpeechIntent = { type: 'question', target: ASKED, reason: { kind: 'gut' } }
   const names = (reason: Reason): SpeechIntent => ({ type: 'accuse', target: SUSPECT, reason, answers: ASKER })
   const HID: Reason = { kind: 'hid_role' }
-  const kindOf = (text: string) => (['suspect', 'trust', 'odd', 'mind'] as const).find((kind) => holds(text, say.ASK_ANYTHING[kind]))!
   const FEELING = /เซนส์|รู้สึก|บอกไม่ถูก/g
 
   it.each<Reason>([HID, { kind: 'gut' }, { kind: 'accused_me', day: 1 }, { kind: 'seer_said', by: 4 }, { kind: 'crowd' }])('fits what was asked ($kind)', (reason) => {
     const seen = new Set<string>()
     for (const [question, answer] of many([[ASKER, open], [ASKED, names(reason)]])) {
-      const kind = kindOf(question!)
+      const kind = kindOf(question!)!
       seen.add(kind)
       expect(holds(answer!, say.NAMED[kind]), `${question} → ${answer}`).toBe(true)
       expect(answer).not.toContain(NAMES[ASKER]!)
@@ -509,7 +514,7 @@ describe('naming a suspect in reply', () => {
   it('can be agreed with, and answered by the one it names', () => {
     const joined = many([[ASKER, open], [ASKED, names(HID)], [4, { type: 'accuse', target: SUSPECT, reason: HID }]]).map((lines) => lines[2]!)
     expect(joined.some((line) => holds(line, [...say.AGREE, ...say.AS_THEY_SAID]) && line.includes(NAMES[ASKED]!))).toBe(true)
-    for (const lines of many([[ASKER, open], [ASKED, names(HID)], [SUSPECT, { type: 'deny', accuser: ASKED }]])) expect(holds(lines[2]!, say.ANSWER.hid_role), lines[2]).toBe(true)
+    for (const lines of many([[ASKER, open], [ASKED, names(HID)], [SUSPECT, { type: 'deny', accuser: ASKED }]])) expect(holds(lines[2]!, [...say.ANSWER.hid_role, ...say.ANSWER_BRIEF.hid_role!]), lines[2]).toBe(true)
   })
 
   it('is no answer to a charge made later', () => {
@@ -672,7 +677,7 @@ describe('across a whole game', () => {
       if (bridge === '') continue
       const rest = text.slice(bridge.length)
       const { openers, hot } = voiceOf(now.speaker)
-      for (const opener of [...Object.values(openers).flat(), ...hot.openers]) if (!holds(rest, [...say.FUMBLED, ...say.CLAIM_ROLE, ...say.SLIPS.plan.said, ...allOf(voiceOf(now.speaker).own)])) expect(rest.startsWith(`${opener} `), text).toBe(false)
+      for (const opener of [...Object.values(openers).flat(), ...hot.openers]) if (!holds(rest, [...say.FUMBLED, ...say.CLAIM_ROLE, ...say.ACCEPT_REPLY, ...say.ACCEPT_NAMED, ...say.SLIPS.plan.said, ...allOf(voiceOf(now.speaker).own)])) expect(rest.startsWith(`${opener} `), text).toBe(false)
       for (const name of NAMES) if (bridge.includes(name)) expect(rest, text).not.toContain(name)
     }
   })

@@ -61,7 +61,7 @@ const NIGHT = [
 export function playGame(
   seed: string,
   difficulty: Difficulty,
-  renderer: SpeechRenderer = new TemplateRenderer(createRng(seed, 'speech')),
+  renderer: SpeechRenderer = new TemplateRenderer(createRng(seed, 'speech'), tableMoodOf(seed)),
 ): PlayedGame {
   const personalities = createPersonalities(seed, difficulty)
   const table = TABLES[tableMoodOf(seed)]
