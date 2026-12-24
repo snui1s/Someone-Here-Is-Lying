@@ -35,15 +35,16 @@ const SLIPPED = 8.5
 /** How much of a topic is left after each further line. */
 const COOLING = 0.93
 
-function weightOf(intent: SpeechIntent, rivals: boolean): number {
+function weightOf(intent: SpeechIntent): number {
   switch (intent.type) {
     case 'claim_result':
-      return intent.isWolf ? 14 : rivals ? 8 : 5
+      return intent.isWolf ? 14 : 8
     case 'threaten':
       return 9
+    // Big enough for the next few people to have a word on it before the talk moves on.
     case 'claim_role':
     case 'claim_guard':
-      return 5
+      return 8
     case 'accuse':
       return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 1.5 : 3
     case 'snap':
@@ -110,17 +111,14 @@ function findTopics(facts: Facts, day: number): Topic[] {
     if (first !== undefined && later.length > 0) raise('same_role', later.at(-1)!, first, CONTESTED, today)
   }
   const held = heldRoles(facts.said.slice(0, today))
-  const claimants = new Set(facts.claims.filter((c) => c.day < day).map((c) => c.speaker))
   const attackers = new Map<PlayerId, Set<PlayerId>>()
   const underFire = (id: PlayerId) => (attackers.get(id)?.size ?? 0) >= UNDER_FIRE
   facts.said.slice(today).forEach(({ speaker, intent }, offset) => {
     for (const [id, topic] of topics) topics.set(id, { ...topic, heat: topic.heat * COOLING })
-    const rivals = [...claimants].some((id) => id !== speaker)
-    const weight = weightOf(intent, rivals)
+    const weight = weightOf(intent)
     const struck = struckBy(intent)
     const target = struck[0] ?? null
     if (intent.type !== 'vote') for (const id of struck) attackers.set(id, (attackers.get(id) ?? new Set()).add(speaker))
-    if (intent.type === 'claim_result') claimants.add(speaker)
     const role = claimedIn(intent)
     if (role === 'seer' && provenSeer !== null && speaker !== provenSeer) raise('fake_seer', speaker, provenSeer, CONTESTED, today + offset)
     else if (role !== null && held.get(speaker)?.role !== role) {

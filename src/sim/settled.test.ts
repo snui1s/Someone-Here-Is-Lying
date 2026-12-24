@@ -554,7 +554,7 @@ describe('in whole games', () => {
       const today = past.filter((e): e is Speech => e.type === 'speech' && e.day === line.day)
       const stood = today.findLastIndex((e) => e.speaker === line.speaker && e.intent.type === 'defend' && e.intent.target === target)
       if (stood < 0) continue
-      const news = today.slice(stood + 1).some((e) => (e.intent.type === 'claim_result' && e.intent.target === target) || (e.speaker === target && e.intent.type !== 'deny') || ('target' in e.intent && e.intent.target === line.speaker && e.speaker === target))
+      const news = today.slice(stood + 1).some((e) => (e.intent.type === 'claim_result' && e.intent.target === target) || (e.speaker === target && (e.intent.type !== 'deny' || e.intent.slip !== undefined)) || ('target' in e.intent && e.intent.target === line.speaker && e.speaker === target))
       expect(news, JSON.stringify(line)).toBe(true)
     }
   })
