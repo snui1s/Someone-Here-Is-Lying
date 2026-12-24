@@ -1,52 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { strikes } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
-import { MOODS, tableMoodOf, type TableMood } from '../brain/table.ts'
+import { MOODS, type TableMood } from '../brain/table.ts'
 import { NAMES } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
-import { playGame } from '../sim/play.ts'
+import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import { EVENINGS } from './moods.ts'
 import * as say from './phrases.ts'
 import { reactionsOf, type Shock } from './reactions.ts'
-import { TemplateRenderer, type SpeechContext, type SpeechRenderer } from './renderer.ts'
+import { spend, type Evening, type Line } from './recorded.ts'
+import { TemplateRenderer, type SpeechContext } from './renderer.ts'
 import { callsThem, voiceOf } from './voices.ts'
-
-interface Line {
-  readonly intent: SpeechIntent
-  readonly context: SpeechContext
-  readonly text: string
-  /** What it was put together from. */
-  readonly phrases: readonly string[]
-}
-
-/** Keeps track of the phrases behind every line. */
-class Recorder implements SpeechRenderer {
-  readonly lines: Line[] = []
-  readonly inner: TemplateRenderer
-  constructor(inner: TemplateRenderer) {
-    this.inner = inner
-  }
-  render(intent: SpeechIntent, context: SpeechContext): string {
-    const before = new Map(this.inner.uses)
-    const text = this.inner.render(intent, context)
-    this.lines.push({ intent, context, text, phrases: [...this.inner.uses].flatMap(([phrase, times]) => (times === before.get(phrase) ? [] : [phrase])) })
-    return text
-  }
-}
-
-interface Evening {
-  readonly mood: TableMood
-  readonly lines: readonly Line[]
-  readonly events: readonly PublicEvent[]
-}
-
-function spend(seed: string, level: 'easy' | 'normal' | 'hard'): Evening {
-  const mood = tableMoodOf(seed)
-  const recorder = new Recorder(new TemplateRenderer(createRng(seed, 'speech'), mood))
-  const { state } = playGame(seed, level, recorder)
-  return { mood, lines: recorder.lines, events: state.events }
-}
 
 const EVENINGS_OUT = Array.from({ length: 60 }, (_, i) => spend(`evening-${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!))
 const phrasesOf = ({ lines }: Evening) => new Set(lines.flatMap((line) => line.phrases))
@@ -176,7 +140,7 @@ describe('words thrown in', () => {
     for (const { intent, context, text, phrases } of thrown) {
       const last = context.heard.at(-1)?.intent
       if (intent.what !== 'news' || last?.type !== 'claim_result') continue
-      if (!context.heard.some((h) => h.day === context.day && h.speaker === last.target)) expect(leaves(reactionsOf(context.speaker).news), text).not.toContain(phrases[0])
+      if (context.gone.includes(last.target)) expect(leaves(reactionsOf(context.speaker).news), text).not.toContain(phrases[0])
     }
   })
 })

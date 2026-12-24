@@ -3,7 +3,7 @@ import type { Personality } from '../brain/personality.ts'
 import type { TableMood } from '../brain/table.ts'
 import { linkOf, peopleIn } from '../brain/thread.ts'
 import { createRng, pick, type Rng } from '../engine/rng.ts'
-import type { PlayerId, Reason, SpeechIntent } from '../engine/types.ts'
+import type { ClaimedRole, PlayerId, Reason, SpeechIntent } from '../engine/types.ts'
 import { EVENINGS, type Evening } from './moods.ts'
 import * as say from './phrases.ts'
 import { reactionsOf, type Shock } from './reactions.ts'
@@ -53,9 +53,19 @@ type Manner =
   /** Asked for someone to begin. */
   | { readonly kind: 'inviting' }
 
+/** What the table got to hear of a line, which may be a good deal less than what it meant. */
+interface Sound {
+  readonly text: string
+  /** Everyone it called by name. */
+  readonly names: ReadonlySet<PlayerId>
+  /** Whether it said why. */
+  readonly reasoned: boolean
+}
+
 /** What the lines so far did, by their position in the talk. */
 interface Minutes {
   readonly manners: ReadonlyMap<number, Manner>
+  readonly sounds: ReadonlyMap<number, Sound>
   /** Which of them led over from something else in so many words. */
   readonly bridged: ReadonlySet<number>
   /** Which of them brought up yesterday out of the blue. */
@@ -100,6 +110,8 @@ interface Plan {
   readonly sided?: boolean
   /** Whom it goes along with by name. */
   readonly ally?: PlayerId
+  /** Keeps its reason to itself, or leaves it to others. */
+  readonly vague?: boolean
   readonly manner?: Manner
 }
 
@@ -133,6 +145,10 @@ const OUTBURST = 0.4
 const CLOCK = 0.15
 /** People stop adding to a sentence that is already this long. */
 const LONG = 45
+/** What was said this few lines ago needs no repeating. */
+const IN_THE_AIR = 3
+/** How often someone who sticks to a choice says so with their vote. */
+const AS_BEFORE = 0.25
 /** An attack this many lines back still gets a retort rather than a fresh accusation. */
 const RETORT_WINDOW = 8
 /** Anything longer than this is worth a few more tries at saying it in fewer words, all the more right after a long line. */
@@ -170,7 +186,7 @@ export class TemplateRenderer implements SpeechRenderer {
   private readonly lately = new Map<string, number>()
   /** How well a phrase suits this evening. Drawn once a game, so no two evenings reach for the same words. */
   private readonly taste: (phrase: string) => number
-  private readonly minutes = { manners: new Map<number, Manner>(), bridged: new Set<number>(), recalled: new Set<number>() }
+  private readonly minutes = { manners: new Map<number, Manner>(), sounds: new Map<number, Sound>(), bridged: new Set<number>(), recalled: new Set<number>() }
   private readonly rng: Rng
   private readonly evening: Evening
   /** How long the last line was. */
@@ -224,6 +240,7 @@ export class TemplateRenderer implements SpeechRenderer {
         this.lines.add(line)
         this.length = line.length
         if (plan.manner) this.minutes.manners.set(at, plan.manner)
+        if (!thrownIn) this.minutes.sounds.set(at, { text: line, names: namesIn(line, context), reasoned: !plan.vague })
         if (crossing && !crossing.recalls) this.minutes.bridged.add(at)
         if (crossing?.recalls) this.minutes.recalled.add(at)
         for (const phrase of chosen) {
@@ -334,6 +351,18 @@ function crossingsOver({ options, behind = [], vars: own, calls = false, recalls
 
 const isQuestion = (phrase: string) => phrase.endsWith('?')
 
+/** Everyone a line calls by name, apart from whoever says it. */
+const namesIn = (line: string, { names, speaker }: SpeechContext): Set<PlayerId> => new Set(names.flatMap((name, id) => (id !== speaker && line.includes(name) ? [id] : [])))
+
+/** Reasons of one kind make the same point in other words. */
+const FAMILIES: readonly (readonly Reason['kind'][])[] = [
+  ['changed_story', 'retracted', 'late_claim', 'same_role', 'fake_seer', 'false_claim', 'claimed_cub', 'hid_role'],
+  ['mismatch', 'moved_vote', 'switched'],
+  ['vouched', 'shielded', 'cosy', 'defended_wolf', 'friend_was_wolf'],
+  ['snapped', 'blurted_wolf', 'slipped', 'nervous'],
+]
+const isSameFamily = (a: Reason, b: Reason): boolean => a.kind === b.kind || FAMILIES.some((kinds) => kinds.includes(a.kind) && kinds.includes(b.kind))
+
 /** What a reason comes down to. "You accused me" is another matter in every mouth. */
 const matterOf = (reason: Reason, by: PlayerId): string => (isPersonal(reason) ? `${by}:` : '') + JSON.stringify(reason)
 const isPersonal = ({ kind }: Reason) => kind === 'accused_me' || kind === 'voted_me' || kind === 'betrayed_me' || kind === 'voted_out_friend' || kind === 'friend'
@@ -399,9 +428,11 @@ class Scene {
   readonly heated: boolean
   readonly evening: Evening
   private readonly manners: ReadonlyMap<number, Manner>
+  private readonly sounds: ReadonlyMap<number, Sound>
 
-  constructor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated: boolean, { manners, bridged, recalled }: Minutes, evening: Evening) {
+  constructor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated: boolean, { manners, sounds, bridged, recalled }: Minutes, evening: Evening) {
     this.manners = manners
+    this.sounds = sounds
     this.evening = evening
     this.heated = heated
     this.context = context
@@ -460,6 +491,7 @@ class Scene {
   /** Words for this very case: who took a shared role first, or what exactly slipped out. */
   inParticular(reason: Reason, about: PlayerId, kind: 'noticed' | 'topic' | 'answer'): say.Phrases {
     if (reason.kind === 'slipped') return kind === 'answer' ? [] : say.SLIPS[reason.what][kind]
+    if (reason.kind === 'accused_me') return kind === 'noticed' && this.startedIt(about) ? say.STARTED_IT : []
     const order = reason.kind === 'same_role' ? this.order(about, reason.with) : null
     return order === null ? [] : say.SAME_ROLE[order][kind]
   }
@@ -543,6 +575,73 @@ class Scene {
     return this.context.heard.at(-1)?.speaker === id
   }
 
+  /** What was heard of the line at this place of today's talk. Without a record of it, it is taken to have said all that it means. */
+  private soundOf(place: number): Sound {
+    const { heard } = this.context
+    const at = heard.length - this.today.length + place
+    return this.sounds.get(at) ?? { text: '', names: new Set(peopleIn(heard[at]!.intent)), reasoned: true }
+  }
+
+  /** Whether the last thing `id` said about anyone today was against `target`, and by name. */
+  isAfter(id: PlayerId, target: PlayerId): boolean {
+    const place = this.today.findLastIndex((h) => h.speaker === id && takesSides(h.intent))
+    return place >= 0 && struckBy(this.today[place]!.intent).includes(target) && this.soundOf(place).names.has(target)
+  }
+
+  /** Whoever has made this very point about `target` in so many words, and is still after them. The latest comes last. */
+  alliesOver(reason: Reason, target: PlayerId): PlayerId[] {
+    const making = this.linesOn(reason, target).filter((place) => this.soundOf(place).reasoned && this.soundOf(place).names.has(target))
+    return [...new Set(making.map((place) => this.today[place]!.speaker))].filter((id) => id !== this.context.speaker && this.isAfter(id, target))
+  }
+
+  /** Whoever went after `target` in one of the last few lines, unless the speaker has something to answer for first. */
+  allyOn(target: PlayerId): { readonly id: PlayerId; readonly atOnce: boolean; readonly reason: Reason | null } | null {
+    if (this.isUnderFire()) return null
+    const place = this.today.findLastIndex(({ speaker, intent }, at) => speaker !== this.context.speaker && (intent.type === 'accuse' || intent.type === 'press' || (intent.type === 'claim_result' && intent.isWolf)) && intent.target === target && this.soundOf(at).names.has(target))
+    if (place < this.today.length - IN_THE_AIR || place < 0) return null
+    const { speaker, intent } = this.today[place]!
+    if (!this.isAfter(speaker, target)) return null
+    const reason: Reason | null = intent.type === 'claim_result' ? { kind: 'seer_said', by: speaker } : 'reason' in intent ? intent.reason : null
+    return { id: speaker, atOnce: place === this.today.length - 1, reason: this.soundOf(place).reasoned ? reason : null }
+  }
+
+  /** Whether the last line went for the speaker. */
+  isUnderFire(): boolean {
+    const last = this.today.at(-1)?.intent
+    return last !== undefined && strikes(last, this.context.speaker) && !isMild(last)
+  }
+
+  /** Whether someone has just said there is no proof. */
+  lacksProof(): boolean {
+    return this.today.some((_, place) => place >= this.today.length - IN_THE_AIR && this.soundOf(place).text.includes('ไม่มีหลักฐาน'))
+  }
+
+  /** Whether `other` was the first of the two to go after the other one. */
+  startedIt(other: PlayerId): boolean {
+    const { speaker, heard } = this.context
+    return heard.find(({ speaker: by, intent }) => !isMild(intent) && ((by === speaker && strikes(intent, other)) || (by === other && strikes(intent, speaker))))?.speaker === other
+  }
+
+  /** Whether the speaker has ever stood up for this player. */
+  hasTrusted(id: PlayerId): boolean {
+    return this.context.heard.some(({ speaker, intent }) => speaker === this.context.speaker && speaksFor(intent, id))
+  }
+
+  /** Whether the speaker has ever gone after this player by name. */
+  hasNamed(id: PlayerId): boolean {
+    return this.context.heard.some(({ speaker, intent }, at) => speaker === this.context.speaker && strikes(intent, id) && !isMild(intent) && (this.sounds.get(at)?.names.has(id) ?? true))
+  }
+
+  /** Whether the speaker says they are the cub. */
+  isCub(): boolean {
+    return heldRoles(this.context.heard).get(this.context.speaker)?.role === 'cub'
+  }
+
+  /** Whether the speaker has said before that they are this. */
+  hasClaimed(role: ClaimedRole): boolean {
+    return this.context.heard.some(({ speaker, intent }) => speaker === this.context.speaker && claimedIn(intent) === role)
+  }
+
   snappedToday(id: PlayerId): boolean {
     return this.today.some((h) => h.speaker === id && h.intent.type === 'snap')
   }
@@ -578,7 +677,7 @@ class Scene {
     const about = this.today.filter((h) => (struckBy(h.intent).includes(target) && !isMild(h.intent)) || speaksFor(h.intent, target))
     // Standing up for someone is about whatever they were accused of, and doubting a role about their claim to it.
     if (type === 'defend' && about.length > 0) return 'point'
-    if ((type === 'dispute' || type === 'contest') && this.today.some((h) => h.speaker === target && claimedIn(h.intent) === intent.role)) return 'point'
+    if ((type === 'dispute' || type === 'contest') && this.today.some((h) => h.speaker === target && h.intent.type !== 'introduce' && claimedIn(h.intent) === intent.role)) return 'point'
     if (about.some((h) => (type === 'warn' && h.intent.type === 'warn') || (isAboutRole(intent) && isAboutRole(h.intent)))) return 'point'
     return about.length > 0 ? 'person' : null
   }
@@ -614,11 +713,6 @@ class Scene {
     return isOut && !this.context.caught.includes(mine) ? mine : null
   }
 
-  /** Whether this player has spoken today, and so is known to be alive. */
-  isHere(id: PlayerId): boolean {
-    return this.today.some((h) => h.speaker === id)
-  }
-
   /** Whether one of these two went at the other yesterday, and heard back. A plain question starts no quarrel. */
   fellOutWith(other: PlayerId): boolean {
     const { speaker } = this.context
@@ -642,17 +736,22 @@ class Scene {
 
   /** Who already made this very point about `target` today. */
   whoSaid(reason: Reason, target: PlayerId): PlayerId[] {
+    return this.linesOn(reason, target).map((place) => this.today[place]!.speaker)
+  }
+
+  /** The places in today's talk where that was. */
+  private linesOn(reason: Reason, target: PlayerId): number[] {
     const { speaker } = this.context
     // "They accused me" means something else in another mouth.
     const personal = isPersonal(reason)
     const wanted = JSON.stringify(reason)
-    return this.today.flatMap(({ speaker: by, intent }) => {
+    return this.today.flatMap(({ speaker: by, intent }, place) => {
       if (personal && by !== speaker) return []
-      if (intent.type === 'claim_result') return reason.kind === 'seer_said' && reason.by === by && intent.isWolf && intent.target === target ? [by] : []
+      if (intent.type === 'claim_result') return reason.kind === 'seer_said' && reason.by === by && intent.isWolf && intent.target === target ? [place] : []
       if (!('reason' in intent) || intent.target !== target || intent.reason.kind !== reason.kind || intent.type === 'defend') return []
       // An open question makes no point that anyone could share.
       if (intent.type === 'question' && reason.kind === 'gut') return []
-      return JSON.stringify(intent.reason) === wanted ? [by] : []
+      return JSON.stringify(intent.reason) === wanted ? [place] : []
     })
   }
 
@@ -708,11 +807,9 @@ class Scene {
     return [...any, ...(this.hasExplained(target, matterOf(reason, this.context.speaker)) ? answered : open)]
   }
 
-  /** Whether the speaker has gone after `target` today and not let go since. */
+  /** Whether the speaker was heard to go after `target` today, and after nobody else since. */
   standsAgainst(target: PlayerId): boolean {
-    const last = this.today.findLast(({ speaker, intent }) => speaker === this.context.speaker && intent.type !== 'vote' && (('target' in intent && intent.target === target) || (intent.type === 'side' && (intent.with === target || intent.against === target))))?.intent
-    if (last === undefined) return false
-    return last.type === 'accuse' || last.type === 'press' || (last.type === 'claim_result' && last.isWolf) || (last.type === 'side' && last.against === target)
+    return this.isAfter(this.context.speaker, target)
   }
 
   othersWho(type: SpeechIntent['type'], target: PlayerId): PlayerId | undefined {
@@ -761,24 +858,29 @@ function accusing(intent: Extract<SpeechIntent, { type: 'accuse' }>, scene: Scen
   // Turning on a friend calls for a word of its own, the first time.
   if (betrays && !scene.today.some((h) => h.speaker === speaker && attackedBy(h.intent) === target)) return [{ parts: [say.TURN_ON, facts], vars: toFace!, mood: null, direct: true, sided: true }]
 
-  const ally = said.findLast((id) => id !== speaker) ?? scene.othersWho('accuse', target)
-  const agreeing = ally !== undefined && rng() < 0.55
-  const allied = scene.vars({ ...base, t: T, ally: ally === undefined ? '' : scene.name(ally) })
+  const ally = scene.allyOn(target)
+  const agreeing = ally !== null && rng() < 0.55
+  const allied = scene.vars({ ...base, t: T, ally: ally === null ? '' : scene.name(ally.id) })
   if (said.length > 0) {
     const again: Plan = { parts: [stillAgainst(reason, target, scene)], vars: byName!, mood: null, unnamed: true }
     if (reason.kind === 'seer_said') {
       return [again, { parts: [reason.by === speaker ? say.AGAIN_MINE : say.AGAIN_SEER], vars: byName!, mood: 'point' }]
     }
     if (agreeing) {
-      const full: Plan = { parts: [said.includes(ally) ? [...say.AGREE, ...say.AS_THEY_SAID] : say.AGREE, gut ? say.AGREE_GUT : scene.again(say.AGREE_AGAIN, target, reason)], vars: allied, mood: null, sided: true, ally }
-      return said.includes(ally) ? [full, { parts: [say.AGREE_BRIEF], extra: [], vars: allied, mood: null, sided: true }] : [full]
+      const isTheirs = JSON.stringify(ally.reason) === JSON.stringify(reason)
+      const full: Plan = { parts: [isTheirs ? [...say.AGREE, ...say.AS_THEY_SAID] : say.AGREE, gut ? say.AGREE_GUT : scene.again(say.AGREE_AGAIN, target, reason)], vars: allied, mood: null, sided: true, ally: ally.id }
+      return isTheirs ? [full, { parts: [ally.atOnce ? [...say.AGREE_BRIEF.any, ...say.AGREE_BRIEF.atOnce] : say.AGREE_BRIEF.any], extra: [], vars: allied, mood: null, sided: true, vague: true }] : [full]
     }
     const point: Plan = { parts: [gut ? say.AGAIN_GUT : scene.again(say.AGAIN, target, reason)], vars: byName!, mood: 'point' }
-    return [again, point, point, { parts: [say.AGAIN_BRIEF], extra: [], vars: byName!, mood: null }]
+    return [again, point, point, { parts: [say.AGAIN_BRIEF], extra: [], vars: byName!, mood: null, vague: true }]
   }
   // They went after the same person over something else.
   const statements = facts.filter((phrase) => !isQuestion(phrase))
-  if (agreeing) return [{ parts: gut ? [say.AGREE, say.AGREE_GUT] : [say.AGREE_PLUS, statements.length > 0 ? statements : facts], vars: allied, mood: null, sided: true, ally }]
+  if (agreeing) {
+    // Whoever adds something has to add something new.
+    const adds = ally.reason !== null && ally.reason.kind !== 'gut' && !isSameFamily(ally.reason, reason)
+    return [{ parts: gut ? [say.AGREE, say.AGREE_GUT] : [adds ? say.AGREE_PLUS : say.AGREE, statements.length > 0 ? statements : facts], vars: allied, mood: null, sided: true, ally: ally.id }]
+  }
 
   const friend = scene.othersWho('defend', target)
   if (friend !== undefined) return [{ parts: [say.DEFENDED, facts], vars: scene.vars({ ...base, t: T, friend: scene.name(friend) }), mood: null, sided: true }]
@@ -819,7 +921,7 @@ function asking(target: PlayerId, reason: Reason, scene: Scene): Plan[] {
 function denying({ accuser, also = [], clearedBy, slip }: Extract<SpeechIntent, { type: 'deny' }>, scene: Scene): Plan[] {
   const { speaker } = scene.context
   const { own, hot } = scene.voice
-  if (accuser === null) return [{ parts: [say.UNPROMPTED], vars: scene.vars(), mood: 'muse' }]
+  if (accuser === null) return [{ parts: [scene.isCub() ? say.ANSWER.claimed_cub : say.UNPROMPTED], vars: scene.vars(), mood: 'muse' }]
   const said = scene.attack(accuser, speaker)?.intent
   // Being called a fake is about the role, not about whoever was inspected.
   const attack: SpeechIntent | undefined = said?.type === 'claim_result' && said.target !== speaker ? { type: 'contest', target: speaker, role: 'seer' } : said
@@ -842,11 +944,13 @@ function denying({ accuser, also = [], clearedBy, slip }: Extract<SpeechIntent, 
   /** Whoever is spoken to by name cannot be talked about in the same breath. */
   const addressed = call.length > 0 && also.length < 2 ? [accuser, ...also].map((id) => scene.name(id)) : []
   const clashes = (phrase: string) => ['x', 'y'].some((key) => phrase.includes(`{${key}}`) && addressed.includes(details[key] ?? ''))
+  /** Someone who calls themselves the cub denies nothing, and nobody asks for the proof they were just told there is none of. */
+  const isIdle = (phrase: string) => (scene.isCub() && /(?<!ถ้า)ไม่ใช่(หมาป่า|\{me\})/.test(phrase)) || (scene.lacksProof() && /หลักฐาน(บ้าง)?ล่ะ/.test(phrase))
   // A crowd cannot be called "you".
-  const fitting = (body: readonly string[]) => body.filter((phrase) => !(also.length > 0 && phrase.includes('{you}')) && !clashes(phrase))
+  const fitting = (body: readonly string[]) => body.filter((phrase) => !(also.length > 0 && phrase.includes('{you}')) && !clashes(phrase) && !isIdle(phrase))
   const reply = (body: readonly string[], extra: Vars = {}, mood: Mood = 'reply'): Plan =>
     ({
-      parts: [call, fitting(body).length > 0 ? fitting(body) : also.length > 0 ? say.ANSWER_ALL : say.NOT_ME],
+      parts: [call, fitting(body).length > 0 ? fitting(body) : scene.isCub() ? say.ANSWER.claimed_cub : also.length > 0 ? say.ANSWER_ALL : say.NOT_ME],
       vars: scene.vars({ who: scene.name(accuser), other: also.length > 0 ? scene.name(also[0]!) : '', ...details, ...extra }),
       mood,
       direct: true,
@@ -862,7 +966,7 @@ function denying({ accuser, also = [], clearedBy, slip }: Extract<SpeechIntent, 
   const vague = (plan: Plan): Plan =>
     retold === null || scene.bridging || scene.rng() >= TAKING_UP[scene.heated ? 'heated' : 'calm'] ? plan : { ...plan, parts: [plan.parts[0]!, explained ? say.TAKE_UP.again : say.TAKE_UP.first, ...plan.parts.slice(1)], vars: { ...plan.vars, ...retold } }
   /** Asks for a hearing instead of giving an answer, so it does not announce one either. */
-  const waving = (hey: readonly string[]): Plan => vague({ ...reply(say.ANSWER_ALL), parts: [hey, say.ANSWER_ALL], called: hey.length > 0 })
+  const waving = (hey: readonly string[]): Plan => vague({ ...reply(say.ANSWER_ALL), parts: [hey, fitting(say.ANSWER_ALL)], called: hey.length > 0 })
   const hey = also.length > 1 ? say.HEY_ALL : say.HEY_TWO
   const snap = (plan: Plan): Plan => (scene.heated ? { ...plan, extra: hot.cornered } : plan)
   const { wit } = scene.context.personality
@@ -908,7 +1012,8 @@ function pressing(target: PlayerId, reason: Reason, scene: Scene): Plan[] {
   const vars = scene.vars({ ...scene.details(reason, target), T: scene.name(target) })
   const call = scene.spokeJustNow(target) && scene.rng() < 0.6 ? [] : ['{T}']
   const extra = scene.heated ? scene.voice.hot.attack : []
-  const plan = (parts: Plan['parts'], mood: Mood | null = null): Plan => ({ parts: [call, ...parts], extra, vars, mood, direct: true, called: call.length > 0 })
+  /** Only the plain question brings the matter up again. The rest is about the answer. */
+  const plan = (parts: Plan['parts'], mood: Mood | null = null): Plan => ({ parts: [call, ...parts], extra, vars, mood, direct: true, called: call.length > 0, vague: !parts.includes(say.PRESS_ON) })
   const last = scene.attack(speaker, target)?.intent
   if (last && isMild(last) && reason.kind === 'gut') {
     const suspect = scene.namedBy(target)
@@ -966,46 +1071,49 @@ function voting({ target, reason, from, betrays }: Extract<SpeechIntent, { type:
   const { speaker } = scene.context
   const base = { ...scene.details(reason, target), T: scene.name(target), t: 'เขา' }
   const vars = scene.vars({ ...base, from: from === null ? '' : scene.name(from) })
-  const heads = from !== null ? (scene.isJester(from) ? say.VOTE_MOVE_JESTER : say.VOTE_MOVE) : betrays ? say.VOTE_FRIEND : scene.standsAgainst(target) ? [...say.VOTE_SAME, ...say.VOTE] : say.VOTE
+  const stands = scene.standsAgainst(target)
+  const heads = from !== null ? (scene.isJester(from) ? say.VOTE_MOVE_JESTER : say.VOTE_MOVE) : betrays ? say.VOTE_FRIEND : stands && scene.rng() < AS_BEFORE ? say.VOTE_SAME : say.VOTE
   const said = scene.whoSaid(reason, target)
   const mood = scene.heated ? 'point' : null
   /** The same vote in the words of the evening, for whoever has nothing particular to say with it. */
   const mixed = (plan: Plan): Plan[] => (from !== null || betrays ? [plan] : [plan, { ...plan, parts: [scene.evening.vote, ...plan.parts.slice(1)] }])
   if (said.length === 0) return mixed({ parts: [heads, noticed(reason, target, scene)], vars, mood })
 
-  const ally = said.findLast((id) => id !== speaker)
+  const allies = scene.alliesOver(reason, target)
+  const ally = allies.at(-1)
   const brief =
     reason.kind === 'seer_said' ? (reason.by === speaker ? say.VOTE_CHECKED : say.VOTE_SEER)
     : reason.kind === 'gut' ? say.VOTE_AGAIN_GUT
-    : reason.kind === 'crowd' ? say.VOTE_CROWD
-    : [...scene.again(say.VOTE_AGAIN, target, reason), ...(new Set(said).size > 1 ? say.VOTE_TALKED_OUT : [])]
-  const short: Plan = { parts: [heads, brief], vars, mood }
+    : reason.kind === 'crowd' ? (allies.length > 1 ? say.VOTE_CROWD : say.NOTICED.crowd)
+    : scene.again(say.VOTE_AGAIN, target, reason)
+  const short: Plan = { parts: [heads, brief], vars, mood, vague: brief === say.VOTE_CROWD }
+  const talkedOut: Plan[] = allies.length > 1 && reason.kind !== 'gut' ? [{ ...short, parts: [heads, say.VOTE_TALKED_OUT], vague: true }] : []
   // People do not repeat themselves in full just to vote.
-  if (said.includes(speaker) && from === null && scene.standsAgainst(target)) {
-    const asSaid: Plan = { parts: [[...say.VOTE_SAME, ...say.VOTE_AS_SAID]], vars, mood }
+  if (said.includes(speaker) && from === null && stands) {
+    const asSaid: Plan = { parts: [say.VOTE_AS_SAID], vars, mood, vague: true }
     return [...mixed(short), asSaid, asSaid, asSaid]
   }
   if (ally === undefined || reason.kind === 'seer_said') return mixed(short)
   const last = scene.today.at(-1)
   // The reason is still in everyone's ears.
   if (last?.intent.type === 'vote' && last.intent.target === target && said.includes(last.speaker) && last.speaker !== speaker) {
-    const echo: Plan = { parts: [say.VOTE_ECHO], vars, mood: null, sided: true }
+    const echo: Plan = { parts: [say.VOTE_ECHO], vars, mood: null, sided: true, vague: true }
     return [short, echo, echo]
   }
-  const followed: Plan = { parts: [heads, say.VOTE_ALLY], vars: { ...vars, ally: scene.name(ally) }, mood: null, sided: true }
-  return [...mixed(short), ...mixed(followed)]
+  const followed: Plan = { parts: [heads, say.VOTE_ALLY], vars: { ...vars, ally: scene.name(ally) }, mood: null, sided: true, vague: true }
+  return [...mixed(short), ...mixed(followed), ...talkedOut]
 }
 
 function reporting({ night, target, isWolf, rival }: Extract<SpeechIntent, { type: 'claim_result' }>, scene: Scene): Plan[] {
-  const { speaker, day, heard } = scene.context
+  const { speaker, day, heard, gone } = scene.context
   const vars = scene.vars({
     T: scene.name(target),
     night: nightWord(night, day),
     result: isWolf ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า',
     x: rival === undefined ? '' : scene.name(rival),
   })
-  const known = heard.some((h) => h.speaker === speaker && (h.intent.type === 'claim_result' || (h.intent.type === 'introduce' && h.intent.role === 'seer')))
-  const intro = rival !== undefined ? say.CLAIM_RIVAL : known ? say.CLAIM_MORE : say.CLAIM_SEER
+  const hasReported = heard.some((h) => h.speaker === speaker && h.intent.type === 'claim_result')
+  const intro = rival !== undefined ? (gone.includes(rival) ? say.CLAIM_AFTER : say.CLAIM_RIVAL) : hasReported ? say.CLAIM_MORE : scene.hasClaimed('seer') ? say.CLAIM_FIRST : say.CLAIM_SEER
   return [{ parts: [intro, say.RESULT], vars, mood: null }]
 }
 
@@ -1015,7 +1123,11 @@ function crediting(seer: PlayerId, wolf: PlayerId, scene: Scene): Plan[] {
   const claimed = heldRoles(heard).get(seer)?.since ?? Infinity
   const against = (who: PlayerId) =>
     heard.some(({ speaker: by, intent }, i) => by === who && ((intent.type === 'dispute' && intent.target === seer && intent.role === 'seer') || (intent.type === 'side' && intent.against === seer && claimed < i) || (intent.type === 'vote' && intent.target === seer)))
-  if (against(speaker)) return [{ parts: [say.ADMIT], vars, mood: null }]
+  if (against(speaker) && scene.hasNamed(seer)) {
+    const last = scene.today.at(-1)
+    const isSecond = last?.intent.type === 'credit' && last.speaker !== speaker && against(last.speaker)
+    return [{ parts: [isSecond ? say.ADMIT_TOO : say.ADMIT], vars, mood: null, sided: isSecond }]
+  }
   const rival = heldRoles(heard).get(wolf)?.role === 'seer'
   const lines = [...say.CREDIT, ...(rival ? say.CREDIT_RIVAL : []), ...(died === seer ? say.CREDIT_DEAD : [])]
   const opposed = heard.some((h) => h.speaker !== wolf && h.speaker !== speaker && against(h.speaker))
@@ -1072,8 +1184,8 @@ function throwingIn({ what, to }: Extract<SpeechIntent, { type: 'react' }>, scen
   const about = to ?? died
   const vars = scene.vars(what === 'news' && last ? scene.cast(last) : { T: about === null ? '' : scene.name(about) })
   const plan = (lines: say.Phrases): Plan => ({ parts: [lines], vars, mood: null })
-  // An inspection may be of someone long gone, who has nothing to fear or hope from it.
-  const isMoot = last?.intent.type === 'claim_result' && !scene.isHere(last.intent.target)
+  // An inspection may be of someone long gone, who has nothing to fear or hope from it, and nobody is thanked for looking after themselves.
+  const isMoot = (last?.intent.type === 'claim_result' && scene.context.gone.includes(last.intent.target)) || (last?.intent.type === 'claim_guard' && last.intent.target === last.speaker)
   const shocks = what === 'news' && last && !isMoot ? own.news[shockOf(last.intent)] : []
   const mine = what === 'news' ? [...shocks, ...own.gasp] : own[what]
   return [plan(shocks.length > 0 ? shocks : mine), plan(mine), plan(scene.evening.react[what])]
@@ -1224,6 +1336,9 @@ function standOf(intent: SpeechIntent): { readonly for: readonly PlayerId[]; rea
   return { for: backed, against: isMild(intent) || intent.type === 'snap' || intent.type === 'threaten' ? [] : struckBy(intent) }
 }
 
+/** Whether a line says anything for or against anyone. */
+const takesSides = (intent: SpeechIntent): boolean => (struckBy(intent).length > 0 && !isMild(intent)) || intent.type === 'defend' || intent.type === 'accept' || intent.type === 'credit'
+
 /** These say what the speaker thinks of someone. */
 const OPINIONS: readonly SpeechIntent['type'][] = ['accuse', 'question', 'press', 'dispute', 'contest', 'side', 'defend', 'credit', 'vote']
 
@@ -1293,12 +1408,14 @@ function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
       return accepting(intent.target, scene)
     case 'side': {
       const role = scene.sharedRole(intent.with, intent.against)
-      const [full, brief] = [role ? say.SIDE_ROLE : say.SIDE, say.SIDE_BRIEF].map((lines) => plain([lines], { w: scene.name(intent.with), a: scene.name(intent.against), role: role ?? '' })[0]!)
+      // Someone is only right about what they have just said.
+      const isRight = scene.spokeJustNow(intent.with) && !scene.isUnderFire()
+      const [full, brief] = [role ? say.SIDE_ROLE : say.SIDE, isRight ? say.SIDE_BRIEF : say.SIDE_BRIEF.filter((phrase) => !phrase.includes('พูดถูก'))].map((lines) => plain([lines], { w: scene.name(intent.with), a: scene.name(intent.against), role: role ?? '' })[0]!)
       return [full!, full!, { ...brief!, extra: [] }]
     }
     case 'snap': {
       const { blurt, target } = intent
-      const slip = blurt === null ? say.SNAP_AT : blurt === 'wolf' ? say.SNAP_WOLF : say.SNAP_ROLE
+      const slip = blurt === null ? say.SNAP_AT : blurt === 'wolf' ? say.SNAP_WOLF : scene.hasClaimed(blurt) ? say.SNAP_ROLE_AGAIN : say.SNAP_ROLE
       return plain([scene.voice.hot.snap, slip], { T: scene.name(target), role: blurt === null || blurt === 'wolf' ? '' : say.ROLE_NAME[blurt] })
     }
     case 'contest': {
@@ -1321,11 +1438,11 @@ function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
       return plain([say.REFUSE], { T: scene.name(intent.target) }).map((plan) => ({ ...plan, direct: true }))
     case 'mourn': {
       const guilty = intent.how === 'innocent' && context.heard.some((h) => h.speaker === speaker && h.day === day - 1 && h.intent.type === 'vote' && h.intent.target === intent.target)
-      return plain([say.MOURN[guilty ? 'guilty' : intent.how]], { T: scene.name(intent.target) })
+      return plain([guilty ? say.MOURN.guilty : intent.how === 'wolf' && scene.hasTrusted(intent.target) ? say.MOURN.trusted : say.MOURN[intent.how]], { T: scene.name(intent.target) })
     }
     case 'claim_role':
       if (intent.role === 'villager') return plain([say.BACK_DOWN])
-      return plain([intent.role === 'jester' ? say.CLAIM_JESTER : say.CLAIM_ROLE], { role: say.ROLE_NAME[intent.role] })
+      return plain([intent.role === 'jester' ? say.CLAIM_JESTER : scene.hasClaimed(intent.role) ? say.CLAIM_ROLE_AGAIN : say.CLAIM_ROLE], { role: say.ROLE_NAME[intent.role] })
     case 'react':
       return throwingIn(intent, scene)
     case 'threaten':

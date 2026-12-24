@@ -623,7 +623,7 @@ describe('across a whole game', () => {
     for (const g of games) {
       const all = speeches(g)
       all.forEach((s, i) => {
-        if (s.intent.type !== 'vote' || !(/ไม่เปลี่ยนใจ|เหมือนเดิม|คนเดิม|บอกไว้แล้ว/.test(g.lines[i]!.text) || opensWith(`${g.lines[i]!.text} `, [...say.VOTE_SAME, ...say.VOTE_AS_SAID].filter((phrase) => phrase !== '{T}')))) return
+        if (s.intent.type !== 'vote' || !(/ไม่เปลี่ยนใจ|เหมือนเดิม|คนเดิม|บอกไว้แล้ว/.test(g.lines[i]!.text) || opensWith(`${g.lines[i]!.text} `, say.VOTE_SAME))) return
         const { target } = s.intent
         const own = all.slice(0, i).filter((x) => x.day === s.day && x.speaker === s.speaker)
         expect(own.some(({ intent: t }) => ((t.type === 'accuse' || t.type === 'press' || (t.type === 'claim_result' && t.isWolf)) && t.target === target) || (t.type === 'side' && t.against === target)), g.lines[i]!.text).toBe(true)
