@@ -5,7 +5,6 @@ import { Dialog } from './Dialog.tsx'
 import { Feed } from './Feed.tsx'
 import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
 import { Notebook, withGuess, type Notes } from './Notebook.tsx'
-import { Roster } from './Roster.tsx'
 import { RoleList } from './RoleList.tsx'
 import { saveGame, type SavedGame } from './saved.ts'
 import { countRoles, type FeedItem, type Session } from './session.ts'
@@ -57,16 +56,18 @@ function complaintAbout(guesses: Notes['guesses'], roleCounts: Session['roleCoun
   return wrong.length > 0 ? `จำนวนบทยังไม่ตรง: ${wrong.join(', ')}` : null
 }
 
-const TiesIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 5 5 18h14Z" />
-    <circle cx="12" cy="5" r="2.5" />
-    <circle cx="5" cy="18" r="2.5" />
-    <circle cx="19" cy="18" r="2.5" />
-  </svg>
-)
+/** What is open: the chat, or something beside it on a wide screen and over it on a small one. */
+type View = 'chat' | 'notebook' | 'web'
+const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
+  { id: 'chat', label: 'แชท' },
+  { id: 'notebook', label: 'สมุดจด' },
+  { id: 'web', label: 'สายใย' },
+]
 
-/** Where the notebook has room beside the game. The same width is written out in app.css. */
+/** How long the three dots show before a message lands, in milliseconds. */
+const TYPING_FOR = 700
+
+/** Where the notebook has room beside the chat. The same width is written out in app.css. */
 const WIDE = '(min-width: 60rem)'
 const onWidth = (changed: () => void) => {
   const query = window.matchMedia?.(WIDE)
@@ -74,6 +75,17 @@ const onWidth = (changed: () => void) => {
   return () => query?.removeEventListener('change', changed)
 }
 const useWide = () => useSyncExternalStore(onWidth, () => window.matchMedia?.(WIDE).matches ?? false)
+
+/** Starts the chat where it was before it grew and lets the stylesheet bring it to rest, so the new message pushes the old ones up. */
+function rollIn(list: HTMLElement, moved: number) {
+  const stillToGo = new DOMMatrixReadOnly(getComputedStyle(list).transform).f
+  list.style.transition = 'none'
+  list.style.transform = `translateY(${moved + stillToGo}px)`
+  // Reading the layout makes the browser take this in as the start.
+  list.getBoundingClientRect()
+  list.style.transition = ''
+  list.style.transform = ''
+}
 
 interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
@@ -89,17 +101,12 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const [count, setCount] = useState(saved ? Math.min(saved.count, feed.length) : 1)
   const [playing, setPlaying] = useState(saved === null)
   const [speed, setSpeed] = useState(1)
-  const [tab, setTab] = useState<'feed' | 'notebook'>('feed')
-  /** The web of ties. It lies over the notebook on a wide screen, and over the game on a small one. */
-  const [webOpen, setWebOpen] = useState(false)
-  const webButton = useRef<HTMLButtonElement>(null)
   const wide = useWide()
+  const [view, setView] = useState<View>(wide ? 'notebook' : 'chat')
   const [notes, setNotes] = useState<Notes>(
     saved?.notes ?? { guesses: players.map(() => null), texts: players.map(() => '') },
   )
   const [dialog, setDialog] = useState<'submit' | 'leave' | 'roles' | null>(null)
-  /** Only wide screens show the notebook beside the game, so only they can fold it. */
-  const [notebookOpen, setNotebookOpen] = useState(true)
   const [complaint, setComplaint] = useState<string | null>(null)
 
   const shown = feed.slice(0, count)
@@ -109,11 +116,15 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const { opened, controls: stats } = useStatsCard()
   const running = playing && !over && dialog === null
 
+  const wait = readingTime(now) * SPEEDS[speed]!.factor
+  // At high speed the dots would only flicker.
+  const typing = running && feed[count]!.kind === 'speech' && wait > 2 * TYPING_FOR
+
   useEffect(() => {
     if (!running) return
-    const timer = setTimeout(() => setCount((n) => n + 1), readingTime(feed[count - 1]!) * SPEEDS[speed]!.factor)
+    const timer = setTimeout(() => setCount((n) => n + 1), wait)
     return () => clearTimeout(timer)
-  }, [running, count, speed, feed])
+  }, [running, count, wait])
 
   useEffect(() => {
     saveGame({ seed: session.seed, difficulty: session.difficulty, count, notes })
@@ -129,10 +140,18 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     following.current = true
     setReadTo(null)
   }
+  const roll = useRef<HTMLDivElement>(null)
+  const rolledTo = useRef(count)
   useLayoutEffect(() => {
-    const box = scroller.current
-    if (box && following.current) box.scrollTop = box.scrollHeight
-  }, [count, tab, webOpen])
+    const box = scroller.current!
+    if (!following.current) return
+    const from = box.scrollTop
+    box.scrollTop = box.scrollHeight
+    const moved = box.scrollTop - from
+    // Only a new message rolls in. Opening the chat again lands at the end at once.
+    if (rolledTo.current !== count && moved > 0 && moved < box.clientHeight) rollIn(roll.current!, moved)
+    rolledTo.current = count
+  }, [count, view])
 
   // The playback buttons disappear at the end. Catch the focus they held, but never take it from the notebook.
   const closing = useRef<HTMLParagraphElement>(null)
@@ -145,36 +164,29 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     setComplaint(null)
   }
 
-  const showTab = (next: typeof tab) => {
-    setTab(next)
-    setWebOpen(false)
+  const viewButtons = useRef<HTMLDivElement>(null)
+  /** Choosing what is already open closes it. */
+  const choose = (next: View) => {
+    // On a small screen it covers the chat, so the game waits.
+    if (!wide && next !== 'chat') setPlaying(false)
+    setView(view === next ? 'chat' : next)
   }
-  const toggleWeb = () => {
-    // On a small screen it covers the game, so the game waits.
-    if (!webOpen && !wide) setPlaying(false)
-    setWebOpen(!webOpen)
-  }
-  const closeWeb = () => {
-    setWebOpen(false)
-    webButton.current?.focus()
-  }
-  const closeOnEscape = ({ key }: KeyboardEvent) => {
-    if (key === 'Escape' && webOpen) closeWeb()
+  const closeWebOnEscape = ({ key }: KeyboardEvent) => {
+    if (key !== 'Escape' || view !== 'web') return
+    setView('chat')
+    viewButtons.current!.querySelector<HTMLButtonElement>('[aria-pressed="true"]')!.focus()
   }
 
   const trySubmit = () => {
     const problem = complaintAbout(notes.guesses, roleCounts)
     setComplaint(problem)
-    if (problem) {
-      showTab('notebook')
-      setNotebookOpen(true)
-    } else setDialog('submit')
+    if (problem) setView('notebook')
+    else setDialog('submit')
   }
 
-  // On small screens the notebook and the web hide the game, so moving it on also brings it back into view.
+  // On small screens the notebook and the web hide the chat, so moving the game on also brings it back into view.
   const backToGame = () => {
-    setTab('feed')
-    if (!wide) setWebOpen(false)
+    if (!wide) setView('chat')
   }
   const togglePlaying = () => {
     if (!playing) backToGame()
@@ -188,52 +200,28 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
 
   return (
     <main className="watch-frame">
-      <div className="watch" data-tab={tab} data-notebook={notebookOpen ? 'open' : 'folded'} data-web={webOpen || undefined}>
+      <div className="watch" data-view={view}>
         <header className="watch-head">
           <h1 ref={headingRef} tabIndex={-1}>ใครคือหมาป่า</h1>
           <p className="case-id">
             <b>{momentOf(now, players.length - out.size)}</b> <span className="level-tag">{DIFFICULTY_LABEL[session.difficulty]}</span> <span>รหัส {session.seed}</span>
           </p>
-          <button ref={webButton} className="button web-button" type="button" aria-expanded={webOpen} onClick={toggleWeb} onKeyDown={closeOnEscape}>
-            <TiesIcon />
-            สายใย
-          </button>
+          <div className="views" ref={viewButtons} role="group" aria-label="เลือกหน้าที่จะดู" onKeyDown={closeWebOnEscape}>
+            {VIEWS.map(({ id, label }) => (
+              <button key={id} type="button" data-view={id} aria-pressed={view === id} onClick={() => choose(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
           <button className="button quiet" type="button" onClick={() => setDialog('leave')}>
             เลิกดู
           </button>
         </header>
-        {webOpen && (
-          <div className="web-pane" onKeyDown={closeOnEscape}>
-            <Web players={players} friends={friends} departures={out} ties={session.ties(count)} onClose={closeWeb} />
+        {view === 'web' && (
+          <div className="web-pane" onKeyDown={closeWebOnEscape}>
+            <Web players={players} friends={friends} departures={out} ties={session.ties(count)} />
           </div>
         )}
-
-        <Roster
-          players={players}
-          roleCounts={roleCounts}
-          departures={out}
-          speaker={now.kind === 'speech' ? now.speaker : null}
-          guesses={notes.guesses}
-          onGuess={(id, role) => changeNotes(withGuess(notes, id, role))}
-          stats={stats}
-        />
-
-        <div className="tabs" role="group" aria-label="เลือกหน้าที่จะดู">
-          <button type="button" aria-pressed={tab === 'feed' && !webOpen} onClick={() => showTab('feed')}>
-            เหตุการณ์
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === 'notebook' && !webOpen}
-            onClick={() => {
-              showTab('notebook')
-              // These tabs exist only on small screens, where the notebook covers the game.
-              setPlaying(false)
-            }}
-          >
-            สมุดจด
-          </button>
-        </div>
 
         <div
           className="feed-pane"
@@ -249,7 +237,18 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             setReadTo((old) => (following.current ? null : (old ?? count)))
           }}
         >
-          <Feed items={shown} players={players} friends={friends} stats={stats} />
+          <div className="talk">
+            <div className="talk-roll" ref={roll}>
+              <Feed items={shown} players={players} friends={friends} stats={stats} />
+              {typing && (
+                <p key={count} className="typing" aria-hidden="true" style={{ animationDelay: `${wait - TYPING_FOR}ms` }}>
+                  <i />
+                  <i />
+                  <i />
+                </p>
+              )}
+            </div>
+          </div>
         </div>
         {unread > 0 && (
           <button
@@ -262,23 +261,11 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
               box.focus({ preventScroll: true })
             }}
           >
-            ↓ เหตุการณ์ใหม่ {unread} รายการ
+            ข้อความใหม่ {unread}
           </button>
         )}
 
-        <button
-          className="fold"
-          type="button"
-          aria-label={notebookOpen ? 'ซ่อนสมุดจด' : 'เปิดสมุดจด'}
-          aria-expanded={notebookOpen}
-          aria-controls="notebook"
-          onClick={() => setNotebookOpen(!notebookOpen)}
-        >
-          <svg viewBox="0 0 12 24" aria-hidden="true">
-            <path d="m3 5 6 7-6 7" />
-          </svg>
-        </button>
-        <div className="notebook-pane" id="notebook">
+        <div className="notebook-pane">
           <Notebook
             players={players}
             roleCounts={roleCounts}
@@ -292,35 +279,37 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
         </div>
 
         <footer className="controls">
-          {over ? (
-            <>
-              <p ref={closing} tabIndex={-1}>
-                เกมจบแล้ว ย้อนอ่านได้ทั้งหมด แปะบทให้ครบ {players.length} คนแล้วส่งคำตอบ
-              </p>
-              {/* The key stops React from turning the focused "next" button into this one. */}
-              <button key="submit" className="button primary" type="button" onClick={trySubmit}>
-                ส่งคำตอบ
-              </button>
-            </>
-          ) : (
-            <>
-              <button className="button primary" type="button" onClick={togglePlaying}>
-                {playing ? 'หยุด' : 'เล่นต่อ'}
-              </button>
-              <button className="button" type="button" onClick={showNext}>
-                ถัดไป
-              </button>
-              <fieldset className="speeds">
-                <legend>ความเร็ว</legend>
-                {SPEEDS.map(({ label }, index) => (
-                  <label key={label}>
-                    <input type="radio" name="speed" checked={speed === index} onChange={() => setSpeed(index)} />
-                    <span>{label}</span>
-                  </label>
-                ))}
-              </fieldset>
-            </>
-          )}
+          <div className="controls-row">
+            {over ? (
+              <>
+                <p ref={closing} tabIndex={-1}>
+                  เกมจบแล้ว ย้อนอ่านได้ทั้งหมด แปะบทให้ครบ {players.length} คนแล้วส่งคำตอบ
+                </p>
+                {/* The key stops React from turning the focused "next" button into this one. */}
+                <button key="submit" className="button primary" type="button" onClick={trySubmit}>
+                  ส่งคำตอบ
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="button primary" type="button" onClick={togglePlaying}>
+                  {playing ? 'หยุด' : 'เล่นต่อ'}
+                </button>
+                <button className="button quiet" type="button" onClick={showNext}>
+                  ถัดไป
+                </button>
+                <fieldset className="speeds">
+                  <legend className="unseen">ความเร็ว</legend>
+                  {SPEEDS.map(({ label }, index) => (
+                    <label key={label}>
+                      <input type="radio" name="speed" checked={speed === index} onChange={() => setSpeed(index)} />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              </>
+            )}
+          </div>
         </footer>
 
         {dialog === 'submit' && (
@@ -352,6 +341,9 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             stress={session.stress[count - 1]![opened.id]!}
             friend={friends.find((pair) => pair.includes(opened.id))?.flatMap((id) => (id === opened.id ? [] : [players[id]!.name]))[0]}
             departure={out.get(opened.id)}
+            roleCounts={roleCounts}
+            guesses={notes.guesses}
+            onGuess={(id, role) => changeNotes(withGuess(notes, id, role))}
           />
         )}
         {dialog === 'roles' && (

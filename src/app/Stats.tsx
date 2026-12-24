@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { PlayerId } from '../engine/types.ts'
+import type { PlayerId, Role } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
+import { RolePicker } from './RolePicker.tsx'
 import type { Session, Traits } from './session.ts'
 
 const TRAIT_LABEL: Readonly<Record<keyof Traits, string>> = {
@@ -124,9 +125,12 @@ interface CardProps {
   friend: string | undefined
   /** How the player left, if they did. */
   departure: string | undefined
+  roleCounts: Session['roleCounts']
+  guesses: readonly (Role | null)[]
+  onGuess: (id: PlayerId, role: Role | null) => void
 }
 
-export function StatsCard({ anchor, controls, player: { id, name, traits }, stress, friend, departure }: CardProps) {
+export function StatsCard({ anchor, controls, player: { id, name, traits }, stress, friend, departure, roleCounts, guesses, onGuess }: CardProps) {
   const ref = useRef<HTMLDivElement>(null)
   // Placed once when it opens. New messages move the picture, but the card stays put to be read.
   useLayoutEffect(() => {
@@ -134,6 +138,8 @@ export function StatsCard({ anchor, controls, player: { id, name, traits }, stre
     const from = anchor.getBoundingClientRect()
     const below = from.bottom + GAP
     const top = below + card.offsetHeight + GAP <= window.innerHeight ? below : from.top - card.offsetHeight - GAP
+    // It grows out of the picture, above or below.
+    card.style.transformOrigin = top === below ? 'top left' : 'bottom left'
     const furthest = (room: number, size: number) => Math.max(GAP, room - size - GAP)
     card.style.top = `${Math.min(Math.max(GAP, top), furthest(window.innerHeight, card.offsetHeight))}px`
     card.style.left = `${Math.min(Math.max(GAP, from.left), furthest(document.documentElement.clientWidth, card.offsetWidth))}px`
@@ -156,6 +162,13 @@ export function StatsCard({ anchor, controls, player: { id, name, traits }, stre
           {friend && <small>เพื่อนกับ{friend}</small>}
         </div>
       </header>
+      <RolePicker
+        label={`เดาบทของ ${name}`}
+        value={guesses[id] ?? null}
+        guesses={guesses}
+        roleCounts={roleCounts}
+        onChange={(role) => onGuess(id, role)}
+      />
       <ul>
         <Meter label="ความเครียด" level={stress} note={moodOf(stress)} stress />
         {TRAITS.map((trait) => (

@@ -10,7 +10,6 @@ interface Props {
   departures: ReadonlyMap<PlayerId, string>
   /** As of what has been shown. */
   ties: readonly Tie[]
-  onClose: () => void
 }
 
 const SIZE = 360
@@ -42,7 +41,7 @@ function threadPath(a: Point, b: Point, bend: number): string {
   return `M${at(start)} Q${at(control)} ${at(end)}`
 }
 
-export function Web({ players, friends, departures, ties, onClose }: Props) {
+export function Web({ players, friends, departures, ties }: Props) {
   const [picked, setPicked] = useState<PlayerId | null>(null)
   const name = (id: PlayerId) => players[id]!.name
   const seats = players.map(({ id }) => seatOf(id, players.length))
@@ -55,14 +54,7 @@ export function Web({ players, friends, departures, ties, onClose }: Props) {
 
   return (
     <section className="web">
-      <div className="web-head">
-        <h2>สายใยความสัมพันธ์</h2>
-        <button className="button quiet" type="button" aria-label="ปิดสายใย" onClick={onClose}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="m3 3 10 10M13 3 3 13" />
-          </svg>
-        </button>
-      </div>
+      <h2>สายใยความสัมพันธ์</h2>
       <p className="web-note">มาจากคำพูดและโหวตที่ทุกคนได้ยิน ไม่ใช่ความคิดจริงของใคร</p>
       <div className="web-board">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
