@@ -1,5 +1,6 @@
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import { claimedIn, fakeSeers, heldRoles, holdersOf, mayBeSeer, struckBy, strikes, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { spokenOf } from './thread.ts'
 
 /** What the whole table is talking about. */
 export interface Topic {
@@ -152,16 +153,7 @@ export function voicesAgainst(facts: Facts, id: PlayerId, day: number): number {
 const isAboutRole = (intent: SpeechIntent): boolean =>
   intent.type === 'contest' || intent.type === 'dispute' || ('reason' in intent && (intent.reason.kind === 'same_role' || intent.reason.kind === 'late_claim'))
 
-const touches = (intent: SpeechIntent, ids: readonly PlayerId[]): boolean => {
-  const named = [
-    'target' in intent ? intent.target : null,
-    ...(intent.type === 'side' ? [intent.with, intent.against] : []),
-    ...(intent.type === 'deny' ? [intent.accuser, ...(intent.also ?? [])] : []),
-    intent.type === 'claim_result' ? (intent.rival ?? null) : null,
-    'reason' in intent && 'seer' in intent.reason ? intent.reason.seer : null,
-  ]
-  return named.some((id) => id !== null && ids.includes(id))
-}
+const touches = (intent: SpeechIntent, ids: readonly PlayerId[]): boolean => spokenOf(intent).some((id) => ids.includes(id))
 
 /** Matters where `by` is only the background. Bringing that person up over something else is no say on them. */
 const ONE_SIDED: readonly Topic['kind'][] = ['fake_seer', 'wolf_vote', 'wolf_friend', 'false_claim']

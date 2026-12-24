@@ -99,8 +99,8 @@ export type Deduction = 'cub_left' | 'cub_gone' | 'guard_spent' | 'last_chance'
 export type SpeechIntent =
   /** Before the first night. Null keeps the role to oneself. */
   | { readonly type: 'introduce'; readonly role: ClaimedRole | null }
-  /** `betrays` marks an attack on the speaker's own friend. */
-  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true }
+  /** `betrays` marks an attack on the speaker's own friend. `answers` is whoever had just asked what the speaker thinks. */
+  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true; readonly answers?: PlayerId }
   | { readonly type: 'question'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
   /**
