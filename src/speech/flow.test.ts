@@ -29,7 +29,8 @@ function exchange(seed: number, turns: readonly (readonly [number, SpeechIntent]
   const heard: Heard[] = []
   return turns.map(([speaker, intent]) => {
     const text = renderer.render(intent, { speaker, day, heard: [...heard], stress: 0, living: 9, wolves: 2, died: null, caught: [], names: NAMES, personality: people[speaker]! })
-    heard.push({ speaker, intent, day })
+    // Nobody takes up a word thrown in, so the talk goes on from the line before it.
+    if (intent.type !== 'react') heard.push({ speaker, intent, day })
     return text
   })
 }
@@ -354,6 +355,20 @@ describe('leaving one subject for another', () => {
     for (const [, first, , second] of many(turns)) expect(opensWith(first!, BRIDGES) && opensWith(second!, BRIDGES), `${first} / ${second}`).toBe(false)
   })
 
+  it.each(['news', 'died', 'tease'] as const)('starts a word thrown in with nothing at all (%s)', (what) => {
+    for (const before of [accuse(3), { type: 'claim_role', role: 'bodyguard' }] as const) {
+      for (const [, text] of many([[5, before], [8, { type: 'react', what, to: what === 'died' ? null : 5 }]])) {
+        expect(opensWith(text!, [...BRIDGES, ...voiceOf(8).openers.agree, ...voiceOf(8).openers.against, ...voiceOf(8).openers.reply]), text).toBe(false)
+      }
+    }
+  })
+
+  it('goes on from the line before a word thrown in, whoever threw it', () => {
+    for (const lines of many([[6, { type: 'claim_role', role: 'bodyguard' }], [2, { type: 'react', what: 'news', to: 6 }], [8, accuse(1)]])) {
+      if (opensWith(lines[2]!, BRIDGES)) expect(opensWith(lines[2]!, say.PASS_OVER.role), lines.join(' / ')).toBe(true)
+    }
+  })
+
   it('has the heated drop a subject roughly, if they say anything about it', () => {
     const { hot } = voiceOf(8)
     let rough = 0
@@ -564,8 +579,14 @@ describe('within one line', () => {
 })
 
 describe('across a whole game', () => {
-  const games = Array.from({ length: 150 }, (_, i) => playGame(`flow${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!))
-  const speeches = (g: (typeof games)[number]) => g.state.events.filter((e): e is Speech => e.type === 'speech')
+  /** The talk without the words thrown in, which nobody takes up. */
+  const games = Array.from({ length: 150 }, (_, i) => {
+    const { state, lines } = playGame(`flow${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!)
+    const all = state.events.filter((e): e is Speech => e.type === 'speech')
+    const kept = all.map(({ intent }) => intent.type !== 'react')
+    return { said: all.filter((_, at) => kept[at]), lines: lines.filter((_, at) => kept[at]) }
+  })
+  const speeches = (g: (typeof games)[number]) => g.said
   const vague = (text: string, id: number) => holds(text, [...say.ANSWER_ALL, ...say.ALREADY_SAID, ...say.NOT_ME, ...say.VOTED, ...say.FUMBLED, ...say.REASONED, ...Object.values(say.SLIPS).flatMap((slip) => slip.said), ...voiceOf(id).own.notMe, ...voiceOf(id).own.alreadySaid, ...voiceOf(id).hot.cornered])
 
   it('says someone has kept quiet about a matter only if they have', () => {

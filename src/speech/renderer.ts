@@ -286,6 +286,9 @@ const nightWord = (night: number, today: number) => (night === today ? 'เม�
 /** Everyone takes their turn at these, whatever was said before. */
 const STANDS_ALONE: readonly SpeechIntent['type'][] = ['introduce', 'vote']
 
+/** Nobody finds a fitting way to begin these. */
+const BURSTS_OUT: readonly SpeechIntent['type'][] = ['snap', 'react']
+
 /** Everything about one line that the wording depends on. */
 class Scene {
   readonly context: SpeechContext
@@ -309,7 +312,7 @@ class Scene {
     this.today = context.heard.filter((h) => h.day === context.day)
     const last = this.today.at(-1)
     this.before = last && !STANDS_ALONE.includes(last.intent.type) ? last : null
-    const jumps = this.before !== null && intent.type !== 'snap' && !STANDS_ALONE.includes(intent.type) && linkOf(this.before, { speaker: context.speaker, intent }) === 'jump'
+    const jumps = this.before !== null && !STANDS_ALONE.includes(intent.type) && !BURSTS_OUT.includes(intent.type) && linkOf(this.before, { speaker: context.speaker, intent }) === 'jump'
     // Twice running it would become a habit.
     const again = bridged.has(context.heard.findLastIndex((h) => h.speaker === context.speaker))
     this.bridging = jumps && !again && rng() < BRIDGING[heated ? 'heated' : 'calm']
