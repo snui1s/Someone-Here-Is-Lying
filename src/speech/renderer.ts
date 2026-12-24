@@ -1,4 +1,4 @@
-import { attackedBy, heldRoles, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
+import { attackedBy, claimedIn, heldRoles, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
 import type { Personality } from '../brain/personality.ts'
 import { linkOf, peopleIn } from '../brain/thread.ts'
 import { pick, type Rng } from '../engine/rng.ts'
@@ -56,6 +56,8 @@ interface Minutes {
 /** Words that lead from the last line to one about something else. */
 interface Bridge {
   readonly options: readonly string[]
+  /** More of them for lines that talk about someone rather than to them. */
+  readonly behind?: readonly string[]
   readonly vars?: Vars
   /** They already turn to whoever the line speaks to. */
   readonly calls?: boolean
@@ -208,7 +210,7 @@ export class TemplateRenderer implements SpeechRenderer {
     const body = tidy(words.join(' '))
     if (last.endsWith('.')) return body
     // A rough particle loses its bite when it comes twice.
-    const endings = (last.endsWith('?') ? voice.ask : voice.tell).filter((ending) => fits(body, ending) && !(/^(เว้ย|โว้ย|ว่ะ|ย่ะ)$/.test(ending) && body.includes(ending)) && !(direct && ending.includes('ทุกคน')))
+    const endings = (last.endsWith('?') ? voice.ask : voice.tell).filter((ending) => fits(body, ending) && !(/^(เว้ย|โว้ย|ว่ะ|ย่ะ|เนี่ย)$/.test(ending) && body.includes(ending)) && !(direct && ending.includes('ทุกคน')))
     const ending = endings.length > 0 ? pick(this.rng, endings) : ''
     return tidy(`${body}${/[ๆ"]$/.test(body) ? ' ' : ''}${ending}`)
   }
@@ -225,8 +227,8 @@ const repeats = (opener: string, start: string): boolean => start.startsWith(ope
 const TELLING = ['ก่อน', 'เดี๋ยว', 'ใจเย็น', 'ฟัง', 'เรื่อง', 'เมื่อกี้', 'เมื่อวาน', 'เมื่อคืน', 'กลับ', 'เดิม', 'ตอบ', 'บอก', 'ว่าแต่', 'หน่อย', 'เพื่อน', 'ถาม', 'พูด', 'จี้', 'ขู่', 'ช่วย', 'พัก', 'ลืม', 'จำ', 'จบ', 'ส่วน', 'คาใจ']
 
 /** Every way this bridge can lead into a sentence: whoever it names is not called or named again. */
-function crossingsOver({ options, vars: own, calls = false }: Bridge, plan: Plan, chosen: readonly string[]): Crossing[] {
-  return options.flatMap((bridge) => {
+function crossingsOver({ options, behind = [], vars: own, calls = false }: Bridge, plan: Plan, chosen: readonly string[]): Crossing[] {
+  return [...options, ...(plan.direct ? [] : behind)].flatMap((bridge) => {
     const names = bridge.includes('{T}')
     if (plan.unnamed && !names) return []
     const rest = !names && !calls ? chosen : plan.called ? chosen.slice(1) : chosen.map((phrase, i) => (i === 0 ? phrase.replace(/^\{T\} /, '') : phrase))
@@ -234,7 +236,7 @@ function crossingsOver({ options, vars: own, calls = false }: Bridge, plan: Plan
     const vars = names && mine.t === mine.T ? { ...plan.vars, t: 'เขา' } : plan.vars
     const [start, body] = [fill(bridge, mine), fill(rest.join(' '), vars)]
     const named = [...bridge.matchAll(/\{(T|S|who|other)\}/g)].map(([, key]) => mine[key!]!)
-    const clashes = named.some((name) => body.includes(name)) || TELLING.some((word) => start.includes(word) && body.includes(word))
+    const clashes = named.some((name) => body.includes(name)) || body.slice(0, 4) === start.slice(0, 4) || TELLING.some((word) => start.includes(word) && body.includes(word))
     return clashes || start.length + body.length > TOO_LONG ? [] : [{ bridge, parts: [start, ...rest], vars }]
   })
 }
@@ -249,6 +251,8 @@ const OPEN = 'what they think'
 /** Whether a line replies to something `asker` said. */
 const answers = (intent: SpeechIntent, asker: PlayerId): boolean =>
   (intent.type === 'deny' && (intent.accuser === asker || (intent.also?.includes(asker) ?? false))) || (intent.type === 'accuse' && intent.answers === asker)
+/** Whether a line is about who really holds a role. */
+const isAboutRole = (intent: SpeechIntent) => intent.type === 'dispute' || intent.type === 'contest' || ('reason' in intent && (intent.reason.kind === 'same_role' || intent.reason.kind === 'late_claim' || intent.reason.kind === 'fake_seer'))
 /** Asking what someone thinks accuses them of nothing. */
 const isMild = (intent: SpeechIntent) => intent.type === 'question' && (intent.reason.kind === 'gut' || intent.reason.kind === 'friend')
 
@@ -465,8 +469,10 @@ class Scene {
     const { type, target } = intent
     if (type === 'press' || ('reason' in intent && this.whoSaid(intent.reason, target).length > 0)) return 'point'
     const about = this.today.filter((h) => (struckBy(h.intent).includes(target) && !isMild(h.intent)) || speaksFor(h.intent, target))
-    // Standing up for someone is about whatever they were accused of.
-    if (about.some((h) => type === 'defend' || ((type === 'dispute' || type === 'contest' || type === 'warn') && h.intent.type === type))) return 'point'
+    // Standing up for someone is about whatever they were accused of, and doubting a role about their claim to it.
+    if (type === 'defend' && about.length > 0) return 'point'
+    if ((type === 'dispute' || type === 'contest') && this.today.some((h) => h.speaker === target && claimedIn(h.intent) === intent.role)) return 'point'
+    if (about.some((h) => (type === 'warn' && h.intent.type === 'warn') || (isAboutRole(intent) && isAboutRole(h.intent)))) return 'point'
     return about.length > 0 ? 'person' : null
   }
 
@@ -970,12 +976,11 @@ function waysTo(intent: SpeechIntent, scene: Scene, leaves: boolean): Bridge[] {
         return [{ options: [...say.LATE_RETORT.any, ...(charged ? say.LATE_RETORT.said : [])] }]
       }
       // Asking what someone thinks goes back to nothing that was said about them.
-      if (isMild(intent)) return [{ options: [...fresh, ...say.NEW.ask] }]
+      if (isMild(intent)) return [{ options: [...fresh, ...say.NEW.named, ...say.NEW.toThem] }]
       const own = intent.type === 'defend' ? say.LEAD_IN.defend : intent.type === 'dispute' || intent.type === 'contest' ? say.LEAD_IN.role : []
       const known = scene.trodden(intent)
-      const toFace = intent.type === 'question' || intent.type === 'press'
-      const general = known === 'point' ? [...old, ...(intent.type === 'defend' || intent.type === 'warn' ? [] : say.BACK.nagging), ...say.BACK.about] : known === 'person' ? [...(scene.standsAgainst(intent.target) ? say.BACK.person : []), ...say.BACK.about, ...say.NEW.any] : [...fresh, ...(toFace ? say.NEW.ask : say.NEW.about), ...(charged && intent.type === 'accuse' ? say.NEW.another : [])]
-      return [{ options: [...own, ...general] }]
+      const general = known === 'point' ? [...old, ...(intent.type === 'defend' || intent.type === 'warn' ? [] : say.BACK.nagging), ...say.BACK.about] : known === 'person' ? [...(scene.standsAgainst(intent.target) ? say.BACK.person : []), ...say.BACK.about, ...say.NEW.any] : [...fresh, ...say.NEW.named, ...(intent.type === 'question' ? say.NEW.toThem : []), ...(charged && intent.type === 'accuse' ? say.NEW.another : [])]
+      return [{ options: [...own, ...general], ...(known === null && intent.type === 'accuse' && { behind: say.NEW.behind }) }]
     }
     default:
       return []

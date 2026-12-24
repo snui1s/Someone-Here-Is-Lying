@@ -292,8 +292,9 @@ describe('leaving one subject for another', () => {
     ['the same point comes back', [[8, accuse(1)], [5, accuse(3)], [6, accuse(1)]], [...say.BACK.matter, ...say.BACK.on, ...say.BACK.nagging, ...say.BACK.about]],
     ['the same person comes back over something else', [[8, accuse(1, ODD)], [5, accuse(3)], [6, accuse(1)]], [...say.BACK.about, ...say.NEW.any]],
     ['someone goes on about the same person', [[8, accuse(1, ODD)], [5, accuse(3)], [8, accuse(1)]], [...say.BACK.person, ...say.BACK.about, ...say.NEW.any]],
-    ['someone new comes up', [[5, accuse(3)], [8, accuse(1)]], [...say.NEW.any, ...say.NEW.leaving, ...say.NEW.about, ...say.NEW.another]],
-    ['someone new is asked something', [[5, accuse(3)], [8, ask(1)]], [...say.NEW.any, ...say.NEW.leaving, ...say.NEW.ask]],
+    ['a role claimed a while ago is doubted', [[1, { type: 'claim_role', role: 'bodyguard' }], [5, accuse(3)], [8, { type: 'dispute', target: 1, role: 'bodyguard' }]], [...say.LEAD_IN.role, ...say.BACK.matter, ...say.BACK.on, ...say.BACK.nagging]],
+    ['someone new comes up', [[5, accuse(3)], [8, accuse(1)]], [...say.NEW.any, ...say.NEW.leaving, ...say.NEW.named, ...say.NEW.another, ...say.NEW.behind]],
+    ['someone new is asked something', [[5, accuse(3)], [8, ask(1)]], [...say.NEW.any, ...say.NEW.leaving, ...say.NEW.named, ...say.NEW.toThem]],
     ['an inspection comes out of nowhere', [[5, accuse(3)], [8, { type: 'claim_result', night: 2, target: 1, isWolf: true }]], say.LEAD_IN.claim],
   ])('says so when %s', (_, turns, expected) => {
     const lines = starts(turns)
