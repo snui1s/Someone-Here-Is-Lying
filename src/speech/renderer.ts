@@ -959,7 +959,7 @@ function accusing(intent: Extract<SpeechIntent, { type: 'accuse' }>, scene: Scen
     const { point: words, state } = scene.again(reason, target)
     const point: Plan = { parts: [gut ? say.AGAIN_GUT : words], vars: byName!, mood: 'point' }
     const unsettled: Plan = gut ? point : { parts: [words, say.UNSETTLED[state]], extra: [], vars: byName!, mood: null }
-    const inTheMood: Plan = gut ? { ...point, parts: [scene.evening.quarrel.hunch] } : { ...unsettled, parts: [scene.evening.quarrel.point, words] }
+    const inTheMood: Plan = gut ? { ...point, parts: [scene.evening.quarrel.hunch] } : scene.bridging ? unsettled : { ...unsettled, parts: [scene.evening.quarrel.point, words] }
     return [again, point, unsettled, inTheMood, inTheMood, { parts: [say.AGAIN_BRIEF], extra: [], vars: byName!, mood: null, vague: true }]
   }
   // They went after the same person over something else.
@@ -978,7 +978,8 @@ function accusing(intent: Extract<SpeechIntent, { type: 'accuse' }>, scene: Scen
   const verdict = [...tone, ...(gut ? [] : voice.own.verdict), ...(isSlow(personality.wit) ? say.JUST_SAYING : gut || !isSharp(personality.wit) ? [] : say.SURE_OF_IT)]
   const plain: Plan = { parts: [facts], extra: gut ? verdict : scene.heated ? voice.hot.attack : rng() < SHARE ? scene.evening.tag : verdict, vars: byName!, mood: gut ? 'muse' : 'spot' }
   const { quarrel } = scene.evening
-  const inTheMood: Plan = gut ? { parts: [quarrel.hunch], extra: [], vars: byName!, mood: null } : { parts: [quarrel.point, facts], extra: [], vars: byName!, mood: null }
+  // One word to start with is enough.
+  const inTheMood: Plan = gut ? { parts: [quarrel.hunch], extra: [], vars: byName!, mood: null } : scene.bridging ? plain : { parts: [quarrel.point, facts], extra: [], vars: byName!, mood: null }
   return [
     plain,
     inTheMood,
