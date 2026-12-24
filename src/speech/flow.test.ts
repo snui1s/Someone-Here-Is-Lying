@@ -623,7 +623,7 @@ describe('across a whole game', () => {
     for (const g of games) {
       const all = speeches(g)
       all.forEach((s, i) => {
-        if (s.intent.type !== 'vote' || !/ไม่เปลี่ยนใจ|เหมือนเดิม|คนเดิม|บอกไว้แล้ว/.test(g.lines[i]!.text)) return
+        if (s.intent.type !== 'vote' || !(/ไม่เปลี่ยนใจ|เหมือนเดิม|คนเดิม|บอกไว้แล้ว/.test(g.lines[i]!.text) || opensWith(`${g.lines[i]!.text} `, [...say.VOTE_SAME, ...say.VOTE_AS_SAID].filter((phrase) => phrase !== '{T}')))) return
         const { target } = s.intent
         const own = all.slice(0, i).filter((x) => x.day === s.day && x.speaker === s.speaker)
         expect(own.some(({ intent: t }) => ((t.type === 'accuse' || t.type === 'press' || (t.type === 'claim_result' && t.isWolf)) && t.target === target) || (t.type === 'side' && t.against === target)), g.lines[i]!.text).toBe(true)
@@ -658,7 +658,29 @@ describe('across a whole game', () => {
     const jumps = steps.filter((s) => s.link === 'jump')
     const connected = jumps.filter((s) => opensWith(s.text, BRIDGES) || holds(s.text, allOf(say.ASK_NEXT)) || (s.now.intent.type === 'remark' && holds(s.text, [...allOf(say.REMARK_ON), ...say.REMARK_SNAP])))
     expect(connected.length / jumps.length).toBeGreaterThan(0.65)
+    // What is left are lines that come out of nowhere.
+    expect((jumps.length - connected.length) / steps.length).toBeLessThan(0.1)
     for (const s of steps) if (s.link !== 'jump') expect(opensWith(s.text, BRIDGES), `${s.last} → ${s.text}`).toBe(false)
+  })
+
+  it('names a suspect when asked for one, to whoever asked, and never as if that had been an attack', () => {
+    let seen = 0
+    for (const g of games) {
+      const all = speeches(g)
+      all.forEach(({ intent, speaker, day }, i) => {
+        if (intent.type !== 'accuse' || intent.answers === undefined) return
+        seen++
+        const [{ text }, asker] = [g.lines[i]!, intent.answers]
+        const asked = all.slice(0, i).some((s) => s.day === day && s.speaker === asker && s.intent.type === 'question' && s.intent.target === speaker && s.intent.reason.kind === 'gut')
+        expect(asked, text).toBe(true)
+        const T = callsThem(speaker, intent.target, NAMES[intent.target]!)
+        expect(text, text).toContain(T)
+        if (all[i - 1]!.speaker !== asker) expect(text, text).toContain(callsThem(speaker, asker, NAMES[asker]!))
+        const { me, you } = voiceOf(speaker)
+        for (const phrase of [...say.TURN_ON, ...say.RETORT]) expect(text, text).not.toContain(phrase.replace('{T}', T).replace('{me}', me).replace('{you}', you))
+      })
+    }
+    expect(seen).toBeGreaterThan(50)
   })
 
   it('reacts to the news it passes over, and only to news', () => {
