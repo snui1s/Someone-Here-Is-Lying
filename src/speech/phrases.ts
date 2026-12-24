@@ -297,7 +297,7 @@ export const ASK_ANYTHING: Readonly<Record<Asked, Phrases>> = {
 }
 /** The same question put to the next one, while everyone still has it in their ears. */
 export const ASK_NEXT: Readonly<Record<Asked, Phrases>> = {
-  suspect: ['แล้ว{T}ล่ะ?', 'แล้ว{T}ล่ะ สงสัยใคร?', '{T}ล่ะ มีใครในใจไหม?', 'แล้ว{T}มองใครอยู่?'],
+  suspect: ['แล้ว{T}ล่ะ?', 'แล้ว{T}ล่ะ สงสัยใคร?', '{T}ล่ะ มีใครในหัวไหม?', 'แล้ว{T}มองใครอยู่?'],
   trust: ['แล้ว{T}ล่ะ ไว้ใจใคร?', '{T}ล่ะ มีคนที่ไว้ใจไหม?', 'แล้ว{T}ไว้ใจใครบ้าง?'],
   odd: ['แล้ว{T}ล่ะ เห็นอะไรบ้างไหม?', '{T}ล่ะ เห็นใครแปลกๆ ไหม?', 'แล้ว{T}เห็นเหมือนกันไหม?'],
   mind: ['แล้ว{T}ล่ะ ว่าไง?', '{T}ล่ะ คิดยังไง?', 'แล้ว{T}คิดยังไงบ้าง?'],
