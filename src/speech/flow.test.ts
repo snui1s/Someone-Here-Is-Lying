@@ -335,6 +335,10 @@ describe('leaving one subject for another', () => {
     }
   })
 
+  it('never brushes aside someone who mourns a friend', () => {
+    for (const line of starts([[6, { type: 'mourn', target: 2, how: 'killed' }], [8, { type: 'remark' }]])) expect(holds(line, say.REMARK_ON.grief), line).toBe(true)
+  })
+
   it('offers someone else the floor when the last line asked who wants to begin, and only then', () => {
     let invited = 0
     for (const [first, next] of many([[6, { type: 'remark' }], [8, { type: 'remark' }]])) {

@@ -904,6 +904,8 @@ function remarking({ note }: Extract<SpeechIntent, { type: 'remark' }>, scene: S
   const last = scene.today.at(-1)
   const comment = last ? commentOn(last, scene) : null
   const reaction: Plan[] = last && comment ? [{ parts: [say.REMARK_ON[comment]], vars: scene.vars(scene.cast(last)), mood: null, tied: true }] : []
+  // Nobody changes the subject on someone in mourning.
+  if (comment === 'grief') return reaction
   /** A vote has shown whose inspections were right, so nobody wonders who the real seer is. */
   const settled = scene.context.heard.some(({ intent }) => intent.type === 'claim_result' && intent.isWolf && scene.context.caught.includes(intent.target))
   const fight = scene.today.findLast((h) => h.intent.type === 'contest' && !(h.intent.role === 'seer' && settled))
