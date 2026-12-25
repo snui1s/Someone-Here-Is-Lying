@@ -107,19 +107,20 @@ describe('a rival', () => {
 
 describe('what a rival changes', () => {
   const met = () => secondDay(quarrel(A, B))
+  const SETTLES = /วันนี้ขอเคลียร์|วันนี้ขอเริ่มถาม/
 
   it('is whom they go to first in the morning, and say so to themselves', () => {
     const [grudge, none] = [often(met(), A, SMART), often(secondDay([]), A, SMART)]
     expect(share(grudge, goesAt(B))).toBeGreaterThan(share(none, goesAt(B)) + 0.35)
-    const settling = grudge.filter((d) => d.thought.includes('วันนี้ขอเคลียร์'))
+    const settling = grudge.filter((d) => SETTLES.test(d.thought))
     expect(settling.length).toBeGreaterThan(150)
     for (const d of settling) expect(d.thought).toMatch(/^เมื่อวานเถียงกับ .+ ยังไม่จบ/)
-    expect(often(met(), A, DULL).some((d) => d.thought.includes('วันนี้ขอเคลียร์'))).toBe(false)
+    expect(often(met(), A, DULL).some((d) => SETTLES.test(d.thought))).toBe(false)
   })
 
   it('waits when the table has something bigger to settle', () => {
     const s = talk(met(), [[SEER, { type: 'claim_result', night: 1, target: C, isWolf: true }]])
-    expect(share(often(s, A, SMART), (d) => d.thought.includes('วันนี้ขอเคลียร์'))).toBe(0)
+    expect(share(often(s, A, SMART), (d) => SETTLES.test(d.thought))).toBe(0)
   })
 
   it('is whom they watch when they lay a trap', () => {

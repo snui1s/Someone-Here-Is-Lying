@@ -477,8 +477,6 @@ class Scene {
   readonly bridging: boolean
   /** The speaker is in the mood to bring up yesterday, and has not done so today. */
   readonly recalling: boolean
-  /** The same, over a clash with whoever the line is for. */
-  readonly resenting: boolean
   /** Stress has got the better of the speaker for this line. */
   readonly heated: boolean
   readonly evening: Evening
@@ -486,6 +484,10 @@ class Scene {
   private readonly sounds: ReadonlyMap<number, Sound>
   private readonly waved: ReadonlySet<string>
   private readonly recalled: ReadonlySet<number>
+  /** Neither the speaker today nor anyone just now has brought up the past. */
+  private readonly isPastQuiet: boolean
+  /** Whether an old score comes to the speaker's lips. Settled once a line, and only when there is one. */
+  private isResenting: boolean | null = null
 
   constructor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated: boolean, { manners, sounds, bridged, recalled, waved }: Minutes, evening: Evening) {
     this.manners = manners
@@ -508,9 +510,8 @@ class Scene {
     const again = bridged.has(context.heard.findLastIndex((h) => h.speaker === context.speaker))
     this.bridging = jumps && !again && rng() < BRIDGING[heated ? 'heated' : 'calm']
     const justNow = context.heard.length - PAUSE
-    const isFresh = !heated && !context.heard.some((h, at) => h.day === context.day && recalled.has(at) && (h.speaker === context.speaker || at >= justNow))
-    this.recalling = isFresh && rng() < RECALLING
-    this.resenting = isFresh && isSharp(context.personality.wit) && rng() < RESENTING
+    this.isPastQuiet = !heated && !context.heard.some((h, at) => h.day === context.day && recalled.has(at) && (h.speaker === context.speaker || at >= justNow))
+    this.recalling = this.isPastQuiet && rng() < RECALLING
   }
 
   name(id: PlayerId): string {
@@ -854,13 +855,15 @@ class Scene {
     return [[speaker, other] as const, [other, speaker] as const].some(([one, two]) => wentAt(one, two) && (wentAt(two, one) || answered(two, one)))
   }
 
-  /** The latest clash between the speaker and this player on an earlier day, for those who keep such things in mind. Once either has brought up the past today, that is enough. */
+  /** The latest clash between the speaker and this player on an earlier day, if the speaker is one to keep such things in mind and to say so. Once either has brought up the past today, that is enough. */
   oldScoreWith(other: PlayerId): Clash | null {
-    const { speaker, day, heard } = this.context
+    const { speaker, day, heard, personality } = this.context
     const isPair = ({ speaker: by, intent }: Heard) => (by === speaker && addresseeOf(intent) === other) || (by === other && addresseeOf(intent) === speaker)
-    if (!this.resenting || heard.some((h, at) => h.day === day && this.recalled.has(at) && isPair(h))) return null
+    if (!this.isPastQuiet || !isSharp(personality.wit) || heard.some((h, at) => h.day === day && this.recalled.has(at) && isPair(h))) return null
     const clashes = clashesBetween(heard, speaker, other, day)
-    return clashes.find((clash) => clash.day === clashes.at(-1)!.day) ?? null
+    if (clashes.length === 0) return null
+    this.isResenting ??= this.rng() < RESENTING
+    return this.isResenting ? clashes.find((clash) => clash.day === clashes.at(-1)!.day)! : null
   }
 
   /** Whether the last line asked for someone to begin. */

@@ -526,7 +526,7 @@ function onWithheld(m: Mind, { subject, since }: Topic): Line | null {
   if (isRattled(m, nerves)) return jump(isWolf(role) ? `${name} รู้ได้ไง หรือหมายถึงเรา` : `${name} มองมาทางเราหรือเปล่า กลัวโดนเข้าใจผิด`)
   if (isSharp(m)) {
     if (role === 'jester') return isRattled(m, PLAYS_GUILTY) ? jump(`${name} กำลังรอคนร้อนตัว จัดให้เลย ยิ่งดูมีพิรุธยิ่งดี`) : null
-    if (expectsTrap(m, subject)) return chance(m, isWolf(role) ? WARY.wolf : WARY.village) ? [dare, `${memoryOf(m.rival!, m.view)} วันนี้มาบอกว่ารู้แล้ว ต้องเป็นหลุมแน่ๆ ถามหาชื่อกลับไปก่อน`, { move: 'smell', with: subject }] : null
+    if (expectsTrap(m, subject)) return chance(m, isWolf(role) ? WARY.wolf : WARY.village) ? [dare, remembering(m, subject, 'วันนี้มาบอกว่ารู้แล้ว ต้องเป็นหลุมแน่ๆ ถามหาชื่อกลับไปก่อน'), { move: 'smell', with: subject }] : null
     if (!chance(m, isWolf(role) ? 0.45 : 0.25)) return null
     const why = isWolf(role)
       ? `${name} ไม่ได้รู้จริงหรอก รอดูว่าใครจะสะดุ้ง ถ้าเราแก้ตัวก็เสร็จมัน ถามหาชื่อกลับไป ให้มันเป็นฝ่ายลำบากแทน`
@@ -555,7 +555,7 @@ function onFloated(m: Mind, { subject, by, since }: Topic): Line | null {
   if (!isSharp(m) || !chance(m, wary ? (isWolf(role) ? WARY.wolf : WARY.village) : isWolf(role) ? 0.45 : 0.3)) return null
   const word = vouch(m, subject, '')
   if (word === null) return null
-  if (wary) return [word[0], `${memoryOf(m.rival!, m.view)} อยู่ดีๆ มาโยนชื่อ ${name} ต้องรอดูว่าใครตามแน่ๆ ค้านไว้ก่อน`, { move: 'smell', with: by }]
+  if (wary) return [word[0], remembering(m, by, `อยู่ดีๆ มาโยนชื่อ ${name} ต้องรอดูว่าใครตามแน่ๆ ค้านไว้ก่อน`), { move: 'smell', with: by }]
   return [word[0], isWolf(role) ? `${setter} ไม่ให้เหตุผลสักข้อ รอดูว่าใครตามแน่ๆ ออกมาค้านดีกว่า ไม่ตกหลุม แถมได้ใจ ${name} ด้วย` : `${setter} ไม่ให้เหตุผลสักข้อ แปลกๆ ไม่ตามน้ำ`, { move: 'smell', with: by }]
 }
 
@@ -918,7 +918,7 @@ const expectsTrap = (m: Mind, id: PlayerId) => m.p.wit >= CUNNING && m.rival?.id
 const WARY = { wolf: 0.95, village: 0.75 }
 
 /** Whether nothing bigger than an old quarrel is waiting for a word from me. */
-const isCalm = (m: Mind, about: PlayerId) => !topicsOf(m.facts, m.view.day).some((t) => t.heat >= URGENT && t.subject !== about && t.subject !== m.me && !weighedIn(m.facts, m.me, t))
+const isCalm = (m: Mind, about: PlayerId) => !topicsOf(m.facts, m.view.day).some((t) => t.heat >= URGENT && t.subject !== about && t.subject !== m.me && t.by !== m.me && !weighedIn(m.facts, m.me, t))
 /** Whether this one may be gone after before the votes are on the table: not a jester, who would only be glad, nor anyone I gave my word for, or have dealt with already. */
 const isOpen = (m: Mind, id: PlayerId) =>
   tallyOf(m).size === 0 && !m.facts.jesterClaimers.has(id) && !hasBacked(m, id) && !hasCleared(m, id) && m.score[id]! > -50 && doneToday(m, (i) => 'target' in i && i.target === id) === 0 && voicesAgainst(m.facts, id, m.view.day) < 3
@@ -927,13 +927,17 @@ const isOpen = (m: Mind, id: PlayerId) =>
 const FACES = 0.85
 /** The day before is not forgotten. How hard they go at each other still depends on what there is to say. */
 function faceRival(m: Mind): Line | null {
-  if (m.rival === null) return null
+  // Whoever has seen a wolf has better things to do.
+  if (m.rival === null || m.view.seerResults?.some((r) => r.isWolf && isAlive(m, r.target))) return null
   const { id } = m.rival
   if (!isOpen(m, id) || !isCalm(m, id) || !chance(m, FACES)) return null
   const reason = reasonFor(m, id)
   if (reason.kind === 'gut' && hasNamedAnyone(m, id)) return null
-  const why = isWolf(m.view.role) ? 'วันนี้ต้องเล่นงานก่อน อย่าให้ตั้งตัวทัน' : m.view.role === 'jester' ? 'ไปหาเรื่องต่อเลย ยิ่งทะเลาะกันคนยิ่งมองเรา' : 'วันนี้ขอเคลียร์กับคนนี้ก่อน'
   const doubts = reason.kind !== 'gut' && m.score[id]! > 1.8 - m.p.boldness
+  const why =
+    m.view.role === 'jester' ? 'ไปหาเรื่องต่อเลย ยิ่งทะเลาะกันคนยิ่งมองเรา'
+    : isWolf(m.view.role) ? (doubts ? 'วันนี้ต้องเล่นงานก่อน อย่าให้ตั้งตัวทัน' : 'วันนี้ไปแหย่ก่อนเลย จะได้รู้ว่ายังติดใจเราอยู่ไหม')
+    : doubts ? 'วันนี้ขอเคลียร์กับคนนี้ก่อน' : 'วันนี้ขอเริ่มถามจากคนนี้ก่อน'
   return [{ type: doubts ? 'accuse' : 'question', target: id, reason }, `${memoryOf(m.rival, m.view)} ${why}`]
 }
 
@@ -951,7 +955,7 @@ function discredit(m: Mind): Line | null {
   const marks = foes.filter((id) => stains(id).length > 0)
   if (marks.length === 0 || !chance(m, DISCREDITS)) return null
   const foe = rivalAmong(m, marks) ?? best(m, marks, (id) => chasedBy(facts, pack, id, view.day - 1).length + stains(id).length * 0.1)
-  return [{ type: 'accuse', target: foe, reason: reasonFrom(m, stains(foe), foe) }, remembering(m, foe, `${nameOf(m, foe)} ไล่พวกเราอยู่ ถ้าฆ่าเลยคนจะมองมาทางเรา เอาที่เคยพลาดมาพูดให้คนเลิกเชื่อก่อน`)]
+  return [{ type: 'accuse', target: foe, reason: reasonFrom(m, stains(foe), foe) }, `${m.rival?.id === foe ? memoryOf(m.rival, m.view) : `${nameOf(m, foe)} ไล่พวกเราอยู่`} ถ้าฆ่าเลยคนจะมองมาทางเรา เอาที่เคยพลาดมาพูดให้คนเลิกเชื่อก่อน`]
 }
 
 /** The question, plea or threat put to me just now, if the last line was one. */
