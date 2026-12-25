@@ -121,6 +121,8 @@ interface Plan {
   readonly waves?: PlayerId
   /** Keeps its reason to itself, or leaves it to others. */
   readonly vague?: boolean
+  /** Brings up an earlier day by itself. */
+  readonly recalls?: boolean
   readonly manner?: Manner
 }
 
@@ -271,7 +273,7 @@ export class TemplateRenderer implements SpeechRenderer {
         if (plan.waves !== undefined) this.minutes.waved.add(`${context.speaker}:${plan.waves}`).add(`${context.day}:${plan.waves}`)
         if (!thrownIn) this.minutes.sounds.set(at, { text: line, names: namesIn(line, context), reasoned: !plan.vague })
         if (crossing && !crossing.recalls) this.minutes.bridged.add(at)
-        if (crossing?.recalls) this.minutes.recalled.add(at)
+        if (crossing?.recalls || plan.recalls) this.minutes.recalled.add(at)
         for (const phrase of chosen) {
           this.uses.set(phrase, (this.uses.get(phrase) ?? 0) + 1)
           this.lately.set(phrase, this.lines.size)
@@ -1592,7 +1594,8 @@ function oldScores(intent: SpeechIntent, scene: Scene): Bridge[] {
   const { speaker, day, heard } = scene.context
   const wasHit = heard.some((h) => h.day === clash.day && h.speaker === other && strikes(h.intent, speaker) && !isMild(h.intent))
   const when = clash.day === day - 1 ? 'yesterday' : 'again'
-  if (scene.provokedBy(other)) return wasHit ? [{ options: say.OLD_SCORES.back[when], calls: true, recalls: true }] : []
+  // Once someone else has spoken in between, they still have to be called.
+  if (scene.provokedBy(other)) return wasHit ? [{ options: say.OLD_SCORES.back[when], calls: scene.isAddressedBy(other), recalls: true }] : []
   // Whoever takes up what somebody has just said is not going back to anything older.
   if ((intent.type !== 'accuse' && intent.type !== 'question') || scene.trodden(intent) === 'point') return []
   if (scene.today.some((h) => (h.speaker === speaker && strikes(h.intent, other)) || (h.speaker === other && strikes(h.intent, speaker)))) return []
@@ -1653,6 +1656,7 @@ function plansFor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated
   const old = oldScores(intent, scene)
   const bridges = old.length > 0 ? old : bridgesTo(intent, scene)
   const plans = wordingsOf(intent, scene).filter((plan) => !plan.unnamed || bridges.length > 0)
+  if (old.length > 0 && intent.type === 'deny' && intent.accuser !== null && scene.isAddressedBy(intent.accuser)) plans.push({ parts: [say.OLD_SCORES.back.brief], extra: [], vars: scene.vars(), mood: null, direct: true, tied: true, vague: true, recalls: true, manner: { kind: 'evasive' } })
   if (bridges.length > 0) return plans.map((plan) => (plan.tied ? plan : { ...plan, bridges }))
   const memories = recallsFor(intent, scene)
   if (memories.length > 0) return plans.map((plan) => ({ ...plan, bridges: memories, grave: memories.some(({ options }) => options === say.YESTERDAY.regret) }))

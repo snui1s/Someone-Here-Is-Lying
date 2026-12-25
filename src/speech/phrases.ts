@@ -1278,7 +1278,7 @@ export const OLD_SCORES = {
   again: [
     ...saidBy(GENTLE, ['{me}กับ{T}ยังค้างกันอยู่นะ', 'ขอต่อกับ{T}หน่อยนะ']),
     ...saidBy(BLUNT, ['เรื่องของ{me}กับ{T}ยังไม่จบ', 'กับ{T}ยังต้องเคลียร์กันอีกยาว']),
-    ...saidBy(LIVELY, ['คู่เดิมเวลาเดิม', 'เจอกันอีกแล้วนะ{T}']),
+    ...saidBy(LIVELY, ['คู่เดิมเวลาเดิม', 'เจอกันอีกแล้วนะ']),
     ...saidBy(REASONING, ['{me}กับ{T}ยังเคลียร์กันไม่ลงตัว', 'ของ{me}กับ{T}ยังมีค้างอยู่']),
     ...saidBy(BITING, ['คิดว่า{me}จะลืม{T}เหรอ', 'คู่ปรับเก่าต้องมาก่อน']),
   ],
@@ -1290,7 +1290,7 @@ export const OLD_SCORES = {
   /** {T} has just come at the speaker again: after yesterday, and after any earlier day. */
   back: {
     yesterday: [
-      'เมื่อวานก็{you} วันนี้ก็{you}อีก', 'เมื่อวานก็ทีนึงแล้วนะ',
+      'เมื่อวานก็{you} วันนี้ก็{you}อีก', 'เมื่อวานก็ทีนึงแล้วนะ', 'วันใหม่แล้วก็ยังเป็น{you}อยู่ดี',
       ...saidBy(GENTLE, ['ตั้งแต่เมื่อวานแล้วนะ ยังไม่ปล่อย{me}อีกเหรอ']), ...saidBy(BLUNT, ['เมื่อวานยังไม่พอใช่ไหม']), ...saidBy(LIVELY, ['ว่าแล้วว่าวันนี้ต้องเป็น{you}อีก']),
       ...saidBy(REASONING, ['ข้ามวันมาแล้ว{you}ก็ยังติดใจ{me}อยู่']), ...saidBy(BITING, ['จองเวรกันข้ามวันเลยนะ']),
     ],
@@ -1298,6 +1298,11 @@ export const OLD_SCORES = {
       'นึกแล้วว่าต้องเป็น{you}', '{you}นี่ตามไม่เลิกเลยนะ',
       ...saidBy(GENTLE, ['ยังไม่หายโกรธ{me}อีกเหรอ']), ...saidBy(BLUNT, ['{you}อีกแล้ว ไม่เบื่อบ้างเหรอ']), ...saidBy(LIVELY, ['คู่เดิมอีกแล้วสินะ']),
       ...saidBy(REASONING, ['ดูเหมือน{you}จะไม่ยอมปล่อย{me}ง่ายๆ']), ...saidBy(BITING, ['คิดถึง{me}ล่ะสิ มาหาอีกแล้ว']),
+    ],
+    /** The whole reply, from someone who has had enough of them. */
+    brief: [
+      ...saidBy(GENTLE, ['{you}อีกแล้วเหรอ?', 'ยังไม่จบอีกเหรอ?']), ...saidBy(BLUNT, ['{you}อีกละ', 'ไม่เลิกใช่ไหม?']), ...saidBy(LIVELY, ['{you}อีกแล้วอะ.', 'คู่เดิมอีกแล้ว']),
+      ...saidBy(REASONING, ['{you}อีกแล้วสินะ', 'ว่าแล้วเชียว']), ...saidBy(BITING, ['คิดถึงล่ะสิ', 'ว่างมากเหรอ?']),
     ],
   },
 } as const satisfies Record<string, Phrases | Record<string, Phrases>>
