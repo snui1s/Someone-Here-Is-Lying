@@ -258,7 +258,7 @@ export class TemplateRenderer implements SpeechRenderer {
       }
       if (crossing) chosen.unshift(crossing.bridge)
       else {
-        const [extra, lead] = [unheard(plan.extra), unheard(plan.lead?.options)]
+        const [extra, lead] = [unheard(plan.extra).filter((tail) => !echoes(tail, chosen.join(' '))), unheard(plan.lead?.options)]
         const isShort = fill(chosen.join(' '), plan.vars).length < LONG
         // Nothing follows a question but its answer.
         if (extra.length > 0 && !/[?.]$/.test(chosen.at(-1)!) && this.rng() < EXTRA_CHANCE && isShort) chosen.push(this.leastUsed(extra, rejected))
@@ -396,6 +396,9 @@ const repeats = (opener: string, start: string, line: string): boolean =>
   // "I'll answer: I have answered", and "enough" twice over.
   (opener.includes('ตอบ') && line.includes('ตอบ')) || (opener.includes('พอ') && /พอ(เถอะ|เหอะ|ที|ๆ|เลย|ก่อน|แล้ว)/.test(line))
 
+/** Whether what is added at the end says a word of the line again. */
+const echoes = (tail: string, line: string): boolean => tail.replace(/[?.]$/, '').split(' ').some((word) => line.includes(word))
+
 /** Words that would give a bridge away as an extra piece if the rest of the line said them again. */
 const TELLING = ['ก่อน', 'เดี๋ยว', 'ใจเย็น', 'ฟัง', 'เรื่อง', 'เมื่อกี้', 'เมื่อวาน', 'เมื่อคืน', 'กลับ', 'เดิม', 'ตอบ', 'บอก', 'ว่าแต่', 'หน่อย', 'เพื่อน', 'ถาม', 'พูด', 'จี้', 'ขู่', 'ช่วย', 'พัก', 'ลืม', 'จำ', 'จบ', 'ส่วน', 'คาใจ', 'ดูแล้ว']
 
@@ -418,7 +421,7 @@ function crossingsOver({ options, behind = [], vars: own, calls = false, recalls
     for (const key of told) vars = { ...vars, [key]: 'เขา' }
     const body = fill(rest.join(' '), vars)
     const named = [...bridge.matchAll(/\{(T|S|E|who|other)\}/g)].map(([, key]) => mine[key!]!)
-    const clashes = named.some((name) => body.includes(name)) || body.slice(0, 4) === start.slice(0, 4) || TELLING.some((word) => start.includes(word) && body.includes(word)) || (/^ขอ(รวบ)?ตอบ/.test(start) && (isQuestion(rest.at(-1)!) || plan.manner?.kind === 'evasive'))
+    const clashes = named.some((name) => body.includes(name)) || (start.endsWith('นะ') && /นะ\.?$/.test(rest.at(-1)!)) || body.slice(0, 4) === start.slice(0, 4) || TELLING.some((word) => start.includes(word) && body.includes(word)) || (/^ขอ(รวบ)?ตอบ/.test(start) && (isQuestion(rest.at(-1)!) || plan.manner?.kind === 'evasive'))
     return clashes || start.length + body.length > TOO_LONG ? [] : [{ bridge, recalls, parts: [start, ...rest], vars }]
   })
 }
@@ -1162,7 +1165,7 @@ function denying({ accuser, also = [], clearedBy, slip }: Extract<SpeechIntent, 
   const addressed = call.length > 0 ? [accuser, ...also].map((id) => scene.name(id)) : []
   const clashes = (phrase: string) => ['x', 'y'].some((key) => phrase.includes(`{${key}}`) && addressed.includes(details[key] ?? ''))
   /** Someone who calls themselves the cub denies nothing, and nobody asks for the proof they were just told there is none of. */
-  const isIdle = (phrase: string) => (scene.isCub() && /(?<!ถ้า)ไม่ใช่(หมาป่า|\{me\})|\{me\}ไม่ใช่|หมาป่าตัวจริง|หมาป่าก็ยิ้ม|เสีย(เสียง|คน|เวลา|โหวต)|ผิดคน|เข้าใจผิด|เปล่าเลย/.test(phrase)) || (scene.lacksProof() && /หลักฐาน(บ้าง)?ล่ะ/.test(phrase))
+  const isIdle = (phrase: string) => (scene.isCub() && /(?<!ถ้า)ไม่ใช่(หมาป่า|\{me\}|ผม|หนู|ฉัน|เรา|พี่|ป้า)|\{me\}ไม่ใช่|หมาป่า(ตัวจริง|ที่ไหน)|หมาป่าก็ยิ้ม|เสีย(เสียง|คน|เวลา|โหวต)|ผิดคน|เข้าใจผิด|เปล่าเลย/.test(phrase)) || (scene.lacksProof() && /หลักฐาน(บ้าง)?ล่ะ/.test(phrase))
   // A crowd cannot be called "you".
   const fitting = (body: readonly string[]) => body.filter((phrase) => !(also.length > 0 && phrase.includes('{you}')) && !clashes(phrase) && !isIdle(phrase))
   const reply = (body: readonly string[], extra: Vars = {}, mood: Mood = 'reply'): Plan =>

@@ -67,7 +67,7 @@ describe('a vote', () => {
   })
 
   it('speaks to them or about them, and not both', () => {
-    for (const { text } of votes.filter(isToFace)) expect(text.replace(/ขุนเขา|คนอื่นเขา/g, ''), text).not.toContain('เขา')
+    for (const { text } of votes.filter(isToFace)) expect(text.replace(/ขุนเขา|(คนอื่น|ที่ไหน)เขา/g, ''), text).not.toContain('เขา')
   })
 
   it('has nobody chased for an answer to a reason that was kept back', () => {
