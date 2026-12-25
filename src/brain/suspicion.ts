@@ -4,7 +4,7 @@ import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
 import { cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
 import { habitsOf } from './habits.ts'
 import { SHARP, type Personality } from './personality.ts'
-import { cameTrue, pushOn, wordSince } from './plans.ts'
+import { cameTrue, isTooHandy, pushOn, wordSince } from './plans.ts'
 
 export type Suspicion = Record<PlayerId, number>
 
@@ -256,7 +256,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   if (view.mode !== 'easy') {
     for (const { day } of facts.victims) {
       const push = pushOn(facts, day)
-      if (push !== null && push.by !== me) add(push.by, PUSHED * wit)
+      if (push !== null && push.by !== me && isTooHandy(facts, push, day)) add(push.by, PUSHED * wit)
     }
     for (const { speaker, intent, day } of facts.said) if (intent.type === 'bequeath' && speaker !== me) hear(intent.target, NAMED_IN_WORD.said + (cameTrue(facts, speaker, day) ? NAMED_IN_WORD.died : 0))
     // Had the one I named been no wolf, the pack would have liked nothing better than to have them blamed for me.

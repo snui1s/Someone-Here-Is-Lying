@@ -38,6 +38,9 @@ function blamedFor(facts: Facts, victim: PlayerId, day: number): PlayerId | null
   return accused.at(-1) ?? null
 }
 
+/** Someone who says they can see or guard dies for that, whomever they were after. */
+const hasPower = (facts: Facts, id: PlayerId): boolean => ['seer', 'bodyguard'].includes(facts.held.get(id)?.role ?? 'villager')
+
 /**
  * Whom the pack can have blamed for the death of `victim` on the night before `view.day`. It comes to the
  * same thing at night, when they weigh it, and in the morning, when they make use of it. Null when the death
@@ -47,10 +50,10 @@ export function frameOf(facts: Facts, view: PlayerView, victim: PlayerId): Playe
   const yesterday = view.day - 1
   const pack = [view.self, ...(view.pack ?? [])]
   const blamed = blamedFor(facts, victim, view.day)
-  if (view.mode === 'easy' || blamed === null || pack.includes(blamed)) return null
-  const role = facts.held.get(victim)?.role
+  // Having a jester voted out would hand the win to somebody else.
+  if (view.mode === 'easy' || blamed === null || pack.includes(blamed) || facts.jesterClaimers.has(blamed)) return null
   // After a night without a death the pack comes back for whoever got away.
-  if (role === 'seer' || role === 'bodyguard' || (yesterday > 0 && victimOn(facts, yesterday) === null)) return null
+  if (hasPower(facts, victim) || (yesterday > 0 && victimOn(facts, yesterday) === null)) return null
   // A word left behind outweighs whatever else they said that day.
   if (wordOn(facts, yesterday)?.by === victim) return blamed
   const isOnTrail = pack.some((wolf) => accusersOf(facts, wolf, yesterday).includes(victim) || facts.votes.some((v) => v.day === yesterday && v.voter === victim && v.target === wolf))
@@ -92,6 +95,16 @@ export function pushOn(facts: Facts, day: number, onto?: PlayerId): Push | null 
   const said = facts.said[at]
   if (said === undefined || (said.intent.type !== 'accuse' && said.intent.type !== 'question')) return null
   return { victim, onto: said.intent.target, reason: said.intent.reason, by: said.speaker, at }
+}
+
+/**
+ * Whether being first with it says anything: only when the victim had gone after that very player the day before, and there
+ * was no better reason to kill them. Wolves are first about one and a half times as often as others then, and hardly more often otherwise.
+ */
+export function isTooHandy(facts: Facts, { victim, onto }: Push, day: number): boolean {
+  if (hasPower(facts, victim)) return false
+  const word = wordOn(facts, day - 1)
+  return (word?.by === victim && word.about === onto) || facts.said.some((s) => s.day === day - 1 && s.speaker === victim && s.intent.type === 'accuse' && s.intent.target === onto)
 }
 
 /** Who has said today that the death points at somebody all too well, by speaking up for them or by turning on whoever pushed it. */

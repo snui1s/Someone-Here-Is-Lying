@@ -48,7 +48,7 @@ import {
   type Said,
 } from './facts.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
-import { doubtersOfPush, frameLaid, isBlameFor, pushOn, wordOn, wordSince } from './plans.ts'
+import { doubtersOfPush, frameLaid, isBlameFor, isTooHandy, pushOn, wordOn, wordSince } from './plans.ts'
 import { isNews } from './thread.ts'
 import { isUnheeded, topicsOf, URGENT, voicesAgainst, weighedIn, type Topic } from './topic.ts'
 import { stressOf } from './stress.ts'
@@ -542,7 +542,7 @@ function doubtBlame(m: Mind): Line | null {
   if (stoodAgainst(m, push.onto) || liesToMe(m, push.onto) || m.score[push.onto]! > 50 || m.facts.claims.some((c) => c.target === push.onto && c.isWolf && mayBeSeer(m.facts, c.speaker))) return null
   if (!chance(m, SEES_THROUGH)) return null
   const [victim, onto, by] = [nameOf(m, push.victim), nameOf(m, push.onto), nameOf(m, push.by)]
-  const mayTurn = push.by !== m.friend && isAlive(m, push.by) && !hasBacked(m, push.by) && !hasCleared(m, push.by) && m.score[push.by]! > -50
+  const mayTurn = isTooHandy(m.facts, push, m.view.day) && push.by !== m.friend && isAlive(m, push.by) && !hasBacked(m, push.by) && !hasCleared(m, push.by) && m.score[push.by]! > -50
   if (mayTurn && m.score[push.by]! > m.score[push.onto]!) {
     const reason: Reason = { kind: 'quick_to_blame', day: m.view.day, victim: push.victim, against: push.onto }
     return [{ type: chance(m, 0.5) ? 'question' : 'accuse', target: push.by, reason }, `${victim} ตายแล้วทุกคนต้องมอง ${onto} คนฆ่าก็อยากได้แบบนั้น แล้ว ${by} ก็รีบพูดขึ้นมาคนแรกพอดี`, { move: 'smell', with: push.onto }]
@@ -567,7 +567,7 @@ function leaveWord(m: Mind): Line | null {
   const lead = Math.max(0, ...tally.values())
   // Neither someone who is about to be voted out nor a name that is will matter tomorrow. A single vote can go unanswered, but nothing else can.
   if (cornered(m) || unanswered(m.facts, m.me, day).some((s) => s.intent.type !== 'vote')) return null
-  const names = m.prey.filter((id) => id !== m.friend && !hasBacked(m, id) && !hasCleared(m, id) && !sawWolf(m, id) && (tally.get(id) ?? 0) < Math.max(2, lead) && m.score[id]! > -50)
+  const names = m.prey.filter((id) => id !== m.friend && !hasBacked(m, id) && !hasCleared(m, id) && !sawWolf(m, id) && !m.facts.jesterClaimers.has(id) && (tally.get(id) ?? 0) < Math.max(2, lead) && m.score[id]! > -50)
   const worst = Math.max(...m.prey.map((id) => m.score[id]!))
   const target = isWolf(role) ? scapegoat(m, names) : ranked(m.score, names).find((id) => m.score[id]! > Math.max(STAKE.least, worst - STAKE.within))
   if (target === undefined || !chance(m, isWolf(role) ? LEAVES_WORD.wolf + m.p.deceit * LEAVES_WORD.deceit : LEAVES_WORD.village + m.p.boldness * LEAVES_WORD.bold)) return null

@@ -3,7 +3,7 @@ import { decideArgument, decideSpeech, type Decision } from '../brain/decide.ts'
 import { readFacts, reasonsAgainst, unanswered } from '../brain/facts.ts'
 import { hunt } from '../brain/hunt.ts'
 import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
-import { doubtersOfPush, frameLaid, frameOf, pushOn, wordOn, wordSince } from '../brain/plans.ts'
+import { doubtersOfPush, frameLaid, frameOf, isTooHandy, pushOn, wordOn, wordSince } from '../brain/plans.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
@@ -103,6 +103,12 @@ describe('a kill that points at somebody else', () => {
       if (value.type === 'defend') expect(value).toMatchObject({ target: B, reason: { kind: 'victim_suspected', victim: C } })
       else expect(value).toMatchObject({ target: WOLF, reason: { kind: 'quick_to_blame', day: 2, victim: C, against: B } })
     }
+  })
+
+  it('says nothing about whoever was first when the victim had claimed to see', () => {
+    const s = night(counted(declared(talk(morning(), [C, accuse(B)], [C, { type: 'claim_result', night: 1, target: A, isWolf: false }]), D, A)), C)
+    const facts = readFacts(publicGame(talk(s, [WOLF, blame])))
+    expect(isTooHandy(facts, pushOn(facts, 2)!, 2)).toBe(false)
   })
 
   it('makes the sharp a little wary of whoever was first', () => {
@@ -255,12 +261,13 @@ describe('plans over two days in real games', () => {
           expect(died?.type === 'dawn' && died.died !== null).toBe(true)
         }
         if (reason.kind === 'quick_to_blame') {
+          expect(isTooHandy(facts, pushOn(facts, e.day)!, e.day)).toBe(true)
           expect(pushOn(facts, e.day)).toMatchObject({ by: target, victim: reason.victim, onto: reason.against })
           expect(before.some((x) => x.day === e.day && x.speaker === target && 'target' in x.intent && x.intent.target === reason.against)).toBe(true)
         }
       })
     }
-    expect(seen).toBeGreaterThan(25)
+    expect(seen).toBeGreaterThan(15)
   })
 
   it('are no wolf detector: a wolf is only somewhat likelier to be the first to blame someone for a death', () => {
@@ -269,7 +276,7 @@ describe('plans over two days in real games', () => {
       const facts = readFacts(publicGame(g.state))
       for (const { day } of facts.victims) {
         const push = pushOn(facts, day)
-        if (push === null) continue
+        if (push === null || !isTooHandy(facts, push, day)) continue
         const start = facts.said.findIndex((s) => s.day === day)
         for (const { id, role } of g.state.players) {
           if (id === push.onto || (facts.leftAt.get(id) ?? Infinity) <= start) continue
