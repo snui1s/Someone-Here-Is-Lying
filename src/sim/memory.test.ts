@@ -141,7 +141,7 @@ describe('what somebody really said', () => {
         expect(on.some((s) => s.speaker === target && 'reason' in s.intent && s.intent.type !== 'defend' && s.intent.target === reason.against && !['gut', 'friend', 'crowd'].includes(s.intent.reason.kind)), told).toBe(false)
         expect(on.some((s) => s.speaker === speaker && (s.intent.type === 'accuse' || s.intent.type === 'vote') && s.intent.target === reason.against), told).toBe(false)
       }
-      if (reason.kind === 'hounded') expect(on.some((s) => s.speaker === target && !isMild(s.intent) && struckBy(s.intent).some((id) => id !== reason.against)), told).toBe(false)
+      if (reason.kind === 'hounded') expect(on.some((s) => s.speaker === target && s.intent.type !== 'vote' && !isMild(s.intent) && struckBy(s.intent).some((id) => id !== reason.against)), told).toBe(false)
       if (reason.kind === 'withheld') {
         const kept = past.findLastIndex((s) => s.speaker === target && s.intent.type === 'withhold')
         expect(past.slice(kept).some((s) => s.speaker === target && s.intent.type !== 'question' && attackedBy(s.intent) !== null), told).toBe(false)

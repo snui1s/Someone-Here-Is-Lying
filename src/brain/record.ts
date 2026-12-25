@@ -1,5 +1,6 @@
 import type { PlayerId, Reason, SpeechIntent } from '../engine/types.ts'
-import { attackedBy, isMild, speaksFor, strikes, struckBy, type Facts } from './facts.ts'
+import { attackedBy, isMild, speaksFor, strikes, struckBy, turnsOn, type Facts } from './facts.ts'
+import { peopleIn } from './thread.ts'
 
 /*
  * What really happened, for whoever is about to hold it against somebody. A charge is only as good
@@ -28,9 +29,9 @@ export const gaveReason = (facts: Facts, by: PlayerId, id: PlayerId, day: number
 export const tookPart = (facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean =>
   facts.said.some((s) => s.day === day && s.speaker === by && (s.intent.type === 'accuse' || s.intent.type === 'vote') && s.intent.target === id)
 
-/** Whether `by` went after anybody else than `id` that day. */
+/** Whether `by` went after anybody else than `id` that day, before it came to the vote. */
 export const lookedElsewhere = (facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean =>
-  facts.said.some((s) => s.day === day && s.speaker === by && !isMild(s.intent) && struckBy(s.intent).some((other) => other !== id))
+  facts.said.some((s) => s.day === day && s.speaker === by && s.intent.type !== 'vote' && !isMild(s.intent) && struckBy(s.intent).some((other) => other !== id))
 
 /** Whether `by` spoke up for `id` that day when somebody else had already gone after them. Before that there is nothing to defend anyone from. */
 export function cameToTheRescue(facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean {
@@ -53,4 +54,27 @@ export function keepsName(facts: Facts, id: PlayerId): number | null {
   const at = facts.said.findLastIndex((s) => s.speaker === id && s.intent.type === 'withhold')
   const isOut = facts.said.slice(at + 1).some((s) => s.speaker === id && s.intent.type !== 'question' && attackedBy(s.intent) !== null)
   return at < 0 || isOut ? null : facts.said[at]!.day
+}
+
+/** Whether `id` has told the table that they are the cub, which may still be true, and has not taken it back. */
+export const hasConfessed = (facts: Facts, id: PlayerId): boolean => facts.threats.has(id) && facts.held.get(id)?.role === 'cub' && facts.dragged.size === 0
+
+/** Someone who was voted out yesterday without taking along whoever they had sworn to. Null when that one is gone as well, so that there is nobody to point at. */
+export function emptyThreat(facts: Facts): { readonly by: PlayerId; readonly whom: PlayerId } | null {
+  for (const [by, whom] of facts.threats) {
+    const left = facts.caught.get(by) ?? facts.expelled.get(by)
+    if (left === facts.today - 1 && facts.alive.includes(whom)) return { by, whom }
+  }
+  return null
+}
+
+/** The friend who turned on `id` today without being provoked, and has not heard a word about it since. Once a day is enough. */
+export function jiltedBy(facts: Facts, id: PlayerId): PlayerId | null {
+  const friend = facts.friendOf.get(id)
+  if (friend === undefined || !facts.alive.includes(friend)) return null
+  const today = facts.said.filter((s) => s.day === facts.today)
+  const blow = today.findLastIndex((s) => s.speaker === friend && turnsOn(s.intent, id))
+  if (blow < 0 || startedOn(facts, id, friend, facts.today)) return null
+  const isSettled = today.some((s, at) => s.speaker === id && s.intent.type !== 'vote' && ((at > blow && peopleIn(s.intent).includes(friend)) || ('reason' in s.intent && s.intent.reason.kind === 'betrayed_me')))
+  return isSettled ? null : friend
 }
