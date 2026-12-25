@@ -229,7 +229,7 @@ export class TemplateRenderer implements SpeechRenderer {
     const heated = this.rng() < (context.stress - SIMMER) * 1.5
     // An aside is only worth hearing once a game.
     const unheard = (phrases: readonly string[] = []) => phrases.filter((phrase) => !this.uses.has(phrase))
-    const plans = this.fresh(plansFor(intent, context, this.rng, heated, this.minutes, this.evening).filter((plan) => !plan.once || plan.parts.every((options) => unheard(options).length > 0)))
+    const plans = this.fresh(plansFor(intent, context, this.rng, heated, this.minutes, this.evening)).filter((plan) => !plan.once || plan.parts.every((options) => unheard(options).length > 0))
     const calm = voiceOf(context.speaker)
     const voice = heated ? { ...calm, tell: calm.hot.tell, ask: calm.hot.ask } : calm
     const at = context.heard.length
@@ -366,7 +366,7 @@ export class TemplateRenderer implements SpeechRenderer {
     this.ending = ending
     // "สิคะ" is what people say, whatever they mean by it, and so with these others.
     if (/(สิ|ไง|นี่|นะ|ล่ะ|เหรอ)$/.test(body) && ending === 'ค่ะ') return `${body}คะ`
-    return tidy(`${body}${/[ๆ"\d]$/.test(body) ? ' ' : ''}${ending}`)
+    return tidy(`${body}${/[ๆ"\d]$/.test(body) && ending !== '!' ? ' ' : ''}${ending}`)
   }
 }
 
@@ -1355,7 +1355,7 @@ function voting({ target, reason, from, betrays }: Extract<SpeechIntent, { type:
     const last = scene.today.at(-1)?.intent
     const follows = isPlain && last?.type === 'vote' && last.target === target
     const usual = follows ? [say.VOTE_ECHO] : isPlain && stands && said.includes(speaker) ? [say.VOTE_AS_SAID, heads] : [heads]
-    return [...usual, ...(isPlain ? [scene.evening.vote] : [])].map((lines) => ({ parts: [lines], extra: [], vars, mood, sided: follows, vague: true }))
+    return [...usual, ...(isPlain ? [scene.evening.vote] : [])].map((lines) => ({ parts: [lines], extra: [], vars, mood, sided: follows || change !== null, vague: true }))
   }
   if (ballot === 'face') {
     const you = scene.vars({ ...base, t: voice.you })
@@ -1363,12 +1363,11 @@ function voting({ target, reason, from, betrays }: Extract<SpeechIntent, { type:
     if (betrays) return [plan([say.VOTE_FRIEND_FACE, why])]
     if (rng() < CURT) return [plan([say.VOTE_FACE.bare], true)]
     // One "but" is enough.
-    const but = (phrase: string) => phrase.endsWith(' แต่')
     const smooth = why.filter((phrase) => !phrase.includes('แต่') && !phrase.startsWith('ก็'))
-    const usual = plan([say.VOTE_FACE.lead.filter((lead) => !but(lead)), why])
-    return [usual, usual, ...(smooth.length > 0 ? [plan([say.VOTE_FACE.lead.filter((lead) => but(lead) && say.suits(lead, speaker)), smooth])] : [])]
+    return [plan([say.VOTE_FACE.lead, why]), ...(smooth.length > 0 ? [plan([say.VOTE_FACE.but, smooth])] : [])]
   }
-  const told: Plan = { parts: [heads, clear(why)], vars, mood, vague }
+  // Nobody nods along and then says they have thought again.
+  const told: Plan = { parts: [heads, clear(why)], vars, mood, vague, sided: change !== null }
   /** The same in the words of the evening. There is no wavering over what somebody saw. */
   const mixed = (plan: Plan): Plan[] => (!isPlain || reason.kind === 'seer_said' ? [plan] : [plan, { ...plan, parts: [scene.evening.vote, ...plan.parts.slice(1)] }])
   /** What they did comes first now and then, and the vote follows from it. */

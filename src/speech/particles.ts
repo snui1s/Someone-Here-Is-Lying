@@ -9,13 +9,16 @@ const GRAVE = /(?<!ไม่ใช่|ไม่ได้|อาจ|จะ|ให
 /** "Isn't it?" needs something the others can see for themselves. */
 const FOR_ALL_TO_SEE = /(แปลก|แปลกๆ|น่าคิด|น่าคิดอยู่|น่าสงสัย|น่าสงสัยอยู่|พิรุธ|ทะแม่งๆ|ชัด|ชัดๆ|เพลิน|สนุก|ยาก|เงียบ|จริงๆ|เหมือนกัน|อยู่ดี)$/
 
+/** Not in one line after the other from the same mouth. */
+const TICS = ['นะ', '!']
+
 /** What each ending is made of, so that no line says any of it twice. */
 const KINDS: readonly (readonly [RegExp, RegExp])[] = [
   [/ครับ$/, /ครับ/],
   [/(ค่ะ|คะ)$/, /ค่ะ|คะ(?= |$)/],
   [/^(จ้า|จ้ะ|จ๊ะ)$/, /(จ้า|จ้ะ|จ๊ะ)(?= |$)/],
   [/ลูก$/, /ลูก(?= |$)/],
-  [/^(นะ|น้า)/, /(?<!เนี่ย)(นะ|น้า)(?= |$|ครับ|คะ|ทุกคน|ลูก)/],
+  [/^(นะ|น้า)/, /(?<!เนี่ย)นะ(?= |$|ครับ|คะ|ทุกคน|ลูก)|(?<!ห)น้า/],
   [/^(เว้ย|โว้ย|ว่ะ|ย่ะ|เนี่ย)$/, /เว้ย|โว้ย|ว่ะ|ย่ะ|เนี่ย(?!นะ)/],
 ]
 const isSaid = (body: string, ending: string): boolean => KINDS.some(([own, there]) => own.test(ending) && there.test(body))
@@ -37,10 +40,10 @@ export function endsWell({ body, me, direct, grave, last }: Occasion, ending: st
   if (!fits(body, ending) || isSaid(body, ending)) return false
   const isDeadly = grave || DEADLY.test(body)
   if (isDeadly && ending === 'ย่ะ') return false
-  if (grave && FLIPPANT.includes(ending)) return false
+  if (grave && (FLIPPANT.includes(ending) || ending === '!')) return false
   if ((isDeadly || GRAVE.test(body)) && CHEERFUL.includes(ending)) return false
   if (ending === 'เนอะ') return !direct && !body.includes(me) && FOR_ALL_TO_SEE.test(body)
-  return !(ending === 'นะ' && last === 'นะ')
+  return !(TICS.includes(ending) && last === ending)
 }
 
 /** Some closing words clash with a particle right after them. */

@@ -179,6 +179,12 @@ describe('the two who say ผม', () => {
   })
 })
 
+describe('what the page shows', () => {
+  it('has no word that belongs to the reveal, whatever is said', () => {
+    expect(EVERYTHING.filter((phrase) => /ในใจ|บทจริง|ชนะ/.test(phrase))).toEqual([])
+  })
+})
+
 describe('what only those who know the game well would follow', () => {
   it('is spelled out wherever the jester comes up: being voted out is what they are after', () => {
     const why = /โดนโหวต|โหวตออก|จบเกม|เกมจบ|เข้าทาง|จบกัน|เสี่ยง/
