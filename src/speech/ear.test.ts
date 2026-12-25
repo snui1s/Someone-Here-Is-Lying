@@ -124,7 +124,7 @@ describe('particles', () => {
   const GRIM = /ตาย(?!ตัว)|โดนฆ่า|ไม่รอด|โดนเก็บ|(ตรวจ|บอก|ยืนยัน)[ก-๙ ]*(?<!ไม่ใช่)เป็นหมาป่า/
 
   it('ask for agreement only where there is something to agree on', () => {
-    for (const { text } of linesOf(8)) if (/เนอะ$/.test(text)) expect(text).toMatch(/(แปลก|น่าคิด|น่าสงสัย|พิรุธ|ทะแม่งๆ|ชัด|เพลิน|สนุก|ยาก|เงียบ|จริงๆ|เหมือนกัน|อยู่ดี)[ก-๙ ๆ]{0,6}เนอะ$/)
+    for (const { text } of linesOf(8)) if (/เนอะ$/.test(text)) expect(text).toMatch(/(แปลก|น่าคิด|น่าสงสัย|พิรุธ|ทะแม่งๆ|ชัด|เพลิน|สนุก|ยาก|เงียบ|จริงๆ|เหมือนกัน|อยู่ดี|ลอยๆ|เลี่ยงๆ|กลางๆ|เฉยเลย|เกินเหตุ|ไม่ตรงกันเลย|กันตลอด|กันเอง|ไวมาก)[ๆ ]*เนอะ$/)
     expect(share(linesOf(8), ({ text }) => text.endsWith('เนอะ'))).toBeLessThan(0.03)
   })
 

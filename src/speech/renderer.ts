@@ -404,6 +404,8 @@ function crossingsOver({ options, behind = [], vars: own, calls = false, recalls
   return [...options, ...(plan.direct ? [] : behind)].flatMap((bridge) => {
     const names = bridge.includes('{T}')
     if (plan.unnamed && !names) return []
+    // Nobody speaks of someone and to them in one breath.
+    if (plan.direct && recalls && names) return []
     const rest = !names && !calls ? chosen : plan.called ? chosen.slice(1) : chosen.map((phrase, i) => (i === 0 ? phrase.replace(/^\{T\} /, '') : phrase))
     const mine: Vars = { ...plan.vars, ...own }
     let vars = names && mine.t === mine.T ? { ...plan.vars, t: 'เขา' } : plan.vars

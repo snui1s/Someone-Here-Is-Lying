@@ -7,7 +7,7 @@ const CHEERFUL = ['จ้า', 'จ้ะ', 'น้า', 'เนอะ']
 const DEADLY = /ตาย|ฆ่า|ไม่รอด|โดนเก็บ|ก็ไม่อยู่แล้ว|โดนลาก/
 const GRAVE = /(?<!ไม่ใช่|ไม่ได้|อาจ|จะ|ให้|นึกว่า|ถ้า[ก-๙]{0,14})เป็นหมาป่า|หมาป่า(แน่|ชัด)|เป็นลูกหมาป่า|หลุดปาก|หักหลัง|โกหก/
 /** "Isn't it?" needs something the others can see for themselves. */
-const FOR_ALL_TO_SEE = /(แปลก|แปลกๆ|น่าคิด|น่าคิดอยู่|น่าสงสัย|น่าสงสัยอยู่|พิรุธ|ทะแม่งๆ|ชัด|ชัดๆ|เพลิน|สนุก|ยาก|เงียบ|จริงๆ|เหมือนกัน|อยู่ดี)$/
+const FOR_ALL_TO_SEE = /(แปลก|แปลกๆ|น่าคิด|น่าคิดอยู่|น่าสงสัย|น่าสงสัยอยู่|พิรุธ|ทะแม่งๆ|ชัด|ชัดๆ|เพลิน|สนุก|ยาก|เงียบ|จริงๆ|เหมือนกัน|อยู่ดี|ลอยๆ|เลี่ยงๆ|กลางๆ|เฉยเลย|เกินเหตุ|ไม่ตรงกันเลย|กันตลอด|กันเอง|ไวมาก)$/
 
 /** Not in one line after the other from the same mouth. */
 const TICS = ['นะ', '!']
@@ -51,9 +51,9 @@ function fits(body: string, ending: string): boolean {
   if (body.endsWith('แล้ว') && ending.startsWith('แล้ว')) return false
   if (ending === '' || ending === 'ครับ' || ending === 'คะ' || ending === 'จ๊ะ' || ending === 'ค่ะ') return true
   if (/(นะ|น่ะ|เนี่ย|ละ|ล่ะ|อะ|เยอะ|เถอะ)$/.test(body)) return false
-  if (/(สิ|น่า|นี่)$/.test(body) && /^(นะ|น้า|อะ)/.test(ending)) return false
-  // "ไง" closes a sentence by itself, and after a question word "นะ" would ask again.
-  if (body.endsWith('ไง')) return false
+  if (/(สิ|น่า)$/.test(body) && /^(นะ|น้า|อะ)/.test(ending)) return false
+  // "ไง" and "นี่" close a sentence by themselves, and after a question word "นะ" would ask again.
+  if (/(ไง|นี่)$/.test(body)) return ending === '!'
   if (/(อะไร|ใคร|ไหน|เหรอ)$/.test(body) && /^(นะ|น้า|อ่า)/.test(ending)) return false
   return !(ending === 'อะ' && /(เหรอ|เลย)$/.test(body))
 }
