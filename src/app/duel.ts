@@ -33,6 +33,7 @@ export interface Duel {
 }
 
 type Speech = Extract<PublicEvent, { type: 'speech' }>
+const aboutOf = (intent: SpeechIntent): PlayerId | null => (intent.type === 'side' ? intent.with : 'target' in intent ? intent.target : null)
 const kindOf = (intent: SpeechIntent): Duel['kind'] =>
   intent.type === 'withhold' ? 'withheld' : intent.type === 'float' ? 'floated' : intent.type === 'claim_guard' ? 'saved' : 'cops'
 
@@ -48,11 +49,20 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
     if (set.mind.ploy?.move !== 'set') return []
     const { day, speaker: by, intent } = set.event
     const kind = kindOf(intent)
-    const about = intent.type === 'side' ? intent.with : 'target' in intent ? intent.target : null
+    const about = aboutOf(intent)
     const beat = ({ event, text, mind }: (typeof spoken)[number], move: Beat['move']): Beat => ({ player: event.speaker, move, text, thought: mind.text })
     if (kind === 'cops') {
       const bad = spoken.slice(0, at).findLast(({ event: e }) => e.day === day && e.speaker !== by && wolf(e.speaker) && (e.intent.type === 'accuse' || e.intent.type === 'press') && e.intent.target === about)
-      return bad ? [{ day, kind, by, about, beats: [beat(bad, 'press'), beat(set, 'set')], ending: { how: 'rescued', out: wasVotedOut(about!, day) } }] : []
+      const isPart = ({ event: e, mind }: (typeof spoken)[number]) => e.day === day && e.speaker === by && mind.ploy?.move === 'set' && aboutOf(e.intent) === about
+      // A rescue and a word against the bad cop later on belong to one and the same act.
+      if (!bad || spoken.slice(0, at).some(isPart)) return []
+      const pair = [by, bad.event.speaker]
+      const later = spoken.slice(at + 1).flatMap((line): Beat[] => {
+        const { day: when, intent: i, speaker } = line.event
+        const sees = when === day && !pair.includes(speaker) && (i.type === 'question' || i.type === 'accuse') && i.reason.kind === 'double_act' && i.reason.over === about && pair.includes(i.target) && pair.includes(i.reason.with)
+        return isPart(line) ? [beat(line, 'set')] : sees ? [beat(line, 'see')] : []
+      })
+      return [{ day, kind, by, about, beats: [beat(bad, 'press'), beat(set, 'set'), ...later], ending: { how: 'rescued', out: wasVotedOut(about!, day) } }]
     }
     const bites = kind === 'saved' ? [] : bitesOn(facts, day)
     const jumped = new Set(kind === 'saved' ? doubtersOfSave(facts, by, day) : bites.map((b) => b.by))

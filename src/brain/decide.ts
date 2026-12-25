@@ -613,7 +613,8 @@ function answerPush(m: Mind, asked: Said): Line | null {
   const [name, other] = [nameOf(m, pusher), nameOf(m, setter)]
   const calm = (why: string, isSeen = false): Line => [{ type: 'deny', accuser: pusher }, why, isSeen ? { move: 'smell', with: setter } : undefined]
   const isAtOnce = asked === m.facts.said.at(-1)
-  const nerves = about === null ? nervesOver(m) : eagerFor(m, about)
+  // Whoever knows that the other wolf is only fishing has nothing to be afraid of.
+  const nerves = m.view.pack?.includes(setter) ? 0 : about === null ? nervesOver(m) : eagerFor(m, about)
   const isActing = m.view.role === 'jester' && isSharp(m) && isRattled(m, PLAYS_GUILTY + SINGLED_OUT)
   if ((isAtOnce && nerves > 0 && isRattled(m, nerves + SINGLED_OUT)) || (isAtOnce && isActing)) {
     const bite = { move: 'bite', with: setter } as const
