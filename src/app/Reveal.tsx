@@ -199,15 +199,16 @@ function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => stri
 
 function Rivals({ feud, name, role }: { feud: Feud; name: (id: number) => string; role: (id: number) => string }) {
   const [a, b] = feud.pair
+  const days = [...new Set(feud.clashes.map((clash) => clash.day))]
   return (
     <article className="duel">
       <h3>
         <small>คู่ปรับประจำเกม</small> {name(a)} ({role(a)}) กับ {name(b)} ({role(b)})
       </h3>
       <ol>
-        {feud.clashes.map(({ day, by, on, how }, at) => (
-          <li key={at}>
-            <small>วันที่ {day}</small> <span>{CLASHED[how](name(by), name(on))}</span>
+        {days.map((day) => (
+          <li key={day}>
+            <small>วันที่ {day}</small> <span>{dayOf(feud, day, name)}</span>
           </li>
         ))}
       </ol>
@@ -215,11 +216,25 @@ function Rivals({ feud, name, role }: { feud: Feud; name: (id: number) => string
   )
 }
 
-const CLASHED: Readonly<Record<Feud['clashes'][number]['how'], (by: string, on: string) => string>> = {
-  caught: (by, on) => `${by} จับ ${on} ตกหลุมต่อหน้าทั้งวง`,
-  seen_through: (by, on) => `${on} หยั่งเชิงวง แต่ ${by} รู้ทัน`,
-  quarrelled: (by, on) => `${by} เปิดก่อน แล้วเถียงกับ ${on} ไม่จบ`,
-  voted: (by, on) => `${by} กับ ${on} โหวตใส่กันเอง`,
+/** Everything the two did to each other that day, in one sentence. */
+function dayOf({ clashes }: Feud, day: number, name: (id: number) => string): string {
+  const today = clashes.filter((clash) => clash.day === day)
+  const quarrelledBefore = clashes.some((clash) => clash.day < day && clash.how === 'quarrelled')
+  return today
+    .map(({ by, on, how }, at) => {
+      const [one, other] = [name(by), name(on)]
+      switch (how) {
+        case 'caught':
+          return `${one} จับ ${other} ตกหลุมต่อหน้าทั้งวง`
+        case 'seen_through':
+          return `${other} หยั่งเชิงวง แต่ ${one} รู้ทัน`
+        case 'quarrelled':
+          return quarrelledBefore ? `เถียงกันอีกรอบ ${one} เปิดก่อน` : `${one} เปิดก่อน แล้วเถียงกับ ${other} ไม่จบ`
+        case 'voted':
+          return at > 0 ? 'สุดท้ายก็โหวตใส่กันเอง' : `${one} กับ ${other} โหวตใส่กันเอง`
+      }
+    })
+    .join(' ')
 }
 
 function describe(entry: TimelineEntry, name: (id: number) => string): string {
