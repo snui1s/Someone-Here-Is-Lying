@@ -140,15 +140,16 @@ function trueToMyWord(m: Mind): Mind {
   return prey.length === 0 ? m : { ...m, others, prey }
 }
 
-function reasonFrom(m: Mind, all: readonly Reason[], target: PlayerId): Reason {
+function reasonFrom(m: Mind, known: readonly Reason[], target: PlayerId): Reason {
+  // It takes a sharp eye to see what two people did not do.
+  const all = known.filter((r) => r.kind !== 'double_act' || isSharp(m))
   // Whoever has seen it with their own eyes needs no other reason.
   if (sawWolf(m, target)) return { kind: 'seer_said', by: m.me }
   const confessed = all.find((r) => r.kind === 'blurted_wolf' && r.day === m.view.day)
   if (confessed) return confessed
   // Bring up something new before repeating oneself.
   const used = new Set(m.facts.said.flatMap((s) => (s.speaker === m.me && 'reason' in s.intent && s.intent.target === target ? [JSON.stringify(s.intent.reason)] : [])))
-  // It takes a sharp eye to see what two people did not do.
-  const unused = all.filter((r) => !used.has(JSON.stringify(r)) && (r.kind !== 'double_act' || isSharp(m)))
+  const unused = all.filter((r) => !used.has(JSON.stringify(r)))
   // Hiding a role is the weakest thing to bring up, and having it copied is no fault at all. Both wait until there is nothing else.
   const better = unused.filter((r) => r.kind !== 'hid_role' && !(r.kind === 'same_role' && saidFirst(m.facts, target, r.with)))
   const found = better.length > 0 ? better : unused.length > 0 ? unused : all
@@ -564,10 +565,10 @@ const eagerFor = (m: Mind, name: PlayerId) =>
     : isWolf(m.view.role) ? (m.p.wit >= CUNNING ? 0 : GLAD.wolf + (SHARP - m.p.wit) * GLAD.slow)
     : isSharp(m) ? 0 : GLAD.villager + (1 - m.p.boldness) * GLAD.meek
 
-/** How often a sharp player turns an open trap on somebody else: a wolf to have them fall for it instead, the others because they really wonder. */
-const PUSHES = { wolf: 0.7, deceit: 0.3, village: 0.42 }
+/** How often a sharp player turns an open trap on somebody else: a wolf to have them fall for it instead, far sooner when there is someone who looks shaky, and the others because they really wonder. */
+const PUSHES = { shaky: 0.75, steady: 0.12, deceit: 0.2, village: 0.28 }
 /** How much harder it is to sit still for someone who has been singled out. */
-const SINGLED_OUT = 0.2
+const SINGLED_OUT = 0.3
 /** How bad someone has to look before an honest player asks whether they are the one. */
 const LOOKS_BAD = 0.7
 
@@ -593,8 +594,9 @@ function pushSomebody(m: Mind): Line | null {
   )
   // A wolf takes whoever is nearest to losing their nerve. The others ask only someone they have their doubts about.
   const marks = isWolf(role) ? open : open.filter((id) => m.score[id]! > LOOKS_BAD && ranked(m.score, m.others).indexOf(id) < 3)
-  if (marks.length === 0 || !chance(m, isWolf(role) ? PUSHES.wolf + m.p.deceit * PUSHES.deceit : PUSHES.village)) return null
+  if (marks.length === 0) return null
   const mark = best(m, marks, (id) => (isWolf(role) ? shakiness(m, id) + m.rng() * 0.5 : m.score[id]!))
+  if (!chance(m, isWolf(role) ? (shakiness(m, mark) > 0 ? PUSHES.shaky : PUSHES.steady) + m.p.deceit * PUSHES.deceit : PUSHES.village)) return null
   const [name, setter] = [nameOf(m, mark), nameOf(m, lure.by)]
   const why =
     lure.about === null

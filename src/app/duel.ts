@@ -72,7 +72,6 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
       const turn = kind === 'saved' ? null : turnOf(i)
       if (turn !== null && !told.has(`${turn}${speaker}`)) {
         told.add(`${turn}${speaker}`)
-        if (turn === 'push') seen.add(speaker)
         return [beat(line, turn)]
       }
       if (speaker === by) return i.type === 'spring' || i.type === 'unmask' ? [beat(line, 'spring')] : []

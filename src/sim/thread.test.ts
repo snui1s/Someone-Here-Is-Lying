@@ -130,8 +130,9 @@ describe('an open question', () => {
         // It goes to whoever asked just now, or asked again just now.
         expect([before.speaker, putTo(before.intent), before.day]).toEqual([answers, s.speaker, s.day])
         const asked = all.slice(0, i).findLast((x) => x.speaker === answers && x.intent.type !== 'press' && attackedBy(x.intent) === s.speaker)!
-        // Or for the name someone says they know.
-        expect(isOpen(asked.intent) || (asked.intent.type === 'question' && asked.intent.reason.kind === 'withheld')).toBe(true)
+        // Or for the name someone says they know, or what they make of a name that was thrown out.
+        const isAboutName = asked.intent.type === 'question' && asked.intent.reason.kind === 'meant_you' && asked.intent.reason.about === target
+        expect(isOpen(asked.intent) || isAboutName || (asked.intent.type === 'question' && asked.intent.reason.kind === 'withheld')).toBe(true)
         expect([answers, s.speaker]).not.toContain(target)
         const { role } = g.state.players[s.speaker]!
         if (isWolf(role)) expect(isWolf(g.state.players[target]!.role)).toBe(false)
