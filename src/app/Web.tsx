@@ -15,8 +15,8 @@ interface Props {
 const SIZE = 360
 const MIDDLE = SIZE / 2
 const REACH = 138
-/** Threads stop short of the faces. */
-const FACE = 25
+/** Threads lie over the faces and end just inside their edge. */
+const FACE = 18
 /** How many of the strongest ties are put into words when nobody is picked. */
 const TOP = 4
 
@@ -35,7 +35,7 @@ const seatOf = (id: PlayerId, count: number): Point => {
 /** From one face to another, bent to its own right so that there and back do not overlap. */
 function threadPath(a: Point, b: Point, bend: number): string {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const [start, end] = [toward(a, b, FACE / length), toward(b, a, (FACE + 3) / length)]
+  const [start, end] = [toward(a, b, FACE / length), toward(b, a, FACE / length)]
   const half = toward(a, b, 0.5)
   const control: Point = [half[0] - ((b[1] - a[1]) / length) * bend, half[1] + ((b[0] - a[0]) / length) * bend]
   return `M${at(start)} Q${at(control)} ${at(end)}`
@@ -93,6 +93,8 @@ export function Web({ players, friends, departures, ties }: Props) {
             key={id}
             className="web-face"
             type="button"
+            // Away from the middle, where the threads run.
+            data-name={seats[id]![1] < MIDDLE ? 'above' : 'below'}
             aria-label={`ดูเส้นของ ${name(id)}`}
             aria-pressed={picked === id}
             style={{ left: `${(seats[id]![0] / SIZE) * 100}%`, top: `${(seats[id]![1] / SIZE) * 100}%` }}

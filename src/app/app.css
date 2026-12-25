@@ -19,6 +19,10 @@
   /* Under pressure, and what cannot be undone */
   --red: #b8133a;
   --red-fill: #c9183e;
+  /* What ties two people together */
+  --doubt: #d4153f;
+  --trust: #2a35e8;
+  --friend: #0b8a5c;
   /* The wolves' own chat */
   --night: #0a0b1c;
   --night-high: #262a5c;
@@ -264,22 +268,25 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .web > :is(h2, .web-note, .web-detail) { justify-self: stretch; }
 .web-note { margin-top: -0.5rem; font-size: 0.875rem; }
 .web-board { position: relative; width: min(100%, 26rem); aspect-ratio: 1; }
-.web-board > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.thread { fill: none; stroke: var(--ink); stroke-linecap: round; transition: opacity var(--motion-enter) var(--ease-out); }
+/* The threads lie over the faces, and let every click through to them. */
+.web-board > svg { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.thread { fill: none; stroke: var(--doubt); stroke-linecap: round; transition: opacity var(--motion-enter) var(--ease-out); }
 @starting-style { .web-board .thread { opacity: 0; } }
-.thread[data-kind='trust'] { stroke: var(--blue); stroke-dasharray: 1 6; }
+.thread[data-kind='trust'] { stroke: var(--trust); stroke-dasharray: 1 6; }
 .thread[data-strength='1'] { stroke-width: 1.25; }
 .thread[data-strength='2'] { stroke-width: 2.5; }
 .thread[data-strength='3'] { stroke-width: 4.5; }
 /* Friendship is two strands, whatever is said across it. */
-.thread[data-kind='friend'] path { stroke: var(--line-strong); stroke-width: 5; }
+.thread[data-kind='friend'] path { stroke: var(--friend); stroke-width: 5; }
 .thread[data-kind='friend'] path + path { stroke: var(--card); stroke-width: 2.5; }
-.tip-doubt { fill: var(--ink); }
-.tip-trust { fill: var(--blue); }
+.tip-doubt { fill: var(--doubt); }
+.tip-trust { fill: var(--trust); }
 .web-face { position: absolute; translate: -50% -50%; display: grid; justify-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; font-size: 0.8125rem; line-height: 1.5; }
 .web-face .avatar { width: 2.5rem; }
 .web-face .avatar-cross { display: inline; }
-.web-face span { position: absolute; top: 100%; padding: 0 0.25rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--card) 85%, transparent); white-space: nowrap; }
+.web-face span { position: absolute; white-space: nowrap; }
+.web-face[data-name='above'] span { bottom: 100%; }
+.web-face[data-name='below'] span { top: 100%; }
 .web-face[aria-pressed='true'] .avatar { outline: 3px solid var(--blue); outline-offset: 2px; }
 .web-face[aria-pressed='true'] span { font-weight: 700; }
 .web-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1rem; margin-top: 0.75rem; color: var(--ink-soft); font-size: 0.875rem; }
