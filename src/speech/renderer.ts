@@ -1494,7 +1494,10 @@ function remarking({ note }: Extract<SpeechIntent, { type: 'remark' }>, scene: S
   const muse = (lines: readonly string[]): Plan => ({ parts: [lines], vars: scene.vars(), mood: 'muse' })
   const last = scene.today.at(-1)
   const comment = last ? commentOn(last, scene) : null
-  const reaction: Plan[] = last && comment ? [{ parts: [say.REMARK_ON[comment]], vars: scene.vars(scene.cast(last)), mood: null, tied: true }] : []
+  /** Whoever has picked a side does not say that they have not. */
+  const isTaken = scene.today.some((h) => h.speaker === speaker && h.intent.type === 'side')
+  const fitting = (lines: say.Phrases): say.Phrases => (isTaken ? lines.filter((phrase) => !/เข้าข้าง|เลือกข้าง/.test(phrase)) : lines)
+  const reaction: Plan[] = last && comment ? [{ parts: [fitting(say.REMARK_ON[comment])], vars: scene.vars(scene.cast(last)), mood: null, tied: true }] : []
   // Nobody changes the subject on someone in mourning.
   if (comment === 'grief') return reaction
   /** A vote has shown whose inspections were right, so nobody wonders who the real seer is. */
@@ -1512,9 +1515,7 @@ function remarking({ note }: Extract<SpeechIntent, { type: 'remark' }>, scene: S
   const passing: Plan[] = reaction.length > 0 && last ? [{ parts: [evening.comment], vars: scene.vars(scene.cast(last)), mood: null, tied: true }] : []
   if (day === 0) return [...reaction, ...reaction, ...passing, muse(say.CHAT), muse(evening.chat)]
   if (scene.heated) return [{ ...muse(scene.voice.hot.remark), mood: null }, ...scene.clock().map((plan) => ({ ...plan, once: true }))]
-  /** Whoever has picked a side does not say that they have not. */
-  const isTaken = scene.today.some((h) => h.speaker === speaker && h.intent.type === 'side')
-  const [own, usual] = [scene.voice.own.remark, say.REMARK].map((lines) => (isTaken ? lines.filter((phrase) => !phrase.includes('เข้าข้าง')) : lines)) as [say.Phrases, say.Phrases]
+  const [own, usual] = [fitting(scene.voice.own.remark), fitting(say.REMARK)]
   const missing = scene.clock().map((plan): Plan => ({ ...plan, once: true }))
   if (reaction.length > 0) return [...reaction, ...reaction, ...reaction, ...reaction, ...passing, ...passing, ...missing, ...missing, ...missing, ...missing, muse(evening.idle), muse([...own, ...usual]), { ...muse(say.REMARK_BRIEF), extra: [], mood: null }]
   const early = scene.today.length < 4 ? say.REMARK_EARLY : []
