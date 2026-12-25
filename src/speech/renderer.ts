@@ -1047,7 +1047,7 @@ function accusing(intent: Extract<SpeechIntent, { type: 'accuse' }>, scene: Scen
   const after = (options: say.Phrases, extra: Vars = {}): Plan => ({ parts: [options, clear(own.length > 0 ? own : facts)], extra: [], vars: { ...asThey!, ...(options.some((phrase) => phrase.includes('{T}')) ? {} : { t: T }), ...extra }, mood: null, sided: true })
   // The day has just been named.
   if (change && 'from' in change && !scene.justHeard(/ไม่แล้ว/)) return [after(say.TURNED[change.from], base.on === (change.from === 'today' ? 'เมื่อกี้' : 'เมื่อวาน') ? { on: '' } : {})]
-  if (cleared) return [{ ...after(say.DESPITE[cleared.how][scene.hasFaithIn(cleared.by) ? 'still' : 'doubting'], { other: scene.name(cleared.by) }), waves: target }]
+  if (cleared) return [{ ...after(say.DESPITE[cleared.how][scene.hasFaithIn(cleared.by) ? 'still' : 'doubting'], { other: scene.name(cleared.by), t: T }), waves: target }]
   const ally = scene.allyOn(target)
   // Nobody agrees with someone and then brings them up as a case in point.
   const agreeing = ally !== null && !Object.entries(reason).some(([key, value]) => key !== 'day' && value === ally.id) && rng() < 0.55
