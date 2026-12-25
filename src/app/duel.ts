@@ -48,7 +48,7 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
     if (set.mind.ploy?.move !== 'set') return []
     const { day, speaker: by, intent } = set.event
     const kind = kindOf(intent)
-    const about = 'target' in intent ? intent.target : null
+    const about = intent.type === 'side' ? intent.with : 'target' in intent ? intent.target : null
     const beat = ({ event, text, mind }: (typeof spoken)[number], move: Beat['move']): Beat => ({ player: event.speaker, move, text, thought: mind.text })
     if (kind === 'cops') {
       const bad = spoken.slice(0, at).findLast(({ event: e }) => e.day === day && e.speaker !== by && wolf(e.speaker) && (e.intent.type === 'accuse' || e.intent.type === 'press') && e.intent.target === about)

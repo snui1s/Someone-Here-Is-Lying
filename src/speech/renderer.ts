@@ -625,6 +625,8 @@ class Scene {
         return named(reason.by, reason.about ?? reason.by)
       case 'dragged_in':
         return named(reason.by, reason.whom)
+      case 'double_act':
+        return named(reason.with, reason.over)
       case 'odd_save':
         return named(reason.whom)
       case 'voted_out_friend':
@@ -989,6 +991,7 @@ const isSlow = (wit: number) => wit < 0.35
 
 const noticed = (reason: Reason, target: PlayerId, scene: Scene): say.Phrases =>
   reason.kind === 'gut' && scene.hasScreamedAt(target) ? say.FED_UP :
+  reason.kind === 'double_act' && scene.context.caught.includes(reason.with) ? say.ACT_EXPOSED :
   isPushed(reason) ? (reason.about === null ? say.PUSHED.noticed : say.PUSHED.noticedName) :
   reason.kind === 'took_bait' && reason.about !== null ? (reason.by === scene.context.speaker ? say.TOOK_MY_NAME : say.TOOK_NAME) :
   reason.kind === 'took_bait' && reason.by === scene.context.speaker ? say.TOOK_MINE :

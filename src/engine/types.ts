@@ -77,6 +77,8 @@ export type Reason =
   | { readonly kind: 'meant_you'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
   /** Turned on `whom` what `by` had said to nobody in particular. */
   | { readonly kind: 'dragged_in'; readonly day: number; readonly whom: PlayerId; readonly by: PlayerId }
+  /** Took the other side from `with` over `over`, never had a word against them, and voted as they did in the end. */
+  | { readonly kind: 'double_act'; readonly day: number; readonly with: PlayerId; readonly over: PlayerId }
   /** `seer` says an inspection found them to be no wolf. */
   | { readonly kind: 'cleared'; readonly seer: PlayerId }
   /** The speaker is their friend, and goes by that alone. */

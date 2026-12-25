@@ -1,4 +1,5 @@
 import { habitsOf, involves } from './habits.ts'
+import { actsOf } from './cops.ts'
 import { pusherOf } from './lures.ts'
 import { isWolf } from '../engine/game.ts'
 import type { ClaimedRole, Loss, PlayerId, PlayerView, PublicGame, Reason, SpeechIntent, Vote } from '../engine/types.ts'
@@ -576,6 +577,8 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     const pushedBy = pusherOf(facts.said, target, s.day)
     reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: s.intent.about, ...(pushedBy !== null && { pushedBy }) })
   }
+  // With an innocent partner, or over a wolf, there was nothing to it.
+  for (const act of actsOf(facts, target)) if (!facts.notWolf.has(act.with) && !wasWolf(act.over)) reasons.push({ kind: 'double_act', ...act })
   // Whoever turned it on a wolf was right to ask.
   for (const s of facts.said) if (s.speaker === target && s.intent.type === 'question' && s.intent.reason.kind === 'meant_you' && !wasWolf(s.intent.target)) reasons.push({ kind: 'dragged_in', day: s.day, whom: s.intent.target, by: s.intent.reason.by })
   for (const s of facts.said) if (s.intent.type === 'unmask' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: null })

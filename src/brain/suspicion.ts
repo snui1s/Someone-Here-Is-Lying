@@ -2,8 +2,10 @@ import { createRng } from '../engine/rng.ts'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
 import { cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { doubleActs } from './cops.ts'
 import { habitsOf } from './habits.ts'
-import type { Personality } from './personality.ts'
+import { bitesOn } from './lures.ts'
+import { SHARP, type Personality } from './personality.ts'
 
 export type Suspicion = Record<PlayerId, number>
 
@@ -67,6 +69,12 @@ const IDLE_GUARD = 0.5
 const SLIP = 0.7
 /** Fell for something said on purpose. Whoever set the trap thinks a good deal of it. The others have only their word that there was one. */
 const FELL = { mine: 1.2, theirs: 0.45 }
+/** Fell for it only after somebody had turned it on them, which is easier to forgive. */
+const WAS_PUSHED = 0.4
+/** Turned somebody else's words on a third player, in proportion to wit. A wolf does so about twice as often as others. */
+const PUSHER = 0.5
+/** Played good cop and bad cop with somebody, or so it looks. It says little about either of them until one is caught. */
+const COUPLE = { suspected: 0.15, caught: 0.7 }
 /** Stood up for this viewer. It warms the heart, and those who keep a clear head know that it costs nothing to say. */
 const GRATEFUL = 0.3
 /** Pointed at someone innocent, or at a wolf, with a trap. */
@@ -151,6 +159,11 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     for (const c of latest.values()) if (c.speaker === victim && c.isWolf && c.day === day - 1) add(c.target, 0.8 * credibility(victim))
   }
 
+  const acts = view.mode === 'easy' ? [] : doubleActs(facts)
+  if (wit >= SHARP) for (const { attacker, rescuer, over } of acts) for (const [id, other] of [[attacker, rescuer], [rescuer, attacker]] as const) {
+    if (id !== me && !facts.notWolf.has(other) && !facts.caught.has(over)) add(id, (facts.caught.has(other) ? COUPLE.caught : COUPLE.suspected) * wit)
+  }
+
   // Saying the same thing again the same day adds nothing.
   const heard = new Map<string, Set<number>>()
   for (const { day, speaker, intent } of facts.said) {
@@ -168,7 +181,8 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (intent.type === 'question') hear(intent.target, 0.2)
     // The word of a friend counts for less.
     if (intent.type === 'defend') hear(intent.target, intent.reason.kind === 'friend' ? -0.12 : -0.3)
-    if (intent.type === 'defend' && intent.target === me && view.mode !== 'easy') hear(speaker, -GRATEFUL)
+    // The sharp owe nothing to a rescuer who was in it with the one who attacked them.
+    if (intent.type === 'defend' && intent.target === me && view.mode !== 'easy' && !(wit >= SHARP && acts.some((a) => a.day === day && a.over === me && a.rescuer === speaker))) hear(speaker, -GRATEFUL)
     if (intent.type === 'press') hear(intent.target, 0.1)
     if (intent.type === 'side') hear(intent.against, 0.1)
     if (intent.type === 'dispute') hear(intent.target, 0.15)
@@ -210,11 +224,13 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
       else if (claimants.length > 1 && !(role === 'seer' && trusted !== null)) add(id, role === 'jester' ? 0.2 : 0.3)
     }
   }
-  for (const { speaker, intent } of facts.said) {
+  for (const { speaker, intent, day } of facts.said) {
+    if (intent.type === 'question' && intent.reason.kind === 'meant_you' && speaker !== me && !facts.caught.has(intent.target)) add(speaker, PUSHER * wit)
     if (intent.type !== 'spring' && intent.type !== 'unmask') continue
-    if (speaker === me) add(intent.target, FELL.mine)
+    const share = intent.type === 'spring' && bitesOn(facts, day).some((b) => b.by === intent.target && b.pushedBy !== null) ? WAS_PUSHED : 1
+    if (speaker === me) add(intent.target, FELL.mine * share)
     else if (intent.target === me) add(speaker, 0.3 + personality.paranoia * 0.4)
-    else if (!facts.caught.has(speaker)) hear(intent.target, FELL.theirs)
+    else if (!facts.caught.has(speaker)) hear(intent.target, FELL.theirs * share)
     if (speaker !== me && facts.notWolf.has(intent.target)) add(speaker, TRAPPER.wrong)
     if (speaker !== me && facts.caught.has(intent.target)) add(speaker, -TRAPPER.right)
   }
