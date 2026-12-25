@@ -71,8 +71,12 @@ export type Reason =
   | { readonly kind: 'withheld'; readonly day: number }
   /** Says they saved `whom`. Who would the wolves have wanted with that one? */
   | { readonly kind: 'odd_save'; readonly day: number; readonly whom: PlayerId }
-  /** Gave themself away over something `by` said on purpose, or so `by` says. */
-  | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
+  /** Gave themself away over something `by` said on purpose, or so `by` says. `pushedBy` had turned it on them first. */
+  | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null; readonly pushedBy?: PlayerId }
+  /** `by` held a name back, and it sounds as if they were meant. Or `by` threw out `about`, and they are asked whether they go along. */
+  | { readonly kind: 'meant_you'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
+  /** Turned on `whom` what `by` had said to nobody in particular. */
+  | { readonly kind: 'dragged_in'; readonly day: number; readonly whom: PlayerId; readonly by: PlayerId }
   /** `seer` says an inspection found them to be no wolf. */
   | { readonly kind: 'cleared'; readonly seer: PlayerId }
   /** The speaker is their friend, and goes by that alone. */
@@ -120,8 +124,9 @@ export type SpeechIntent =
   /**
    * `also` holds others who said something against the speaker and are answered in the same breath.
    * `clearedBy` is the seer, proven or not yet caught lying, who inspected the speaker and found no wolf. `slip` is what came out instead of an answer.
+   * `stung` marks an answer that takes a name somebody else held back for the speaker's own.
    */
-  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId; readonly slip?: Slip }
+  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId; readonly slip?: Slip; readonly stung?: true }
   | { readonly type: 'claim_role'; readonly role: ClaimedRole }
   /** `rival` is someone who already claims to be the seer, and is called a fake in the same breath. */
   | { readonly type: 'claim_result'; readonly night: number; readonly target: PlayerId; readonly isWolf: boolean; readonly rival?: PlayerId }

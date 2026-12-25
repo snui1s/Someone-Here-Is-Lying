@@ -60,7 +60,7 @@ function weightOf(intent: SpeechIntent): number {
     case 'dispute':
       return 2
     case 'question':
-      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 0.7 : 1.5
+      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' || (intent.reason.kind === 'meant_you' && intent.reason.about !== null) ? 0.7 : 1.5
     case 'side':
       return 1
     default:

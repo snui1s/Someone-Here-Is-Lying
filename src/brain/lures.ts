@@ -26,18 +26,25 @@ export function lureOn(facts: Facts, day: number): Lure | null {
 const isSting = ({ speaker, intent }: Said, { by, about }: Lure): boolean =>
   speaker !== by && speaker !== about &&
   (about === null
-    ? (intent.type === 'deny' && intent.accuser === null) || (intent.type === 'accuse' && intent.target === by && intent.reason.kind === 'withheld')
+    ? (intent.type === 'deny' && (intent.accuser === null || intent.stung === true)) || (intent.type === 'accuse' && intent.target === by && intent.reason.kind === 'withheld')
     : intent.type === 'accuse' && intent.target === about && intent.reason.kind === 'gut')
 
+/** `pushedBy` had turned it on them before that. Null when nobody did. */
+interface Bite {
+  readonly by: PlayerId
+  readonly at: number
+  readonly pushedBy: PlayerId | null
+}
+
 /** Everyone who jumped, in the order they gave themselves away. */
-export function bitesOn(facts: Facts, day: number): { readonly by: PlayerId; readonly at: number }[] {
+export function bitesOn(facts: Facts, day: number): Bite[] {
   const lure = lureOn(facts, day)
   if (lure === null) return []
   const found = new Map<PlayerId, number>()
   facts.said.forEach((s, at) => {
     if (at > lure.at && s.day === day && !found.has(s.speaker) && isSting(s, lure)) found.set(s.speaker, at)
   })
-  return [...found].map(([by, at]) => ({ by, at }))
+  return [...found].map(([by, at]) => ({ by, at, pushedBy: pusherOf(facts.said.slice(0, at), by, day) }))
 }
 
 /** The line in which somebody said today that it had been a trap. */
@@ -54,4 +61,25 @@ export function doubtersOfSave(facts: Facts, guard: PlayerId, day: number): Play
 export function wasStung(facts: Facts, said: Said): boolean {
   const lure = lureOn(facts, said.day)
   return lure !== null && lure.about === null && facts.said.indexOf(said) > lure.at && isSting(said, lure)
+}
+
+/** Somebody turned what was left open today on one player, for all to hear. */
+export interface Push {
+  readonly by: PlayerId
+  readonly whom: PlayerId
+  /** Position in the talk. */
+  readonly at: number
+}
+export const pushesIn = (said: readonly Said[], day: number): Push[] =>
+  said.flatMap(({ day: when, speaker, intent }, at) => (when === day && intent.type === 'question' && intent.reason.kind === 'meant_you' ? [{ by: speaker, whom: intent.target, at }] : []))
+/** Who did that to `whom`, if anyone. */
+export const pusherOf = (said: readonly Said[], whom: PlayerId, day: number): PlayerId | null => pushesIn(said, day).findLast((p) => p.whom === whom)?.by ?? null
+
+/** Whom a line takes to task for that. */
+export const calledOut = (intent: SpeechIntent): PlayerId | null => ((intent.type === 'accuse' || intent.type === 'question') && intent.reason.kind === 'dragged_in' ? intent.target : null)
+/** Those whoever laid the trap can still point at. Turning on the one who pushed lets the one who fell go, and leaves the other with something to answer. */
+export function openBites(facts: Facts, day: number): Bite[] {
+  const setter = lureOn(facts, day)?.by
+  const blamed = facts.said.flatMap((s) => (s.day === day && s.speaker === setter ? [calledOut(s.intent)] : []))
+  return bitesOn(facts, day).filter((b) => !blamed.includes(b.by) && (b.pushedBy === null || !blamed.includes(b.pushedBy)))
 }

@@ -1,5 +1,5 @@
 import { answersTo, freshLoss, peopleAtHand, pendingQuestion, pleaTo, readFacts, unanswered, type Facts } from '../brain/facts.ts'
-import { bitesOn, lureOn, sprungOn } from '../brain/lures.ts'
+import { lureOn, openBites, sprungOn } from '../brain/lures.ts'
 import type { Personality } from '../brain/personality.ts'
 import { isUnheeded, topicsOf, URGENT, weighedIn, type Topic } from '../brain/topic.ts'
 import type { Rng } from '../engine/rng.ts'
@@ -50,7 +50,7 @@ function urgeOf(facts: Facts, id: PlayerId, day: number, topics: readonly Topic[
   // Nobody listens quietly while someone else takes their role.
   if (topics.some((t) => t.kind === 'same_role' && (t.subject === id || t.by === id) && !weighedIn(facts, id, t))) return ROBBED
   if (pleaTo(facts, id, day) !== null) return BEGGED
-  if (lureOn(facts, day)?.by === id && sprungOn(facts, day) === null && bitesOn(facts, day).length > 0) return POUNCES
+  if (lureOn(facts, day)?.by === id && sprungOn(facts, day) === null && openBites(facts, day).length > 0) return POUNCES
   const near = peopleAtHand(facts, day)
   if (waiting.length > 0) {
     const isAtHand = [id, ...waiting.map((s) => s.speaker)].some((other) => near.includes(other))

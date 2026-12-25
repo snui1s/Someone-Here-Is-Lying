@@ -25,6 +25,8 @@ export function peopleIn(intent: SpeechIntent): PlayerId[] {
     intent.type === 'accuse' ? (intent.answers ?? null) : null,
     reason && 'with' in reason ? reason.with : null,
     reason && 'by' in reason ? reason.by : null,
+    reason?.kind === 'dragged_in' ? reason.whom : null,
+    reason?.kind === 'meant_you' ? reason.about : null,
   ]
   return [...new Set([...spokenOf(intent), ...aside.filter((id) => id !== null)])]
 }
