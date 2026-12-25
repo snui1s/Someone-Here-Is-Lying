@@ -1,5 +1,5 @@
 import type { PlayerId, Reason } from '../engine/types.ts'
-import { attackedBy, type Facts } from './facts.ts'
+import { attackedBy, pointsAt, type Facts } from './facts.ts'
 
 /** Attacks on one player in a day before it looks like an obsession. */
 const OBSESSED = 3
@@ -37,12 +37,14 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
     const { day, speaker } = lines[0]!
     const attacks: PlayerId[] = []
     const accused: PlayerId[] = []
+    const pointed: PlayerId[] = []
     const vouchedFor = new Set<PlayerId>()
     const pal = facts.friendOf.get(speaker)
     let shielded = false
     for (const { intent } of lines) {
       if (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'press') attacks.push(intent.target)
       if (intent.type === 'accuse') accused.push(intent.target)
+      if ('target' in intent && pointsAt(intent, intent.target)) pointed.push(intent.target)
       const friend = intent.type === 'defend' ? intent.target : intent.type === 'side' ? intent.with : null
       if (friend !== null) favours.set(speaker, (favours.get(speaker) ?? new Set()).add(friend))
       // Among friends it is no mystery why, so it is held against them in another way.
@@ -59,15 +61,19 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
     if (shielded) note(speaker, { kind: 'shielded', day, for: pal! })
     const [from] = accused
     const to = accused.at(-1)
-    if (from !== undefined && to !== undefined && from !== to) note(speaker, { kind: 'switched', day, from, to })
+    if (from !== undefined && to !== undefined && from !== to && pointed.indexOf(from) < pointed.indexOf(to)) note(speaker, { kind: 'switched', day, from, to })
     if (accused.length === 0 && dodged(facts, speaker, day)) note(speaker, { kind: 'dodged', day })
   }
 
-  for (const [id, friends] of favours) for (const friend of friends) if (friend !== facts.friendOf.get(id) && favours.get(friend)?.has(id)) note(id, { kind: 'cosy', with: friend })
+  for (const [id, friends] of favours) for (const friend of friends) if (friend !== facts.friendOf.get(id) && favours.get(friend)?.has(id) && !haveClashed(facts, id, friend)) note(id, { kind: 'cosy', with: friend })
   return habits
 }
 
-/** Asked an open question that day, and answered it. An open question only ever gets a vague answer. */
+/** Whether either of them has ever gone after the other. A mere question is no attack. */
+const haveClashed = (facts: Facts, a: PlayerId, b: PlayerId): boolean =>
+  facts.said.some(({ speaker, intent }) => intent.type !== 'question' && ((speaker === a && attackedBy(intent) === b) || (speaker === b && attackedBy(intent) === a)))
+
+/** Asked an open question that day, and gave an answer that names nobody. */
 function dodged(facts: Facts, id: PlayerId, day: number): boolean {
   const today = facts.said.filter((s) => s.day === day)
   const asked = today.findIndex((s) => s.intent.type === 'question' && s.intent.target === id && s.intent.reason.kind === 'gut')

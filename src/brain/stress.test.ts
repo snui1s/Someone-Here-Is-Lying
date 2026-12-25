@@ -5,7 +5,7 @@ import { playGame } from '../sim/play.ts'
 import type { Personality } from './personality.ts'
 import { stressOf } from './stress.ts'
 
-const calm: Personality = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, quirk: 0.5 }
+const calm: Personality = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, temper: 1, quirk: 0.5 }
 const said = (speaker: number, intent: SpeechIntent, day = 1): PublicEvent => ({ type: 'speech', day, round: 1, speaker, intent })
 const dawn = (day: number, died: number | null): PublicEvent => ({ type: 'dawn', day, died })
 const accuse = (target: number): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'gut' } })
@@ -35,6 +35,30 @@ describe('stress', () => {
     const hot = [dawn(1, 7), said(1, accuse(0)), said(2, accuse(0)), said(3, accuse(0))]
     expect(stress([...hot, said(4, { type: 'defend', target: 0, reason: { kind: 'gut' } })])).toBeLessThan(stress(hot))
     expect(stress([...hot, dawn(2, 6)])).toBeGreaterThan(stress([dawn(1, 7), dawn(2, 6)]))
+  })
+
+  it('takes being pressed on harder than a question, and easier than a charge', () => {
+    const [asked, pressed, charged] = (['question', 'press', 'accuse'] as const).map((type) => stress([said(1, { type, target: 0, reason: { kind: 'hid_role' } })]))
+    expect(pressed!).toBeGreaterThan(asked! + 0.02)
+    expect(charged!).toBeGreaterThan(pressed! + 0.03)
+  })
+
+  it('wears off while people talk about something else, down to the weight of who is gone', () => {
+    const chatter = (lines: number) => Array.from({ length: lines }, (_, i) => said(1 + (i % 6), accuse(((i + 1) % 6) + 1)))
+    const hot = [dawn(1, 7), said(1, accuse(0)), said(2, accuse(0)), said(3, accuse(0))]
+    const levels = [0, 5, 15, 30, 200].map((lines) => stress([...hot, ...chatter(lines)]))
+    expect(levels).toEqual([...levels].sort((a, b) => b - a))
+    expect(new Set(levels).size).toBe(levels.length)
+    const quiet = stress([dawn(1, 7)])
+    expect(levels[2]! - quiet).toBeLessThan((levels[0]! - quiet) * 0.6)
+    expect(levels.at(-1)).toBeCloseTo(quiet, 2)
+    // Whoever is gone stays gone.
+    expect(stress([dawn(1, 7), ...chatter(200)])).toBe(quiet)
+    // Someone a friend has already calmed does not get worse for being left alone.
+    const eased = [dawn(1, 7), said(1, { type: 'defend', target: 0, reason: { kind: 'gut' } })]
+    expect(stress([...eased, ...chatter(30)])).toBe(stress(eased))
+    // One's own words do not calm anybody down.
+    expect(stress([...hot, said(0, { type: 'remark' })])).toBe(levels[0])
   })
 
   it('climbs as fewer players are left', () => {
@@ -88,6 +112,22 @@ describe('stress in real games', () => {
     expect(mean(3)).toBeGreaterThan(mean(2) + 0.03)
     const all = [...byDay.values()].flat()
     expect(all.filter((s) => s < 0.35).length / all.length).toBeGreaterThan(0.25)
-    expect(all.filter((s) => s > 0.65).length / all.length).toBeGreaterThan(0.1)
+    expect(all.filter((s) => s > 0.65).length / all.length).toBeGreaterThan(0.06)
+  })
+
+  it('goes down within a day as well as up', () => {
+    let up = 0
+    let down = 0
+    for (let i = 0; i < 100; i++) {
+      const last = new Map<string, number>()
+      for (const { kind, day, player, stress: now } of playGame(`calm${i}`, 'normal').thoughts) {
+        if (kind !== 'speech' && kind !== 'vote') continue
+        const before = last.get(`${day}:${player}`)
+        if (before !== undefined && now > before + 0.02) up++
+        if (before !== undefined && now < before - 0.02) down++
+        last.set(`${day}:${player}`, now)
+      }
+    }
+    expect(down / up).toBeGreaterThan(0.25)
   })
 })

@@ -366,6 +366,21 @@ describe('voting the way an exposed wolf did', () => {
 })
 
 describe('taking sides over one role', () => {
+  it('goes against a claimant when a rival’s inspection is held against them, whatever is asked afterwards', () => {
+    const s = talk(resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: VICTIM, guard: GUARD, inspect: WOLF }), [
+      [SEER, { type: 'claim_result', night: 1, target: WOLF, isWolf: true }],
+      [WOLF, { type: 'claim_result', night: 1, target: SEER, isWolf: true }],
+      [ALLY, { type: 'accuse', target: WOLF, reason: { kind: 'seer_said', by: SEER } }],
+      [ALLY, { type: 'press', target: SEER, reason: { kind: 'dodged', day: 1 } }],
+      [DOUBTER, { type: 'accuse', target: WOLF, reason: { kind: 'seer_said', by: SEER } }],
+      [DOUBTER, { type: 'press', target: SEER, reason: { kind: 'hid_role' } }],
+    ])
+    for (const id of [ALLY, DOUBTER]) {
+      expect(stanceOn(facts(s), id, WOLF, 1)).toBe('against')
+      expect(stanceOn(facts(s), id, SEER, 1)).toBe('for')
+    }
+  })
+
   const claimsGuard = () => talk(resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: VICTIM, guard: GUARD, inspect: WOLF }), [
     [WOLF, { type: 'claim_role', role: 'bodyguard' }],
     [GUARD, { type: 'contest', target: WOLF, role: 'bodyguard' }],
@@ -554,7 +569,7 @@ describe('in whole games', () => {
       const today = past.filter((e): e is Speech => e.type === 'speech' && e.day === line.day)
       const stood = today.findLastIndex((e) => e.speaker === line.speaker && e.intent.type === 'defend' && e.intent.target === target)
       if (stood < 0) continue
-      const news = today.slice(stood + 1).some((e) => (e.intent.type === 'claim_result' && e.intent.target === target) || (e.speaker === target && e.intent.type !== 'deny') || ('target' in e.intent && e.intent.target === line.speaker && e.speaker === target))
+      const news = today.slice(stood + 1).some((e) => (e.intent.type === 'claim_result' && e.intent.target === target) || (e.speaker === target && (e.intent.type !== 'deny' || e.intent.slip !== undefined)) || ('target' in e.intent && e.intent.target === line.speaker && e.speaker === target))
       expect(news, JSON.stringify(line)).toBe(true)
     }
   })

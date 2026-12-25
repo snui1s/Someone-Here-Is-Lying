@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { decideBallot, decideNightTarget, decideRecount, decideSpeech, SHARP } from '../brain/decide.ts'
+import { decideBallot, decideNightTarget, decideRecount, decideSpeech } from '../brain/decide.ts'
 import { attackedBy, readFacts, strikes } from '../brain/facts.ts'
 import { hunt } from '../brain/hunt.ts'
-import { createPersonalities, type Personality } from '../brain/personality.ts'
+import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
+import { leaned, tableMoodOf } from '../brain/table.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, Mode, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
@@ -38,7 +39,7 @@ describe('wit', () => {
     expect(mean('easy')).toBeLessThan(mean('normal') - 0.1)
     expect(mean('normal')).toBeLessThan(mean('hard') - 0.1)
     const rng = createRng('p0', 'personality')
-    expect(createPersonalities('p0', 'normal')[0]!.boldness).toBe(rng())
+    expect(createPersonalities('p0', 'normal')[0]!.boldness).toBe(leaned(tableMoodOf('p0'), 'boldness', rng()))
   })
 
   it('says nothing about the role', () => {

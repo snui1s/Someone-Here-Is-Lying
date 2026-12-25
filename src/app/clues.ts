@@ -1,4 +1,4 @@
-import { claimedIn, mismatches, readFacts } from '../brain/facts.ts'
+import { claimedIn, mismatches, posedAfterBacking, readFacts } from '../brain/facts.ts'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PublicGame, Role } from '../engine/types.ts'
 
@@ -52,7 +52,10 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
       if (claims.length > 0) {
         const killed = deaths.find((d) => d.died === player && d.day > claims[0]!.day)
         add(`อ้างผลตรวจ ${claims.length} ครั้ง และไม่มีข้อไหนขัดกับเหตุการณ์ในเกม`, ...claims.map((c) => c.index))
-        if (killed) add(`เปิดตัวแล้วโดนฆ่าในคืนที่ ${killed.day} เหมือนหมาป่ากลัวคนนี้`, killed.index)
+        // Only the night right after speaking up is one on which the bodyguard was sure to be there, where there is one.
+        const waited = game.mode !== 'easy' && killed?.day === claims[0]!.day + 2 && deaths.find((d) => d.day === killed.day - 1 && d.died !== null)
+        if (killed && waited) add(`เปิดตัวแล้วรอดคืนที่ ${waited.day} ที่คนอื่นตาย แต่โดนฆ่าคืนที่ ${killed.day} เหมือนหมาป่ารอให้บอดี้การ์ดกันซ้ำไม่ได้`, waited.index, killed.index)
+        else if (killed) add(`เปิดตัวแล้วโดนฆ่าในคืนที่ ${killed.day} เหมือนหมาป่ากลัวคนนี้`, killed.index)
       }
       for (const wolf of pack) {
         const chased = own.filter((s) => s.intent.type === 'accuse' && s.intent.target === wolf)
@@ -63,6 +66,9 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
         add(`ออกตัวปกป้อง ${name(shielded.intent.target)} โดยไม่บอกเหตุผล เหมือนรู้อะไรมา`, shielded.index)
       }
     }
+
+    const backed = posedAfterBacking(speeches, player)
+    if (backed !== null && role !== 'seer') add(`อ้างเป็นผู้หยั่งรู้ ทั้งที่ก่อนหน้านั้นเคยเชื่อ ${name(backed)} ที่อ้างบทเดียวกัน`, claims[0]!.index)
 
     if (isWolf(role)) {
       const threat = own.find((s) => s.intent.type === 'threaten')

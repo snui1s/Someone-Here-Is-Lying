@@ -26,15 +26,18 @@ function secondNight(lines: readonly (readonly [PlayerId, SpeechIntent])[], firs
   const living = day.players.filter((p) => p.alive).map((p) => p.id)
   return resolveVote(endDiscussion(day), living.map((voter, i) => ({ voter, target: living[(i + 1) % living.length]! })))
 }
-const nights = (s: GameState, pack: readonly PlayerId[] = [WOLF, PACKMATE], n = 150) =>
+const nights = (s: GameState, pack: readonly PlayerId[] = [WOLF, PACKMATE], n = 150, wit?: number) =>
   Array.from({ length: n }, (_, i) =>
-    hunt(pack.map((id) => ({ view: playerView(s, id), personality: createPersonalities(`h${i}`, 'normal')[id]!, rng: createRng(`h${i}`, `kill:${id}`) }))),
+    hunt(pack.map((id) => {
+      const personality = createPersonalities(`h${i}`, 'normal')[id]!
+      return { view: playerView(s, id), personality: wit === undefined ? personality : { ...personality, wit }, rng: createRng(`h${i}`, `kill:${id}`) }
+    })),
   )
 
 describe('choosing whom to kill', () => {
-  it('goes for the one who claims to see, before anyone else', () => {
+  it('goes for the one who claims to see, before anyone else, unless the pack is sharp enough to wait', () => {
     const s = secondNight([[SEER, { type: 'claim_result', night: 1, target: A, isWolf: false }]])
-    expect(share(nights(s).map((h) => h.target === SEER))).toBeGreaterThan(0.95)
+    expect(share(nights(s, [WOLF, PACKMATE], 150, 0.3).map((h) => h.target === SEER))).toBeGreaterThan(0.95)
   })
 
   it('goes for a bodyguard who has come forward when there is no seer to fear', () => {
@@ -64,7 +67,7 @@ describe('choosing whom to kill', () => {
     for (const level of LEVELS) for (const { thoughts, state } of games(level)) for (const t of thoughts) if (t.kind === 'kill') expect(isWolf(state.players[t.target!]!.role)).toBe(false)
   })
 
-  it('hardly ever spares a living claimant to the seer role in real games', () => {
+  it('hardly ever spares a living claimant to the seer role in real games, but for the first night after they spoke up', () => {
     for (const level of LEVELS) {
       const picks = games(level).flatMap(({ state, thoughts }) =>
         thoughts.flatMap((t) => {
@@ -73,7 +76,8 @@ describe('choosing whom to kill', () => {
           const facts = readFacts({ ...publicGame(state), events: state.events.slice(0, at) })
           const gone = new Set([...facts.leftAt.keys()])
           const seers = [...facts.seerClaimers].filter((id) => !gone.has(id) && mayBeSeer(facts, id) && !isWolf(state.players[id]!.role))
-          return seers.length > 0 ? [seers.includes(t.target!)] : []
+          const mayWait = level !== 'easy' && seers.some((id) => facts.said[facts.held.get(id)?.since ?? -1]?.day === t.day - 1)
+          return seers.length > 0 && !mayWait ? [seers.includes(t.target!)] : []
         }),
       )
       expect(picks.length).toBeGreaterThan(50)

@@ -11,7 +11,8 @@ function games(level: Difficulty): PlayedGame[] {
   cache.set(level, known)
   return known
 }
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
+/** Everything said, apart from a gasp or a joke here and there: nobody takes those up. */
+const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
 const average = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length
 
 describe('voting out loud', () => {
@@ -102,7 +103,7 @@ describe('arguing', () => {
         const attacked = (by: number, on: number) =>
           today.some(({ speaker: who, intent: i }) =>
             who === by &&
-            (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || i.type === 'contest' || i.type === 'snap' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
+            (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || i.type === 'contest' || i.type === 'snap' || i.type === 'float' || i.type === 'spring' || i.type === 'unmask' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
               (i.type === 'claim_result' && i.rival === on) ||
               (i.type === 'side' && i.against === on)))
         if (intent.type === 'deny' && intent.accuser !== null) {
@@ -111,7 +112,7 @@ describe('arguing', () => {
           expect(attacked(intent.accuser, speaker) || exposed).toBe(true)
         }
         if (intent.type === 'press') expect(attacked(speaker, intent.target)).toBe(true)
-        if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && s.intent.type === 'deny' && (s.intent.accuser === speaker || s.intent.also?.includes(speaker)))).toBe(true)
+        if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && ((s.intent.type === 'deny' && (s.intent.accuser === speaker || s.intent.also?.includes(speaker))) || (s.intent.type === 'accuse' && s.intent.answers === speaker)))).toBe(true)
         if (intent.type === 'side') {
           expect(new Set([speaker, intent.with, intent.against]).size).toBe(3)
           expect(attacked(intent.with, intent.against) || attacked(intent.against, intent.with)).toBe(true)

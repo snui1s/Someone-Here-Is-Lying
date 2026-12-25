@@ -1,15 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from 'react'
-import type { PlayerId, Role } from '../engine/types.ts'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import type { PlayerId, Role, Vote } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
 import { Feed } from './Feed.tsx'
 import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
-import { Notebook, withGuess, type Notes } from './Notebook.tsx'
-import { Roster } from './Roster.tsx'
+import { MemberDialog } from './MemberDialog.tsx'
+import { Members } from './Members.tsx'
+import { withGuess, withText, type Notes } from './notes.ts'
+import { Poll } from './Poll.tsx'
 import { RoleList } from './RoleList.tsx'
 import { saveGame, type SavedGame } from './saved.ts'
 import { countRoles, type FeedItem, type Session } from './session.ts'
-import { StatsCard, useStatsCard } from './Stats.tsx'
 import { Web } from './Web.tsx'
 
 const SPEEDS = [
@@ -28,13 +29,6 @@ function readingTime(item: FeedItem): number {
 /** A name behind a bar counts as six letters. */
 const lengthOf = (words: readonly (string | null)[]) => words.reduce((sum, word) => sum + (word?.length ?? 6), 0)
 
-/** Which night or day it is, and how many are left to see the next one. */
-function momentOf(item: FeedItem, living: number): string {
-  if (item.kind === 'over') return `จบแล้ว เหลือ ${living} คน`
-  if (item.kind === 'meeting' || item.day === 0) return 'ก่อนเริ่มเกม'
-  return `${item.kind === 'whisper' ? 'คืนที่' : 'วันที่'} ${item.day} เหลือ ${living} คน`
-}
-
 /** How each player left, counting only what has been shown. */
 function departures(shown: readonly FeedItem[]): Map<PlayerId, string> {
   const out = new Map<PlayerId, string>()
@@ -44,6 +38,16 @@ function departures(shown: readonly FeedItem[]): Map<PlayerId, string> {
     if (item.kind === 'drag') out.set(item.victim, `โดนลากไปวันที่ ${item.day}`)
   }
   return out
+}
+
+/** Votes declared so far in a poll that is still open. */
+function openVotes(shown: readonly FeedItem[]): Vote[] {
+  const votes = new Map<PlayerId, PlayerId>()
+  for (const item of shown) {
+    if (item.kind === 'vote') votes.clear()
+    if (item.kind === 'speech' && item.vote !== null) votes.set(item.speaker, item.vote)
+  }
+  return [...votes].map(([voter, target]) => ({ voter, target }))
 }
 
 function complaintAbout(guesses: Notes['guesses'], roleCounts: Session['roleCounts']): string | null {
@@ -57,23 +61,28 @@ function complaintAbout(guesses: Notes['guesses'], roleCounts: Session['roleCoun
   return wrong.length > 0 ? `จำนวนบทยังไม่ตรง: ${wrong.join(', ')}` : null
 }
 
-const TiesIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 5 5 18h14Z" />
-    <circle cx="12" cy="5" r="2.5" />
-    <circle cx="5" cy="18" r="2.5" />
-    <circle cx="19" cy="18" r="2.5" />
-  </svg>
-)
+/** How long the three dots show before a message lands, in milliseconds. */
+const TYPING_FOR = 700
 
-/** Where the notebook has room beside the game. The same width is written out in app.css. */
-const WIDE = '(min-width: 60rem)'
+/** Where a panel has room beside the chat. The same width is written out in app.css. */
+const WIDE = '(min-width: 67.5rem)'
 const onWidth = (changed: () => void) => {
   const query = window.matchMedia?.(WIDE)
   query?.addEventListener('change', changed)
   return () => query?.removeEventListener('change', changed)
 }
 const useWide = () => useSyncExternalStore(onWidth, () => window.matchMedia?.(WIDE).matches ?? false)
+
+/** Starts the chat where it was before it grew and lets the stylesheet bring it to rest, so the new message pushes the old ones up. */
+function rollIn(list: HTMLElement, moved: number) {
+  const stillToGo = new DOMMatrixReadOnly(getComputedStyle(list).transform).f
+  list.style.transition = 'none'
+  list.style.transform = `translateY(${moved + stillToGo}px)`
+  // Reading the layout makes the browser take this in as the start.
+  list.getBoundingClientRect()
+  list.style.transition = ''
+  list.style.transform = ''
+}
 
 interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
@@ -89,31 +98,35 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const [count, setCount] = useState(saved ? Math.min(saved.count, feed.length) : 1)
   const [playing, setPlaying] = useState(saved === null)
   const [speed, setSpeed] = useState(1)
-  const [tab, setTab] = useState<'feed' | 'notebook'>('feed')
-  /** The web of ties. It lies over the notebook on a wide screen, and over the game on a small one. */
-  const [webOpen, setWebOpen] = useState(false)
-  const webButton = useRef<HTMLButtonElement>(null)
   const wide = useWide()
+  /** What was opened from the top. It lies beside the chat on a wide screen, and over it on a small one. */
+  const [panel, setPanel] = useState<'web' | 'powers' | null>(null)
+  const panelButton = useRef<HTMLButtonElement>(null)
   const [notes, setNotes] = useState<Notes>(
     saved?.notes ?? { guesses: players.map(() => null), texts: players.map(() => '') },
   )
-  const [dialog, setDialog] = useState<'submit' | 'leave' | 'roles' | null>(null)
-  /** Only wide screens show the notebook beside the game, so only they can fold it. */
-  const [notebookOpen, setNotebookOpen] = useState(true)
+  const [dialog, setDialog] = useState<'submit' | 'leave' | null>(null)
+  const [opened, setOpened] = useState<PlayerId | null>(null)
   const [complaint, setComplaint] = useState<string | null>(null)
 
   const shown = feed.slice(0, count)
   const over = count === feed.length
   const out = departures(shown)
   const now = shown.at(-1)!
-  const { opened, controls: stats } = useStatsCard()
-  const running = playing && !over && dialog === null
+  const votes = openVotes(shown)
+  // A dialog covers the chat, so the game waits.
+  const running = playing && !over && dialog === null && opened === null
+
+  const wait = readingTime(now) * SPEEDS[speed]!.factor
+  // At high speed the dots would only flicker.
+  const next = running && wait > 2 * TYPING_FOR ? feed[count]! : null
+  const typing = next?.kind === 'speech' ? next.speaker : null
 
   useEffect(() => {
     if (!running) return
-    const timer = setTimeout(() => setCount((n) => n + 1), readingTime(feed[count - 1]!) * SPEEDS[speed]!.factor)
+    const timer = setTimeout(() => setCount((n) => n + 1), wait)
     return () => clearTimeout(timer)
-  }, [running, count, speed, feed])
+  }, [running, count, wait])
 
   useEffect(() => {
     saveGame({ seed: session.seed, difficulty: session.difficulty, count, notes })
@@ -129,12 +142,23 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     following.current = true
     setReadTo(null)
   }
+  /** At night only the wolves are writing, so the chat turns into theirs, unless the viewer is reading back. */
+  const night = now.kind === 'whisper' && readTo === null
+  const tonight = night ? feed.findIndex((item) => item.kind === 'whisper' && item.day === now.day) : 0
+  const roll = useRef<HTMLDivElement>(null)
+  const rolledTo = useRef(count)
   useLayoutEffect(() => {
-    const box = scroller.current
-    if (box && following.current) box.scrollTop = box.scrollHeight
-  }, [count, tab, webOpen])
+    const box = scroller.current!
+    if (!following.current) return
+    const from = box.scrollTop
+    box.scrollTop = box.scrollHeight
+    const moved = box.scrollTop - from
+    // Only a new message rolls in. Opening the chat again lands at the end at once.
+    if (rolledTo.current !== count && moved > 0 && moved < box.clientHeight) rollIn(roll.current!, moved)
+    rolledTo.current = count
+  }, [count, panel, night])
 
-  // The playback buttons disappear at the end. Catch the focus they held, but never take it from the notebook.
+  // The playback buttons disappear at the end. Catch the focus they held, but never take it from anything else.
   const closing = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
     if (over && document.activeElement === document.body) closing.current?.focus()
@@ -145,36 +169,27 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     setComplaint(null)
   }
 
-  const showTab = (next: typeof tab) => {
-    setTab(next)
-    setWebOpen(false)
-  }
-  const toggleWeb = () => {
-    // On a small screen it covers the game, so the game waits.
-    if (!webOpen && !wide) setPlaying(false)
-    setWebOpen(!webOpen)
-  }
-  const closeWeb = () => {
-    setWebOpen(false)
-    webButton.current?.focus()
+  const toggle = (which: 'web' | 'powers') => ({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
+    panelButton.current = currentTarget
+    // On a small screen it covers the chat, so the game waits.
+    if (panel !== which && !wide) setPlaying(false)
+    setPanel(panel === which ? null : which)
   }
   const closeOnEscape = ({ key }: KeyboardEvent) => {
-    if (key === 'Escape' && webOpen) closeWeb()
+    if (key !== 'Escape' || panel === null) return
+    setPanel(null)
+    panelButton.current!.focus()
   }
 
   const trySubmit = () => {
     const problem = complaintAbout(notes.guesses, roleCounts)
     setComplaint(problem)
-    if (problem) {
-      showTab('notebook')
-      setNotebookOpen(true)
-    } else setDialog('submit')
+    if (!problem) setDialog('submit')
   }
 
-  // On small screens the notebook and the web hide the game, so moving it on also brings it back into view.
+  // On small screens a panel hides the chat, so moving the game on also brings it back into view.
   const backToGame = () => {
-    setTab('feed')
-    if (!wide) setWebOpen(false)
+    if (!wide) setPanel(null)
   }
   const togglePlaying = () => {
     if (!playing) backToGame()
@@ -185,72 +200,79 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     follow()
     setCount((n) => Math.min(n + 1, feed.length))
   }
+  const stepBack = () => {
+    backToGame()
+    follow()
+    setPlaying(false)
+    setCount((n) => Math.max(n - 1, 1))
+  }
+  const placed = countRoles(notes.guesses)
 
   return (
     <main className="watch-frame">
-      <div className="watch" data-tab={tab} data-notebook={notebookOpen ? 'open' : 'folded'} data-web={webOpen || undefined}>
+      <div className="watch" data-night={night || undefined} data-panel={panel ?? undefined}>
         <header className="watch-head">
-          <h1 ref={headingRef} tabIndex={-1}>ใครคือหมาป่า</h1>
-          <p className="case-id">
-            <b>{momentOf(now, players.length - out.size)}</b> <span className="level-tag">{DIFFICULTY_LABEL[session.difficulty]}</span> <span>รหัส {session.seed}</span>
-          </p>
-          <button ref={webButton} className="button web-button" type="button" aria-expanded={webOpen} onClick={toggleWeb} onKeyDown={closeOnEscape}>
-            <TiesIcon />
+          <div className="stack" aria-hidden="true">
+            {players.slice(-3).map(({ id }) => (
+              <Avatar key={id} id={id} />
+            ))}
+          </div>
+          <div className="room">
+            <h1 ref={headingRef} tabIndex={-1}>{night ? 'กลุ่มลับ' : `แก๊งหมู่บ้าน (${players.length - out.size})`}</h1>{' '}
+            <p>รหัส {session.seed}</p>
+          </div>
+          <button className="button" type="button" aria-label="พลังของแต่ละบท" aria-pressed={panel === 'powers'} onClick={toggle('powers')} onKeyDown={closeOnEscape}>
+            พลัง<span className="long">ของแต่ละบท</span>
+          </button>
+          <button className="button" type="button" aria-pressed={panel === 'web'} onClick={toggle('web')} onKeyDown={closeOnEscape}>
             สายใย
           </button>
-          <button className="button quiet" type="button" onClick={() => setDialog('leave')}>
+          <button className="button" type="button" onClick={() => setDialog('leave')}>
             เลิกดู
           </button>
         </header>
-        {webOpen && (
-          <div className="web-pane" onKeyDown={closeOnEscape}>
-            <Web players={players} friends={friends} departures={out} ties={session.ties(count)} onClose={closeWeb} />
-          </div>
-        )}
 
-        <Roster
+        <Members
           players={players}
-          roleCounts={roleCounts}
           departures={out}
           speaker={now.kind === 'speech' ? now.speaker : null}
-          guesses={notes.guesses}
-          onGuess={(id, role) => changeNotes(withGuess(notes, id, role))}
-          stats={stats}
+          notes={notes}
+          onOpen={setOpened}
         />
 
-        <div className="tabs" role="group" aria-label="เลือกหน้าที่จะดู">
-          <button type="button" aria-pressed={tab === 'feed' && !webOpen} onClick={() => showTab('feed')}>
-            เหตุการณ์
-          </button>
-          <button
-            type="button"
-            aria-pressed={tab === 'notebook' && !webOpen}
-            onClick={() => {
-              showTab('notebook')
-              // These tabs exist only on small screens, where the notebook covers the game.
-              setPlaying(false)
-            }}
-          >
-            สมุดจด
-          </button>
-        </div>
-
         <div
-          className="feed-pane"
+          className="wall"
           ref={scroller}
           tabIndex={0}
-          aria-label="เหตุการณ์ในเกม"
+          aria-label="แชท"
           role="region"
           onScroll={(event) => {
             const box = event.currentTarget
-            // A hidden pane has no height, so its position says nothing.
-            if (box.clientHeight === 0) return
+            // A hidden wall has no height, so its position says nothing. A night is short and always followed.
+            if (box.clientHeight === 0 || night) return
             following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80
             setReadTo((old) => (following.current ? null : (old ?? count)))
           }}
         >
-          <Feed items={shown} players={players} friends={friends} stats={stats} />
+          <div className="talk">
+            <div className="talk-roll" ref={roll}>
+              <Feed items={shown} from={tonight} players={players} onOpen={setOpened} />
+              {typing !== null && (
+                <p key={count} className="typing" aria-hidden="true" style={{ animationDelay: `${wait - TYPING_FOR}ms` }}>
+                  <i />
+                  <i />
+                  <i />
+                  {players[typing]!.name}กำลังพิมพ์
+                </p>
+              )}
+            </div>
+          </div>
         </div>
+        {votes.length > 0 && (
+          <section className="pin" aria-label="โหวตตอนนี้">
+            <Poll votes={votes} players={players} />
+          </section>
+        )}
         {unread > 0 && (
           <button
             className="button unread"
@@ -262,41 +284,51 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
               box.focus({ preventScroll: true })
             }}
           >
-            ↓ เหตุการณ์ใหม่ {unread} รายการ
+            ข้อความใหม่ {unread}
           </button>
         )}
 
-        <button
-          className="fold"
-          type="button"
-          aria-label={notebookOpen ? 'ซ่อนสมุดจด' : 'เปิดสมุดจด'}
-          aria-expanded={notebookOpen}
-          aria-controls="notebook"
-          onClick={() => setNotebookOpen(!notebookOpen)}
-        >
-          <svg viewBox="0 0 12 24" aria-hidden="true">
-            <path d="m3 5 6 7-6 7" />
-          </svg>
-        </button>
-        <div className="notebook-pane" id="notebook">
-          <Notebook
-            players={players}
-            roleCounts={roleCounts}
-            departures={out}
-            notes={notes}
-            complaint={complaint}
-            onChange={changeNotes}
-            onShowRoles={() => setDialog('roles')}
-            stats={stats}
-          />
-        </div>
+        <aside className="side" onKeyDown={closeOnEscape}>
+          {panel === 'web' ? (
+            <Web players={players} friends={friends} departures={out} ties={session.ties(count)} />
+          ) : panel === 'powers' ? (
+            <section className="powers">
+              <h2>พลังของแต่ละบท</h2>
+              <RoleList counts={roleCounts} />
+            </section>
+          ) : (
+            <>
+              <section>
+                <h2>โหวตเชิญออก</h2>
+                {votes.length > 0 ? <Poll votes={votes} players={players} /> : <p>ยังไม่เปิดโหวต</p>}
+              </section>
+              <section>
+                <h2>บทที่ยังไม่ได้ทาย</h2>
+                <dl className="left">
+                  {ROLE_ORDER.filter((role) => roleCounts[role] > 0).map((role) => (
+                    <div key={role}>
+                      <dt>{ROLE_LABEL[role]}</dt>
+                      <dd>{placed[role] > roleCounts[role] ? `เกิน ${placed[role] - roleCounts[role]}` : roleCounts[role] - placed[role]}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            </>
+          )}
+        </aside>
 
         <footer className="controls">
           {over ? (
             <>
-              <p ref={closing} tabIndex={-1}>
-                เกมจบแล้ว ย้อนอ่านได้ทั้งหมด แปะบทให้ครบ {players.length} คนแล้วส่งคำตอบ
-              </p>
+              {complaint ? (
+                <p className="complaint" role="alert">
+                  {complaint}
+                </p>
+              ) : (
+                <p ref={closing} tabIndex={-1}>
+                  เกมจบแล้ว แตะชื่อเพื่อทายบท
+                </p>
+              )}
               {/* The key stops React from turning the focused "next" button into this one. */}
               <button key="submit" className="button primary" type="button" onClick={trySubmit}>
                 ส่งคำตอบ
@@ -307,11 +339,14 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
               <button className="button primary" type="button" onClick={togglePlaying}>
                 {playing ? 'หยุด' : 'เล่นต่อ'}
               </button>
+              <button className="button" type="button" aria-label="ย้อนหนึ่งข้อความ" onClick={stepBack}>
+                ย้อน
+              </button>
               <button className="button" type="button" onClick={showNext}>
                 ถัดไป
               </button>
               <fieldset className="speeds">
-                <legend>ความเร็ว</legend>
+                <legend className="unseen">ความเร็ว</legend>
                 {SPEEDS.map(({ label }, index) => (
                   <label key={label}>
                     <input type="radio" name="speed" checked={speed === index} onChange={() => setSpeed(index)} />
@@ -343,30 +378,24 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             </div>
           </Dialog>
         )}
-        {opened && (
-          <StatsCard
-            key={opened.id}
-            anchor={opened.anchor}
-            controls={stats}
-            player={players[opened.id]!}
-            stress={session.stress[count - 1]![opened.id]!}
-            friend={friends.find((pair) => pair.includes(opened.id))?.flatMap((id) => (id === opened.id ? [] : [players[id]!.name]))[0]}
-            departure={out.get(opened.id)}
+        {opened !== null && (
+          <MemberDialog
+            player={players[opened]!}
+            stress={session.stress[count - 1]![opened]!}
+            friend={friends.find((pair) => pair.includes(opened))?.flatMap((id) => (id === opened ? [] : [players[id]!.name]))[0]}
+            departure={out.get(opened)}
+            roleCounts={roleCounts}
+            notes={notes}
+            onGuess={(role) => changeNotes(withGuess(notes, opened, role))}
+            onNote={(text) => changeNotes(withText(notes, opened, text))}
+            onClose={() => setOpened(null)}
           />
-        )}
-        {dialog === 'roles' && (
-          <Dialog title="พลังของแต่ละบท" onClose={() => setDialog(null)}>
-            <RoleList counts={roleCounts} />
-            <div className="dialog-actions">
-              <button className="button primary" type="button" onClick={() => setDialog(null)}>
-                กลับไปดูเกม
-              </button>
-            </div>
-          </Dialog>
         )}
         {dialog === 'leave' && (
           <Dialog title="เลิกดูเกมนี้ใช่ไหม" onClose={() => setDialog(null)}>
-            <p>โน้ตและบทที่แปะไว้จะหายไป</p>
+            <p>
+              โน้ตและบทที่แปะไว้จะหายไป เกมนี้ระดับ{DIFFICULTY_LABEL[session.difficulty]} รหัส {session.seed}
+            </p>
             <div className="dialog-actions">
               <button className="button" type="button" onClick={() => setDialog(null)}>
                 ดูต่อ

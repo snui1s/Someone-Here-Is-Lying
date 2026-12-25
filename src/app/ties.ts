@@ -31,10 +31,13 @@ function shiftsOf(intent: SpeechIntent): readonly Shift[] {
       return [[intent.target, 'doubt', intent.reason.kind === 'gut' || intent.reason.kind === 'friend' ? 0.15 : 0.5]]
     case 'press':
     case 'dispute':
+    case 'float':
       return [[intent.target, 'doubt', 0.7]]
     case 'contest':
     case 'snap':
     case 'threaten':
+    case 'spring':
+    case 'unmask':
       return [[intent.target, 'doubt', 1]]
     case 'refuse':
       return [[intent.target, 'doubt', 0.6]]

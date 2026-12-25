@@ -1,64 +1,64 @@
 {
   "skills": {
     "audit-code": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "858da02408730cbbb3eddfc3e08f38cfce0901faa80d66427c1aad1cfd2ab3bd",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "6c243c71e5463a6b8cb847f4dda924ab8ed128698f4583425729dd61fc415b26",
       "skillPath": "skills/audit-code/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "backend-fastapi": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "36c655cd10f66436f9457ef8c8f64bcbf9b1bf20002b4ee76d81f8b5a42630f4",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "2902ff0361931cf8495385d974c3ce8d04fe6db8a0cbc474c05b15dea8212b46",
       "skillPath": "skills/backend-fastapi/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "cut-code": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "0da1e9f0b8584665b4a360db170056c76e84b6665cc5ed7628e2bf7614f7c130",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "face1d9f4ebe1b877bf3c9198f782e2844b71da031655a32e3830d8372dcf6a3",
       "skillPath": "skills/cut-code/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "frontend-nextjs": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "9dee482516b136c3142f335bf5d16ff520dad028b805ed9900a9e370d785d824",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "dfc093209d18e2a62d654b923d92a651fbf7ebeb315d562feae38fa8451c5d50",
       "skillPath": "skills/frontend-nextjs/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "frontend-react": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "bbef62e1db1c30b5c749ad4baae6f5ee0eda91f1f4a8f10a4de40a4c1cbbae02",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "a1d88489e74bfd9eae87d13b86aaca7c4286de065fb028e5c0f4851dbd728327",
       "skillPath": "skills/frontend-react/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "no-shortcuts": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "93656745b8b8f2a26827ac406861376144fcbc7911b2c59b697976c6a7b41ab6",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "b434e0b09d43a7179f4ea9de9fcb19a8b214bb55a552eb7230303409803bbe5f",
       "skillPath": "skills/no-shortcuts/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "quickstart": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "49ad3df5a8a8604f312754db866bdeeb4d21cb9b008083d7766fb5f61c4576a6",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "32c9ce4561f5f15c1fc0d8d5d1c84f182f0e23fe3803e03f1363cf6ad8c3bf29",
       "skillPath": "skills/quickstart/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "setup-guardrails": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "3bceb048e9f5776a9ee3b1635683f3140e7ea566c523a4bbe8239663aeb6ceb8",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "6179b77ebfbbd0fe8e90ecbfbce47f140c2e30c802d5893beb03b4b419fb222f",
       "skillPath": "skills/setup-guardrails/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"
     },
     "ui-design": {
-      "commit": "98c2d2166b4afc196cb5a91a4601e76fab5094a5",
-      "computedHash": "b34731bd34737696fcec3d726ab79f5ba24344dc3a5681cf9b0932ffe9a03016",
+      "commit": "cf3506493bef2d4bead8923bafc31c436fa2979d",
+      "computedHash": "0265c8e92ee47f31df529e4bcc8a14ac72f9b9c195ea8be1407169d0283b5ea7",
       "skillPath": "skills/ui-design/SKILL.md",
       "source": "snui1s/NoCorners",
       "sourceType": "github"

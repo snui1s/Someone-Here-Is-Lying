@@ -23,8 +23,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@fontsource-variable/noto-sans-thai": "^5.3.1",
-    "@fontsource/chonburi": "^5.3.1",
+    "@fontsource-variable/anuphan": "^5.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

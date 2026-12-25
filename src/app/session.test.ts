@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Difficulty, Role } from '../engine/types.ts'
 import { curate } from '../sim/curate.ts'
+import { doubtsOf } from './doubt.ts'
 import { openCase, type Session } from './session.ts'
 import { tiesOf } from './ties.ts'
 
@@ -39,6 +40,39 @@ describe('before the answer', () => {
 
   it('reports a search that found nothing', () => {
     expect(openCase('one', 'normal', 0)).toEqual({ found: false, attempts: 0 })
+  })
+})
+
+describe('a line that answers an earlier one', () => {
+  it('quotes what that person said shortly before on the same day, and only when others spoke in between', () => {
+    const quoted = ['one', 'two', 'three'].flatMap((seed) => {
+      const { feed } = open(seed)
+      return feed.flatMap((item, index) => (item.kind === 'speech' && item.answers ? [{ item, answers: item.answers, before: feed.slice(0, index) }] : []))
+    })
+    expect(quoted.length).toBeGreaterThan(0)
+    for (const { item, answers, before } of quoted) {
+      expect(answers.speaker).not.toBe(item.speaker)
+      expect(before.at(-1)).not.toMatchObject({ speaker: answers.speaker })
+      expect(before.slice(-6)).toContainEqual(expect.objectContaining({ kind: 'speech', day: item.day, speaker: answers.speaker, text: answers.text }))
+    }
+  })
+})
+
+describe('the mark on a line that casts doubt', () => {
+  it('is what everyone has heard so far, and gives away nothing but whom and how much', () => {
+    for (const seed of ['one', 'two', 'three']) {
+      const lines = open(seed).feed.flatMap((item) => (item.kind === 'speech' ? [item] : []))
+      const { events } = truthOf(seed).state
+      const expected = doubtsOf(events).filter((_, index) => events[index]!.type === 'speech')
+      expect(lines.map((line) => line.doubts)).toEqual(expected)
+      expect(lines.some((line) => line.doubts)).toBe(true)
+      for (const { doubts, vote, speaker } of lines) {
+        if (doubts === null) continue
+        expect(Object.keys(doubts).sort()).toEqual(['level', 'target'])
+        expect(vote).toBeNull()
+        expect(doubts.target).not.toBe(speaker)
+      }
+    }
   })
 })
 
@@ -128,7 +162,8 @@ describe('last words', () => {
         named++
         const { day } = game.state.events[event]!
         const killer = game.thoughts.find((t) => t.kind === 'kill' && t.day === day)!.player
-        const title = speaker !== 1 ? '' : killer === 9 ? 'ป้า' : 'พี่'
+        // Everyone calls the one their aunt, and the youngest calls the rest by their seniority.
+        const title = killer === 9 ? 'ป้า' : speaker === 1 ? 'พี่' : ''
         expect(told[index]).toBe(words.map((word) => word ?? title + game.state.players[killer]!.name).join(''))
       })
     }

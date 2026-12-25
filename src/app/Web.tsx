@@ -10,14 +10,13 @@ interface Props {
   departures: ReadonlyMap<PlayerId, string>
   /** As of what has been shown. */
   ties: readonly Tie[]
-  onClose: () => void
 }
 
 const SIZE = 360
 const MIDDLE = SIZE / 2
 const REACH = 138
-/** Threads stop short of the faces. */
-const FACE = 25
+/** Threads lie over the faces and end just inside their edge. */
+const FACE = 18
 /** How many of the strongest ties are put into words when nobody is picked. */
 const TOP = 4
 
@@ -36,13 +35,13 @@ const seatOf = (id: PlayerId, count: number): Point => {
 /** From one face to another, bent to its own right so that there and back do not overlap. */
 function threadPath(a: Point, b: Point, bend: number): string {
   const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const [start, end] = [toward(a, b, FACE / length), toward(b, a, (FACE + 3) / length)]
+  const [start, end] = [toward(a, b, FACE / length), toward(b, a, FACE / length)]
   const half = toward(a, b, 0.5)
   const control: Point = [half[0] - ((b[1] - a[1]) / length) * bend, half[1] + ((b[0] - a[0]) / length) * bend]
   return `M${at(start)} Q${at(control)} ${at(end)}`
 }
 
-export function Web({ players, friends, departures, ties, onClose }: Props) {
+export function Web({ players, friends, departures, ties }: Props) {
   const [picked, setPicked] = useState<PlayerId | null>(null)
   const name = (id: PlayerId) => players[id]!.name
   const seats = players.map(({ id }) => seatOf(id, players.length))
@@ -55,14 +54,7 @@ export function Web({ players, friends, departures, ties, onClose }: Props) {
 
   return (
     <section className="web">
-      <div className="web-head">
-        <h2>สายใยความสัมพันธ์</h2>
-        <button className="button quiet" type="button" aria-label="ปิดสายใย" onClick={onClose}>
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path d="m3 3 10 10M13 3 3 13" />
-          </svg>
-        </button>
-      </div>
+      <h2>สายใยความสัมพันธ์</h2>
       <p className="web-note">มาจากคำพูดและโหวตที่ทุกคนได้ยิน ไม่ใช่ความคิดจริงของใคร</p>
       <div className="web-board">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
@@ -101,6 +93,8 @@ export function Web({ players, friends, departures, ties, onClose }: Props) {
             key={id}
             className="web-face"
             type="button"
+            // Away from the middle, where the threads run.
+            data-name={seats[id]![1] < MIDDLE ? 'above' : 'below'}
             aria-label={`ดูเส้นของ ${name(id)}`}
             aria-pressed={picked === id}
             style={{ left: `${(seats[id]![0] / SIZE) * 100}%`, top: `${(seats[id]![1] / SIZE) * 100}%` }}

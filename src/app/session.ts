@@ -1,11 +1,14 @@
 import type { Personality } from '../brain/personality.ts'
 import { stressOf } from '../brain/stress.ts'
+import { peopleIn, spokenOf } from '../brain/thread.ts'
 import { publicGame, ROLE_SETS } from '../engine/game.ts'
-import type { Difficulty, FriendPair, PlayerId, Role, Round, Vote, Winner } from '../engine/types.ts'
+import type { Difficulty, FriendPair, PlayerId, Role, Round, SpeechIntent, Vote, Winner } from '../engine/types.ts'
 import { curate, MAX_ATTEMPTS } from '../sim/curate.ts'
 import type { PlayedGame, Thought } from '../sim/play.ts'
 import { callsThem } from '../speech/voices.ts'
 import { findClues, type Clue } from './clues.ts'
+import { duelsOf, type Duel } from './duel.ts'
+import { doubtsOf, type Doubt } from './doubt.ts'
 import { tiesOf, type Tie } from './ties.ts'
 
 /** What someone said as they left. Null stands where a name was, and must never be filled in here. */
@@ -23,11 +26,15 @@ export type FeedItem =
       readonly round: Round
       readonly speaker: PlayerId
       readonly text: string
+      /** The earlier line this one answers, when others have spoken in between. */
+      readonly answers: { readonly speaker: PlayerId; readonly text: string } | null
       readonly vote: PlayerId | null
       /** Percentage points of stress gained since the speaker last spoke. Zero when it fell. */
       readonly rise: number
       /** Lost control with this line. */
       readonly snapped: boolean
+      /** Whom this line casts suspicion on, as everyone could tell when it was said. */
+      readonly doubts: Doubt | null
     }
   | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null; readonly guilty: boolean | null; readonly lastWords: LastWords }
   | { readonly kind: 'drag'; readonly day: number; readonly by: PlayerId; readonly victim: PlayerId; readonly lastWords: LastWords }
@@ -55,6 +62,7 @@ export interface Reveal {
   readonly roles: readonly Role[]
   readonly guess: readonly Role[]
   readonly clues: readonly Clue[]
+  readonly duels: readonly Duel[]
   readonly timeline: readonly TimelineEntry[]
   /** The night chat with its names back in. */
   readonly chat: readonly { readonly day: number; readonly by: PlayerId; readonly text: string }[]
@@ -170,8 +178,27 @@ function stressLevels({ state, personalities }: PlayedGame): number[][] {
   return rows
 }
 
+interface Said {
+  readonly day: number
+  readonly speaker: PlayerId
+  readonly intent: SpeechIntent
+  readonly text: string
+}
+/** Further back than this many lines, the chat has moved on. */
+const REACH = 6
+
+/** The line that `now` answers: by someone it speaks to, and about the one who answers. Null when that is plain from the line right above. */
+function answeredBy(before: readonly Said[], { day, speaker, intent }: Omit<Said, 'text'>): Said | null {
+  if (intent.type === 'vote') return null
+  const to = [...spokenOf(intent), ...(intent.type === 'accuse' && intent.answers !== undefined ? [intent.answers] : [])]
+  const recent = before.slice(-REACH).filter((line) => line.day === day)
+  if (recent.length === 0 || to.includes(recent.at(-1)!.speaker)) return null
+  return recent.findLast((line) => to.includes(line.speaker) && peopleIn(line.intent).includes(speaker)) ?? null
+}
+
 function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (readonly number[])[]): FeedItem[] {
-  let line = 0
+  const said: Said[] = []
+  const doubts = doubtsOf(state.events)
   const lastSpoke = new Map<PlayerId, number>()
   const riseOf = (speaker: PlayerId, now: number) => {
     const before = lastSpoke.get(speaker) ?? 0
@@ -183,17 +210,23 @@ function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (reado
     switch (event.type) {
       case 'dawn':
         return { kind: 'dawn', day: event.day, died: event.died, lastWords: wordsAt(index) }
-      case 'speech':
+      case 'speech': {
+        const { text } = lines[said.length]!
+        const answered = answeredBy(said, event)
+        said.push({ day: event.day, speaker: event.speaker, intent: event.intent, text })
         return {
           kind: 'speech',
           day: event.day,
           round: event.round,
           speaker: event.speaker,
-          text: lines[line++]!.text,
+          text,
+          answers: answered && { speaker: answered.speaker, text: answered.text },
           vote: event.intent.type === 'vote' ? event.intent.target : null,
           snapped: event.intent.type === 'snap',
+          doubts: doubts[index] ?? null,
           rise: riseOf(event.speaker, stress[index + 1]![event.speaker]!),
         }
+      }
       case 'vote':
         return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated, guilty: event.wolf, lastWords: wordsAt(index) }
       case 'drag':
@@ -209,7 +242,7 @@ function revealOf(game: PlayedGame, guess: readonly Role[]): Reveal {
   const roles = state.players.map((p) => p.role)
   const correct = roles.filter((role, id) => role === guess[id]).length
   const clues = findClues(publicGame(state), roles)
-  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, timeline: timelineOf(game, clues), chat: chatOf(game) }
+  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, duels: duelsOf(game), timeline: timelineOf(game, clues), chat: chatOf(game) }
 }
 
 const chatOf = ({ state, whispers }: PlayedGame): Reveal['chat'] =>

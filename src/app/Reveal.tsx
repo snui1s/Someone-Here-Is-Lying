@@ -1,8 +1,8 @@
 import { useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
-import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
+import type { Beat, Duel } from './duel.ts'
+import { DIFFICULTY_LABEL, moodOf, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
 import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
-import { moodOf } from './Stats.tsx'
 
 interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
@@ -31,22 +31,24 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   return (
     <main className="reveal">
       <header>
-        <p className="score">
-          ถูก {reveal.correct}<span> จาก {players.length}</span>
-        </p>
-        <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : 'ยังจับไม่หมด'}</h1>
-        <p>
-          ในเกมนี้ <strong>{WINNER_LABEL[reveal.winner]}ชนะ</strong> · ระดับ{DIFFICULTY_LABEL[session.difficulty]} · รหัส {session.seed}
-        </p>
-        <div className="reveal-actions">
-          <button className="button primary" type="button" onClick={onRestart}>
-            เล่นเกมใหม่
-          </button>
-          <button className="button" type="button" onClick={copySeed}>
-            คัดลอกรหัส
-          </button>
+        <div className="reveal-head">
+          <p className="score">
+            ถูก {reveal.correct}<span> จาก {players.length}</span>
+          </p>
+          <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : 'ยังจับไม่หมด'}</h1>
+          <p>
+            ในเกมนี้ <strong>{WINNER_LABEL[reveal.winner]}ชนะ</strong> · ระดับ{DIFFICULTY_LABEL[session.difficulty]} · รหัส {session.seed}
+          </p>
+          <div className="reveal-actions">
+            <button className="button primary" type="button" onClick={onRestart}>
+              เล่นเกมใหม่
+            </button>
+            <button className="button" type="button" onClick={copySeed}>
+              คัดลอกรหัส
+            </button>
+          </div>
+          <p role="status">{copyStatus}</p>
         </div>
-        <p role="status">{copyStatus}</p>
       </header>
 
       <section>
@@ -78,6 +80,37 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
         </table>
       </section>
 
+      {reveal.duels.length > 0 && (
+        <section>
+          <h2>ศึกอ่านใจ</h2>
+          <p>ใครวางกับดัก ใครอ่านออก และใครหลุด</p>
+          <div className="clues">
+            {reveal.duels.map((duel, index) => (
+              <article key={index} className="duel">
+                <h3>
+                  <small>วันที่ {duel.day}</small> {titleOf(duel, name)}
+                </h3>
+                <ol>
+                  {duel.beats.map((beat, at) => (
+                    <li key={at}>
+                      <Avatar id={beat.player} />
+                      <div>
+                        <b>{name(beat.player)}</b> <small>{ROLE_LABEL[reveal.roles[beat.player]!]}</small> <span className="move" data-move={beat.move}>{MOVE_LABEL[beat.move]}</span>
+                        <p className="said">{beat.text}</p>
+                        <p className="thought">
+                          <span>ในใจ</span> {beat.thought}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <p className="ending">{endingOf(duel, name, (id) => ROLE_LABEL[reveal.roles[id]!])}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section>
         <h2>เบาะแสสำคัญ</h2>
         <div className="clues">
@@ -101,7 +134,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
       <section>
         <h2>คำพูดเทียบกับความคิดในใจ</h2>
         {days.map((day) => (
-          <details key={day} open={day === 0}>
+          <details key={day} className="fold" open={day === 0}>
             <summary>{day === 0 ? 'เช้าก่อนเริ่มเกม' : `คืนและวันที่ ${day}`}</summary>
             {reveal.chat.some((line) => line.day === day) && (
               <div className="den">
@@ -129,6 +162,38 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
       </section>
     </main>
   )
+}
+
+const MOVE_LABEL: Readonly<Record<Beat['move'], string>> = { set: 'วางหมาก', smell: 'อ่านออก', bite: 'หลุด', spring: 'เฉลย', press: 'ตำรวจร้าย' }
+
+function titleOf({ kind, by, about, beats }: Duel, name: (id: number) => string): string {
+  switch (kind) {
+    case 'withheld':
+      return `${name(by)} บอกว่ารู้แล้ว แต่ไม่ยอมบอกชื่อ`
+    case 'floated':
+      return `${name(by)} โยนชื่อ ${name(about!)} ดูว่าใครจะรีบตาม`
+    case 'saved':
+      return `${name(by)} จงใจบอกชื่อคนที่กันไว้ผิด`
+    case 'cops':
+      return `${name(beats[0]!.player)} บี้ ${name(about!)} ส่วน ${name(by)} แกล้งเข้าช่วย`
+  }
+}
+
+function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => string, role: (id: number) => string): string {
+  switch (ending.how) {
+    case 'sprung': {
+      const fate = ending.out ? 'และโดนโหวตออกวันนั้นเลย' : 'แต่วงยังไม่โหวตออก'
+      return ending.wolf ? `${name(by)} จับถูกตัว ${name(ending.target)} เป็น${role(ending.target)}จริง ${fate}` : `ผิดตัว ${name(ending.target)} เป็น${role(ending.target)} ${fate}`
+    }
+    case 'missed':
+      return 'มีคนหลุดแล้ว แต่ไม่ได้เฉลยให้วงรู้'
+    case 'nobody': {
+      const reader = beats.find((b) => b.move === 'smell')
+      return reader ? `ไม่มีใครหลุด ${name(reader.player)} อ่านออกก่อน` : 'ไม่มีใครหลุด'
+    }
+    case 'rescued':
+      return ending.out ? `วันนั้น ${name(about!)} ก็ยังโดนโหวตออก` : `วันนั้น ${name(about!)} รอดจากการโหวต`
+  }
 }
 
 function describe(entry: TimelineEntry, name: (id: number) => string): string {

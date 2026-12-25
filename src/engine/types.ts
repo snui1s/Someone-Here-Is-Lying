@@ -62,6 +62,17 @@ export type Reason =
   | { readonly kind: 'retracted'; readonly role: ClaimedRole }
   /** Claims to be the seer although `seer` has been proven right. */
   | { readonly kind: 'fake_seer'; readonly seer: PlayerId }
+  /**
+   * Has called themself the seer since that day, and last night the wolves killed someone else.
+   * Held against them it says that they cannot be the real one. Said for them, that the wolves want people to think so.
+   */
+  | { readonly kind: 'still_alive'; readonly day: number }
+  /** Says they know who the wolf is, and has given no name since. */
+  | { readonly kind: 'withheld'; readonly day: number }
+  /** Says they saved `whom`. Who would the wolves have wanted with that one? */
+  | { readonly kind: 'odd_save'; readonly day: number; readonly whom: PlayerId }
+  /** Gave themself away over something `by` said on purpose, or so `by` says. */
+  | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
   /** `seer` says an inspection found them to be no wolf. */
   | { readonly kind: 'cleared'; readonly seer: PlayerId }
   /** The speaker is their friend, and goes by that alone. */
@@ -95,17 +106,20 @@ export type Slip = 'we' | 'plan' | 'lost_track'
  */
 export type Deduction = 'cub_left' | 'cub_gone' | 'guard_spent' | 'last_chance'
 
+/** What a word thrown in is about: someone found dead, a night without a death, big news, or a friend who said nothing much. */
+export type Reaction = 'died' | 'nobody_died' | 'news' | 'tease'
+
 /** What a speaker means. It never says whether the content is true. */
 export type SpeechIntent =
   /** Before the first night. Null keeps the role to oneself. */
   | { readonly type: 'introduce'; readonly role: ClaimedRole | null }
-  /** `betrays` marks an attack on the speaker's own friend. */
-  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true }
+  /** `betrays` marks an attack on the speaker's own friend. `answers` is whoever had just asked what the speaker thinks. */
+  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true; readonly answers?: PlayerId }
   | { readonly type: 'question'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
   /**
    * `also` holds others who said something against the speaker and are answered in the same breath.
-   * `clearedBy` is the proven seer who inspected the speaker and found no wolf. `slip` is what came out instead of an answer.
+   * `clearedBy` is the seer, proven or not yet caught lying, who inspected the speaker and found no wolf. `slip` is what came out instead of an answer.
    */
   | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId; readonly slip?: Slip }
   | { readonly type: 'claim_role'; readonly role: ClaimedRole }
@@ -129,6 +143,14 @@ export type SpeechIntent =
   | { readonly type: 'dispute'; readonly target: PlayerId; readonly role: ClaimedRole }
   /** Says that `target` was right about `wolf`, and so is the real seer. */
   | { readonly type: 'credit'; readonly target: PlayerId; readonly wolf: PlayerId }
+  /** "I know who it is, and I am not saying yet." It may be the truth, a guess or a trap, and nothing here tells which. */
+  | { readonly type: 'withhold' }
+  /** "Suppose it were `target` today. Any objections?" Gives no reason. */
+  | { readonly type: 'float'; readonly target: PlayerId }
+  /** "That was only to see who would jump, and `target` did." `about` is the name that was thrown out, null when one was held back. Whether it was planned, nobody can check. */
+  | { readonly type: 'spring'; readonly target: PlayerId; readonly about: PlayerId | null }
+  /** "I named the wrong one on purpose. It was `real` I saved, and `target` was quick to say that something was off." */
+  | { readonly type: 'unmask'; readonly target: PlayerId; readonly said: PlayerId; readonly real: PlayerId }
   /** Points out that voting for someone who may be the jester would lose the game. */
   | { readonly type: 'warn'; readonly target: PlayerId }
   /** Under attack, and begs a friend to speak up. */
@@ -137,6 +159,8 @@ export type SpeechIntent =
   | { readonly type: 'refuse'; readonly target: PlayerId }
   /** Speaks of a friend who has left the game since everyone last met. */
   | { readonly type: 'mourn'; readonly target: PlayerId; readonly how: Loss }
+  /** A word or two on top of anyone's turn. It takes no side and nobody takes it up. `to` is whoever it is said to, if anyone. */
+  | { readonly type: 'react'; readonly what: Reaction; readonly to: PlayerId | null }
   /** A vote declared out loud. `from` is the earlier choice when it is a change of mind. */
   | { readonly type: 'vote'; readonly target: PlayerId; readonly reason: Reason; readonly from: PlayerId | null; readonly betrays?: true }
 

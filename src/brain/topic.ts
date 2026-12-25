@@ -1,9 +1,10 @@
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import { claimedIn, fakeSeers, heldRoles, holdersOf, mayBeSeer, struckBy, strikes, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { spokenOf } from './thread.ts'
 
 /** What the whole table is talking about. */
 export interface Topic {
-  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'slipped' | 'false_claim' | 'role_claim' | 'attack'
+  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'slipped' | 'false_claim' | 'role_claim' | 'withheld' | 'floated' | 'attack'
   readonly subject: PlayerId
   /** Whoever raised it. */
   readonly by: PlayerId
@@ -34,18 +35,23 @@ const SLIPPED = 8.5
 /** How much of a topic is left after each further line. */
 const COOLING = 0.93
 
-function weightOf(intent: SpeechIntent, rivals: boolean): number {
+function weightOf(intent: SpeechIntent): number {
   switch (intent.type) {
     case 'claim_result':
-      return intent.isWolf ? 14 : rivals ? 8 : 5
+      return intent.isWolf ? 14 : 8
     case 'threaten':
       return 9
+    // Big enough for the next few people to have a word on it before the talk moves on.
     case 'claim_role':
     case 'claim_guard':
-      return 5
+    case 'float':
+      return 8
     case 'accuse':
       return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 1.5 : 3
     case 'snap':
+    case 'withhold':
+    case 'spring':
+    case 'unmask':
       return 9
     case 'contest':
       return 3
@@ -109,17 +115,14 @@ function findTopics(facts: Facts, day: number): Topic[] {
     if (first !== undefined && later.length > 0) raise('same_role', later.at(-1)!, first, CONTESTED, today)
   }
   const held = heldRoles(facts.said.slice(0, today))
-  const claimants = new Set(facts.claims.filter((c) => c.day < day).map((c) => c.speaker))
   const attackers = new Map<PlayerId, Set<PlayerId>>()
   const underFire = (id: PlayerId) => (attackers.get(id)?.size ?? 0) >= UNDER_FIRE
   facts.said.slice(today).forEach(({ speaker, intent }, offset) => {
     for (const [id, topic] of topics) topics.set(id, { ...topic, heat: topic.heat * COOLING })
-    const rivals = [...claimants].some((id) => id !== speaker)
-    const weight = weightOf(intent, rivals)
+    const weight = weightOf(intent)
     const struck = struckBy(intent)
     const target = struck[0] ?? null
     if (intent.type !== 'vote') for (const id of struck) attackers.set(id, (attackers.get(id) ?? new Set()).add(speaker))
-    if (intent.type === 'claim_result') claimants.add(speaker)
     const role = claimedIn(intent)
     if (role === 'seer' && provenSeer !== null && speaker !== provenSeer) raise('fake_seer', speaker, provenSeer, CONTESTED, today + offset)
     else if (role !== null && held.get(speaker)?.role !== role) {
@@ -137,8 +140,8 @@ function findTopics(facts: Facts, day: number): Topic[] {
     else if (intent.type === 'threaten') raise('threat', speaker, intent.target, weight, today + offset)
     else if (target !== null && isAboutRole(intent) && topics.has(`role:${target}`)) raise('same_role', target, speaker, weight, today + offset)
     else if (target !== null && isAboutRole(intent) && topics.has(`role:${speaker}`)) raise('same_role', speaker, target, weight, today + offset)
-    else if (target !== null) raise('attack', target, speaker, weight, today + offset)
-    else raise('role_claim', speaker, speaker, weight, today + offset)
+    else if (target !== null) raise(intent.type === 'float' ? 'floated' : 'attack', target, speaker, weight, today + offset)
+    else raise(intent.type === 'withhold' ? 'withheld' : 'role_claim', speaker, speaker, weight, today + offset)
   })
   return [...topics.values()].sort((a, b) => b.heat - a.heat)
 }
@@ -152,23 +155,16 @@ export function voicesAgainst(facts: Facts, id: PlayerId, day: number): number {
 const isAboutRole = (intent: SpeechIntent): boolean =>
   intent.type === 'contest' || intent.type === 'dispute' || ('reason' in intent && (intent.reason.kind === 'same_role' || intent.reason.kind === 'late_claim'))
 
-const touches = (intent: SpeechIntent, ids: readonly PlayerId[]): boolean => {
-  const named = [
-    'target' in intent ? intent.target : null,
-    ...(intent.type === 'side' ? [intent.with, intent.against] : []),
-    ...(intent.type === 'deny' ? [intent.accuser, ...(intent.also ?? [])] : []),
-    intent.type === 'claim_result' ? (intent.rival ?? null) : null,
-    'reason' in intent && 'seer' in intent.reason ? intent.reason.seer : null,
-  ]
-  return named.some((id) => id !== null && ids.includes(id))
-}
+const touches = (intent: SpeechIntent, ids: readonly PlayerId[]): boolean => spokenOf(intent).some((id) => ids.includes(id))
 
 /** Matters where `by` is only the background. Bringing that person up over something else is no say on them. */
-const ONE_SIDED: readonly Topic['kind'][] = ['fake_seer', 'wolf_vote', 'wolf_friend', 'false_claim']
+const ONE_SIDED: readonly Topic['kind'][] = ['seer_proved', 'fake_seer', 'wolf_vote', 'wolf_friend', 'false_claim']
 
 /** Whether `id` has had a say on the topic since it came up. A declared vote is not a say. */
 export function weighedIn(facts: Facts, id: PlayerId, { kind, subject, by, since }: Topic): boolean {
   const said = facts.said.slice(since).filter((s) => s.speaker === id && s.intent.type !== 'vote')
+  // Whoever takes it for themself has had their say as well.
+  if (kind === 'withheld' && said.some((s) => s.intent.type === 'deny' && s.intent.accuser === null)) return true
   if (ONE_SIDED.includes(kind)) return said.some((s) => touches(s.intent, [subject]))
   if (kind !== 'same_role') return said.some((s) => touches(s.intent, [subject, by]))
   // The two of them have to face each other. Everyone else has to speak of the role, or weigh one against the other.

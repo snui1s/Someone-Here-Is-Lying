@@ -1,5 +1,6 @@
-import { accusersOf, attackedBy, strikes, cameAfter, isShameless, mismatches, readFacts, speaksFor, stanceAgainstSeer, turnsOn, UNIQUE_ROLES, votesWithWolf, type Facts } from '../brain/facts.ts'
+import { accusersOf, attackedBy, strikes, cameAfter, isShameless, mismatches, posedAfterBacking, readFacts, speaksFor, stanceAgainstSeer, turnsOn, UNIQUE_ROLES, votesWithWolf, type Facts } from '../brain/facts.ts'
 import { habitsOf } from '../brain/habits.ts'
+import { bitesOn } from '../brain/lures.ts'
 import type { PlayerId, PublicEvent, PublicGame, Reason } from '../engine/types.ts'
 
 /**
@@ -21,7 +22,7 @@ export const SOLO = [
   'dodged', 'hounded', 'vouched', 'cosy', 'switched', 'asked_victim',
   'contested', 'was_contested', 'shared_role', 'shared_role_first', 'rival_was_killed', 'backed_down',
   'snapped', 'blurted_wolf', 'blurted_villager', 'slipped',
-  'voted_with_wolf', 'crossed_real_seer', 'fake_after_proof', 'claimed_late', 'claimed_late_to_accuse', 'uncontested_seer', 'uncontested_guard', 'rival_was_innocent', 'warned_about_jester',
+  'voted_with_wolf', 'crossed_real_seer', 'fake_after_proof', 'spared_after_claim', 'doubted_spared_seer', 'spoke_up_for_spared_seer', 'posed_after_backing', 'claimed_save_first', 'held_back_name', 'threw_out_name', 'stung', 'sprang_trap', 'unmasked', 'odd_save', 'was_trapped', 'claimed_late', 'claimed_late_to_accuse', 'uncontested_seer', 'uncontested_guard', 'rival_was_innocent', 'warned_about_jester',
   'friend_was_wolf', 'friend_was_killed', 'shielded_friend', 'turned_on_friend', 'forsaken_by_friend', 'pleaded',
 ] as const
 export const SEER_WOLF = [
@@ -126,7 +127,7 @@ function soloOf(
   votes: readonly VoteEvent[],
   quietNights: readonly number[],
 ): Record<(typeof SOLO)[number], number | boolean> {
-  const own = speeches.filter((s) => s.speaker === id && s.day > 0 && s.intent.type !== 'vote')
+  const own = speeches.filter((s) => s.speaker === id && s.day > 0 && s.intent.type !== 'vote' && s.intent.type !== 'react')
   const ballotsSaid = speeches.flatMap((s) => (s.speaker === id && s.intent.type === 'vote' ? [s.intent] : []))
   const count = (test: (s: SpeechEvent) => boolean) => own.filter(test).length
   const rate = (test: (s: SpeechEvent) => boolean) => (own.length === 0 ? 0 : count(test) / own.length)
@@ -215,6 +216,18 @@ function soloOf(
     turned_on_friend: friend === undefined ? 0 : speeches.filter((s) => s.speaker === id && s.day > 0 && turnsOn(s.intent, friend)).length,
     forsaken_by_friend: friend === undefined ? 0 : speeches.filter((s) => s.speaker === friend && s.day > 0 && turnsOn(s.intent, id)).length,
     pleaded: own.some((s) => s.intent.type === 'plead'),
+    spared_after_claim: firstClaim !== undefined && facts.expelled.get(id) !== firstClaim.day && facts.caught.get(id) !== firstClaim.day && death?.day !== firstClaim.day + 1 && facts.victims.some((v) => v.day === firstClaim.day + 1),
+    doubted_spared_seer: count((s) => (s.intent.type === 'accuse' || s.intent.type === 'question') && s.intent.reason.kind === 'still_alive'),
+    spoke_up_for_spared_seer: count((s) => s.intent.type === 'defend' && s.intent.reason.kind === 'still_alive'),
+    posed_after_backing: posedAfterBacking(speeches, id) !== null,
+    claimed_save_first: speeches.find((s) => s.intent.type === 'claim_guard')?.speaker === id,
+    held_back_name: count((s) => s.intent.type === 'withhold'),
+    threw_out_name: count((s) => s.intent.type === 'float'),
+    stung: facts.said.some((s) => (s.intent.type === 'withhold' || s.intent.type === 'float') && bitesOn(facts, s.day).some((b) => b.by === id)),
+    sprang_trap: count((s) => s.intent.type === 'spring' || s.intent.type === 'unmask'),
+    unmasked: count((s) => s.intent.type === 'unmask'),
+    odd_save: count((s) => (s.intent.type === 'accuse' || s.intent.type === 'question') && s.intent.reason.kind === 'odd_save'),
+    was_trapped: speeches.some((s) => (s.intent.type === 'spring' || s.intent.type === 'unmask') && s.intent.target === id),
     warned_about_jester: count((s) => s.intent.type === 'warn'),
     backed_down: own.some((s) => s.intent.type === 'claim_role' && s.intent.role === 'villager'),
     claimed_twice: claims.length > 1,
