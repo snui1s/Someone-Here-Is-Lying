@@ -1377,8 +1377,8 @@ function reporting({ night, target, isWolf, rival }: Extract<SpeechIntent, { typ
     x: rival === undefined ? '' : scene.name(rival),
   })
   const hasReported = heard.some((h) => h.speaker === speaker && h.intent.type === 'claim_result')
-  const turned = rival !== undefined && !gone.includes(rival) && posedAfterBacking([...heard, { speaker, intent: { type: 'claim_result', night, target, isWolf } }], speaker) === rival
-  const intro = turned ? say.CLAIM_TURNED : rival !== undefined ? (gone.includes(rival) ? say.CLAIM_AFTER : say.CLAIM_RIVAL) : hasReported ? say.CLAIM_MORE : scene.hasClaimed('seer') ? say.CLAIM_FIRST : say.CLAIM_SEER
+  const turned = rival !== undefined && posedAfterBacking([...heard, { speaker, intent: { type: 'claim_result', night, target, isWolf } }], speaker) === rival
+  const intro = turned ? (gone.includes(rival) ? say.CLAIM_OUTLIVED : say.CLAIM_TURNED) : rival !== undefined ? (gone.includes(rival) ? say.CLAIM_AFTER : say.CLAIM_RIVAL) : hasReported ? say.CLAIM_MORE : scene.hasClaimed('seer') ? say.CLAIM_FIRST : say.CLAIM_SEER
   return [{ parts: [intro, say.RESULT], vars, mood: null }]
 }
 
