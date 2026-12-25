@@ -78,5 +78,7 @@ export function byName(line: string, name: string, mayRepeat: boolean): string |
   // "ใบเตย เมื่อวานโหวตใคร" and "ใบเตยโหวตใคร": whoever has just been called needs no other word.
   if (leading[1] && call.endsWith(name)) return byName(before + after, name, mayRepeat)
   if (leading[0] === ' ' && call.split(' ').at(-1) === name && !after.startsWith('กับ')) return byName(call + after, name, mayRepeat)
-  return mayRepeat ? byName(before + name + after, name, mayRepeat) : null
+  if (mayRepeat) return byName(before + name + after, name, mayRepeat)
+  // Without a word for them, these would lean on nothing.
+  return /^(กับ|ต่างหาก|นั่นแหละ|ก็|เอง|นี่)/.test(after) ? null : byName(before + after, name, mayRepeat)
 }

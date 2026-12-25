@@ -592,7 +592,7 @@ export const SLIPS: Readonly<Record<Slip, { readonly said: Phrases; readonly not
   we: {
     said: [
       ...joke([0], ['ก็เมื่อคืนพวกเรา... เอ่อ เปล่าครับ ไม่มีอะไร.']),
-      ...joke([1], ['ไม่ใช่พวก{me}... เอ๊ะ หมายถึง ไม่ใช่{me}ค่ะ.']),
+      ...joke([1], ['ก็พวก{me}ไม่ได้... เอ๊ะ หมายถึง{me}คนเดียวค่ะ.']),
       ...joke([2], ['ก็เมื่อคืนเรา... เออ ช่างมัน.']),
       ...joke([3], ['ก็พวกเรา... แหะๆ หมายถึง{me}คนเดียว.']),
       ...joke([4], ['ทางเราไม่ได้... ขอแก้ไข {me}คนเดียว ไม่มีใครอีก.']),
@@ -1148,7 +1148,7 @@ export const REMARK: Phrases = ['{me}ยังไม่กล้าชี้ใ�
 export const REMARK_EARLY: Phrases = ['ใครเห็นอะไรบ้าง?', 'เริ่มจากใครดี?', 'มีใครอยากพูดก่อนไหม?']
 export const REMARK_FIRST_DAY: Phrases = ['เพิ่งเริ่ม ยังไม่มีอะไรให้จับผิดเลย', 'วันแรกก็ต้องเดากันไปก่อน', 'ยังไม่รู้จะดูจากอะไรเลย']
 /** A word or two from someone who is still listening. */
-export const REMARK_BRIEF: Phrases = ['น่าคิด', 'ยังงงอยู่', 'ขอคิดแป๊บ', 'ฟังอยู่', 'ไม่รู้สิ.', 'ยากจัง', 'งงเลย', 'เอาไงดีล่ะ?', 'อืม']
+export const REMARK_BRIEF: Phrases = ['น่าคิด', 'ยังงงอยู่', 'ขอคิดแป๊บ', 'ฟังอยู่', 'ไม่รู้สิ.', 'ยากจัง', 'งงเลย', 'เอาไงดีล่ะ?', 'อืม.']
 /** What the line before did, for someone with nothing of their own to add. {S} said it, {T} is whom it was about or said to. */
 export type Comment =
   | 'charge' | 'question' | 'answer' | 'unsure' | 'unprompted' | 'support' | 'side' | 'doubt' | 'claim_clash' | 'musing' | 'inviting' | 'small_talk' | 'counting' | 'grief' | 'warning' | 'letting_go' | 'credit' | 'plea' | 'refusal' | 'ballot'

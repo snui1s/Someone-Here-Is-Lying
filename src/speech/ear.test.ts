@@ -49,6 +49,16 @@ describe('a joke', () => {
   })
 })
 
+it('has everyone slip in their own words, also after calling themselves the cub', () => {
+  for (const id of everyone) for (const slip of ['we', 'plan', 'lost_track'] as const) for (let i = 0; i < 20; i++) {
+    const other = (id + 1) % NAMES.length
+    const heard: Heard[] = [{ day: 1, speaker: id, intent: { type: 'threaten', target: other } }, { day: 1, speaker: other, intent: { type: 'accuse', target: id, reason: { kind: 'gut' } } }]
+    const renderer = new TemplateRenderer(createRng(`slip${i}`, 'speech'))
+    const text = renderer.render({ type: 'deny', accuser: other, slip }, { speaker: id, personality: createPersonalities('slip', 'normal')[id]!, names: NAMES, day: 1, heard, stress: 0, living: 9, wolves: 2, died: null, gone: [], caught: [] })
+    for (const phrase of say.SLIPS[slip].said.filter((one) => renderer.uses.has(one))) expect(say.suits(phrase, id), `${NAMES[id]}: ${text}`).toBe(true)
+  }
+})
+
 describe('a vote', () => {
   const votes = LINES.filter(({ intent }) => intent.type === 'vote')
   const isToFace = (line: Line) => uses(line, [say.VOTE_FACE, say.VOTE_FRIEND_FACE])
@@ -138,6 +148,11 @@ describe('particles', () => {
     for (const { text, context } of LINES) if (context.day > 0 && GRIM.test(text)) expect(text).not.toMatch(/(จ้า|จ้ะ|น้า|เนอะ)$/)
   })
 
+  it('do not hang on a bare gasp', () => {
+    for (const { text } of LINES) expect(text).not.toMatch(/^(ว้าย|อืม|หา|หืม)(นะ|จ้ะ|ย่ะ|ว่ะ|อะ|เว้ย|น้า|ค่ะ|ครับ)/)
+    expect(EVERYTHING.filter((phrase) => /^(ว้าย|อืม)$/.test(phrase) && !everyone.some((id) => Object.values(voiceOf(id).openers).flat().includes(phrase)))).toEqual([])
+  })
+
   it('are said once in a line', () => {
     for (const { text, phrases } of LINES) {
       if (phrases.some((phrase) => /นะ .*นะ|ครับ.*ครับ/.test(phrase))) continue
@@ -175,6 +190,7 @@ describe('the two who say ผม', () => {
   })
 
   it('does not say a name again after a bridge that has said it', () => {
+    expect(byName('ใบเตย เรื่องเมื่อกี้ยังไม่จบนะ คุณปากว่าคนนึง', 'ใบเตย', false)).toBe('ใบเตย เรื่องเมื่อกี้ยังไม่จบนะ ปากว่าคนนึง')
     expect(byName('ที่ใบเตยว่าเมื่อกี้ คุณต่างหากที่ปลอม', 'ใบเตย', false)).toBeNull()
   })
 })

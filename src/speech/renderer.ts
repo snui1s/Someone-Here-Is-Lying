@@ -397,7 +397,7 @@ const repeats = (opener: string, start: string, line: string): boolean =>
   (opener.includes('ตอบ') && line.includes('ตอบ')) || (opener.includes('พอ') && /พอ(เถอะ|เหอะ|ที|ๆ|เลย|ก่อน|แล้ว)/.test(line))
 
 /** Whether what is added at the end says a word of the line again. */
-const echoes = (tail: string, line: string): boolean => tail.replace(/[?.]$/, '').split(' ').some((word) => line.includes(word))
+const echoes = (tail: string, line: string): boolean => tail.replace(/[?.]$/, '').split(' ').some((word) => line.includes(word.replace(/ไหม$/, '')))
 
 /** Words that would give a bridge away as an extra piece if the rest of the line said them again. */
 const TELLING = ['ก่อน', 'เดี๋ยว', 'ใจเย็น', 'ฟัง', 'เรื่อง', 'เมื่อกี้', 'เมื่อวาน', 'เมื่อคืน', 'กลับ', 'เดิม', 'ตอบ', 'บอก', 'ว่าแต่', 'หน่อย', 'เพื่อน', 'ถาม', 'พูด', 'จี้', 'ขู่', 'ช่วย', 'พัก', 'ลืม', 'จำ', 'จบ', 'ส่วน', 'คาใจ', 'ดูแล้ว']
