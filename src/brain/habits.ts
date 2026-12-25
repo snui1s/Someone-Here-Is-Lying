@@ -1,5 +1,6 @@
 import type { PlayerId, Reason } from '../engine/types.ts'
-import { attackedBy, pointsAt, type Facts } from './facts.ts'
+import { attackedBy, isMild, struckBy, type Facts } from './facts.ts'
+import { cameToTheRescue, lookedElsewhere } from './record.ts'
 
 /** Attacks on one player in a day before it looks like an obsession. */
 const OBSESSED = 3
@@ -44,7 +45,7 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
     for (const { intent } of lines) {
       if (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'press') attacks.push(intent.target)
       if (intent.type === 'accuse') accused.push(intent.target)
-      if ('target' in intent && pointsAt(intent, intent.target)) pointed.push(intent.target)
+      if (intent.type !== 'vote' && !isMild(intent)) pointed.push(...struckBy(intent))
       const friend = intent.type === 'defend' ? intent.target : intent.type === 'side' ? intent.with : null
       if (friend !== null) favours.set(speaker, (favours.get(speaker) ?? new Set()).add(friend))
       // Among friends it is no mystery why, so it is held against them in another way.
@@ -56,8 +57,8 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
       if (chased) note(speaker, { kind: 'asked_victim', day, victim: firstVictim! })
       continue
     }
-    if (attacks.length >= OBSESSED && attacks.every((id) => id === attacks[0])) note(speaker, { kind: 'hounded', day, against: attacks[0]! })
-    for (const id of vouchedFor) note(speaker, { kind: 'vouched', day, for: id })
+    if (attacks.length >= OBSESSED && attacks.every((id) => id === attacks[0]) && !lookedElsewhere(facts, speaker, attacks[0]!, day)) note(speaker, { kind: 'hounded', day, against: attacks[0]! })
+    for (const id of vouchedFor) if (cameToTheRescue(facts, speaker, id, day)) note(speaker, { kind: 'vouched', day, for: id })
     if (shielded) note(speaker, { kind: 'shielded', day, for: pal! })
     const [from] = accused
     const to = accused.at(-1)

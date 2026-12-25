@@ -1,0 +1,56 @@
+import type { PlayerId, Reason, SpeechIntent } from '../engine/types.ts'
+import { attackedBy, isMild, speaksFor, strikes, struckBy, type Facts } from './facts.ts'
+
+/*
+ * What really happened, for whoever is about to hold it against somebody. A charge is only as good
+ * as the memory behind it, and everyone at the table heard the same things.
+ */
+
+/** Goes after somebody, in whatever way. A pointed question is as good as an accusation. */
+export const goesAfter = (intent: SpeechIntent, id: PlayerId): boolean => strikes(intent, id) && !isMild(intent)
+
+/** Where in the talk `by` first went after `id` that day. -1 when they never did. */
+export const openedOn = (facts: Facts, by: PlayerId, id: PlayerId, day: number): number => facts.said.findIndex((s) => s.day === day && s.speaker === by && goesAfter(s.intent, id))
+
+/** Whether `by` went after `id` that day before `id` said a word against them. */
+export function startedOn(facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean {
+  const [theirs, answer] = [openedOn(facts, by, id, day), openedOn(facts, id, by, day)]
+  return theirs >= 0 && (answer < 0 || theirs < answer)
+}
+
+/** Reasons that give none. */
+const EMPTY: readonly Reason['kind'][] = ['gut', 'friend', 'crowd']
+/** Whether `by` had anything to go on against `id` that day, whenever they came out with it. */
+export const gaveReason = (facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean =>
+  facts.said.some((s) => s.day === day && s.speaker === by && s.intent.type !== 'defend' && 'reason' in s.intent && s.intent.target === id && !EMPTY.includes(s.intent.reason.kind))
+
+/** Whether `by` had a hand in going after `id` that day, in words or with a vote. */
+export const tookPart = (facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean =>
+  facts.said.some((s) => s.day === day && s.speaker === by && (s.intent.type === 'accuse' || s.intent.type === 'vote') && s.intent.target === id)
+
+/** Whether `by` went after anybody else than `id` that day. */
+export const lookedElsewhere = (facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean =>
+  facts.said.some((s) => s.day === day && s.speaker === by && !isMild(s.intent) && struckBy(s.intent).some((other) => other !== id))
+
+/** Whether `by` spoke up for `id` that day when somebody else had already gone after them. Before that there is nothing to defend anyone from. */
+export function cameToTheRescue(facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean {
+  const attack = facts.said.findIndex((s) => s.day === day && s.speaker !== by && goesAfter(s.intent, id))
+  return attack >= 0 && facts.said.slice(attack).some((s) => s.day === day && s.speaker === by && s.intent.type === 'defend' && s.intent.target === id)
+}
+
+/** Whether the last word `by` had on `id` was a kind one. */
+export function madeUpWith(facts: Facts, by: PlayerId, id: PlayerId): boolean {
+  const last = facts.said.findLast((s) => s.speaker === by && (goesAfter(s.intent, id) || speaksFor(s.intent, id) || (s.intent.type === 'accept' && s.intent.target === id)))?.intent
+  return last !== undefined && !goesAfter(last, id)
+}
+
+/** Whether having stood up for `id` on an earlier day is no matter any more: they are no known wolf, and nobody has gone after them today. */
+export const isOldNews = (facts: Facts, id: PlayerId, day: number): boolean =>
+  day < facts.today && !facts.caught.has(id) && !facts.said.some((s) => s.day === facts.today && goesAfter(s.intent, id))
+
+/** The day on which `id` said they knew who it was, if they have not come out with a name since. */
+export function keepsName(facts: Facts, id: PlayerId): number | null {
+  const at = facts.said.findLastIndex((s) => s.speaker === id && s.intent.type === 'withhold')
+  const isOut = facts.said.slice(at + 1).some((s) => s.speaker === id && s.intent.type !== 'question' && attackedBy(s.intent) !== null)
+  return at < 0 || isOut ? null : facts.said[at]!.day
+}

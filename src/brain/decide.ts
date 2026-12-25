@@ -50,6 +50,7 @@ import {
 import { CUNNING, SHARP, type Personality } from './personality.ts'
 import { isNews } from './thread.ts'
 import { isUnheeded, topicsOf, URGENT, voicesAgainst, weighedIn, type Topic } from './topic.ts'
+import { keepsName } from './record.ts'
 import { stressOf } from './stress.ts'
 import { bitesOn, doubtersOfSave, lureOn, sprungOn, wasStung } from './lures.ts'
 import { ranked, suspicionOf, type Suspicion } from './suspicion.ts'
@@ -506,7 +507,7 @@ const isRattled = (m: Mind, nerves: number) => createRng(String(m.p.quirk), `rat
 /** Someone says they know who it is. The slow may give themselves away, and the sharp hear a trap. */
 function onWithheld(m: Mind, { subject, since }: Topic): Line | null {
   const { role, day } = m.view
-  if (m.facts.said.length - since > STINGS || m.view.pack?.includes(subject)) return null
+  if (m.facts.said.length - since > STINGS || m.view.pack?.includes(subject) || keepsName(m.facts, subject) === null) return null
   const name = nameOf(m, subject)
   const dare: SpeechIntent = { type: 'question', target: subject, reason: { kind: 'withheld', day } }
   // There is nothing unprompted about an answer to somebody else.
