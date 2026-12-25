@@ -1797,7 +1797,7 @@ function answerApart(accuser: PlayerId, also: readonly PlayerId[], scene: Scene)
     const sworn = heard.findLast((h) => h.speaker === speaker && h.intent.type === 'threaten')?.intent
     const victim = sworn?.type === 'threaten' && !gone.includes(sworn.target) && sworn.target !== accuser && !also.includes(sworn.target) ? sworn.target : null
     const lines = [...say.CUB_STANDS, ...say.ANSWER.claimed_cub].filter((phrase) => victim !== null || !phrase.includes('{x}'))
-    return { ...answer(lines, { x: victim === null ? '' : scene.name(victim) }), manner: { kind: 'evasive' } }
+    return { ...answer(lines, { x: victim === null ? '' : scene.name(victim) }), manner: { kind: 'evasive' }, tied: true }
   }
   const last = scene.today.findLast((h) => h.speaker === accuser && (strikes(h.intent, speaker) || (h.intent.type === 'refuse' && h.intent.target === speaker)))?.intent
   if (last?.type === 'refuse') return { ...answer(say.TURNED_DOWN), tied: true }
