@@ -8,6 +8,7 @@ import type { PlayedGame, Thought } from '../sim/play.ts'
 import { callsThem } from '../speech/voices.ts'
 import { findClues, type Clue } from './clues.ts'
 import { duelsOf, type Duel } from './duel.ts'
+import { plansOf } from './plan.ts'
 import { doubtsOf, type Doubt } from './doubt.ts'
 import { tiesOf, type Tie } from './ties.ts'
 
@@ -242,7 +243,7 @@ function revealOf(game: PlayedGame, guess: readonly Role[]): Reveal {
   const roles = state.players.map((p) => p.role)
   const correct = roles.filter((role, id) => role === guess[id]).length
   const clues = findClues(publicGame(state), roles)
-  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, duels: duelsOf(game), timeline: timelineOf(game, clues), chat: chatOf(game) }
+  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, duels: [...duelsOf(game), ...plansOf(game)].sort((a, b) => a.day - b.day), timeline: timelineOf(game, clues), chat: chatOf(game) }
 }
 
 const chatOf = ({ state, whispers }: PlayedGame): Reveal['chat'] =>

@@ -153,6 +153,16 @@ describe('full games', () => {
           case 'odd_save':
             expect(said.some((s) => s.day === reason.day && s.speaker === target && s.intent.type === 'claim_guard' && s.intent.target === reason.whom)).toBe(true)
             break
+          case 'left_word':
+            expect(has(reason.by, 'bequeath', target, reason.day)).toBe(true)
+            break
+          case 'outlived_word':
+            expect(has(target, 'bequeath', reason.about, reason.day)).toBe(true)
+            break
+          case 'quick_to_blame':
+            expect(past).toContainEqual({ type: 'dawn', day: reason.day, died: reason.victim })
+            expect(has(target, 'accuse', reason.against, reason.day) || has(target, 'question', reason.against, reason.day)).toBe(true)
+            break
           case 'claimed_cub':
             expect(said.some((s) => s.speaker === target && s.intent.type === 'threaten')).toBe(true)
             break

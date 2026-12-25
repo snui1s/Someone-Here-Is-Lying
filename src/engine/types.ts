@@ -73,6 +73,12 @@ export type Reason =
   | { readonly kind: 'odd_save'; readonly day: number; readonly whom: PlayerId }
   /** Gave themself away over something `by` said on purpose, or so `by` says. */
   | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
+  /** `by` said on that day that, if they died in the night, this was the one to look at. */
+  | { readonly kind: 'left_word'; readonly day: number; readonly by: PlayerId }
+  /** Said on that day that they might not live through the night, named `about` as the one to look at, and the wolves left them alone. */
+  | { readonly kind: 'outlived_word'; readonly day: number; readonly about: PlayerId }
+  /** Was the first to hold the death of `victim` against `against`, which is what the killers would have wanted. */
+  | { readonly kind: 'quick_to_blame'; readonly day: number; readonly victim: PlayerId; readonly against: PlayerId }
   /** `seer` says an inspection found them to be no wolf. */
   | { readonly kind: 'cleared'; readonly seer: PlayerId }
   /** The speaker is their friend, and goes by that alone. */
@@ -151,6 +157,8 @@ export type SpeechIntent =
   | { readonly type: 'spring'; readonly target: PlayerId; readonly about: PlayerId | null }
   /** "I named the wrong one on purpose. It was `real` I saved, and `target` was quick to say that something was off." */
   | { readonly type: 'unmask'; readonly target: PlayerId; readonly said: PlayerId; readonly real: PlayerId }
+  /** "If I die tonight, look at `target` first." It may be a bet, a guess or a bluff, and nothing here tells which. */
+  | { readonly type: 'bequeath'; readonly target: PlayerId }
   /** Points out that voting for someone who may be the jester would lose the game. */
   | { readonly type: 'warn'; readonly target: PlayerId }
   /** Under attack, and begs a friend to speak up. */

@@ -1,7 +1,9 @@
 import type { Rng } from '../engine/rng.ts'
 import type { PlayerId, PlayerView } from '../engine/types.ts'
+import type { Ploy } from './decide.ts'
 import { accusersOf, clearedByProven, freshSeer, guardIsGone, namedSave, readFacts, seerWorth, targetsOf, type Facts } from './facts.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
+import { frameOf, wordOn } from './plans.ts'
 import { stressOf } from './stress.ts'
 import { ranked, suspicionOf, type Suspicion } from './suspicion.ts'
 
@@ -20,6 +22,7 @@ export interface Hunt {
   readonly thought: string
   readonly suspicion: Suspicion
   readonly stress: number
+  readonly ploy?: Ploy
 }
 
 /** Someone who can see wolves is worth more than everything else together. */
@@ -38,7 +41,12 @@ const FRIEND = 1.9
 /** Everyone just heard this wolf go after them. */
 const POINTED_AT = 0.7
 /** Went after someone else yesterday. A sharp wolf lets the table draw its own conclusions. */
-const FRAMES = 0.9
+const FRAMES = 3.4
+/**
+ * Told everyone whom to look at if they died tonight. When that is one of the pack, the sharp stay away and the
+ * slow want to shut them up. When it is not, the sharp could not ask for more.
+ */
+const WORD = { deters: 6, silences: 3.5, blames: 1.6 }
 /** Counted out loud what the votes and deaths add up to. A sharp wolf wants nobody at the table who can count. */
 const THINKER = 1.6
 /** How often a sharp wolf leaves a seer who has just spoken up for the next night. The cunning know that a clever bodyguard expects it. */
@@ -70,7 +78,8 @@ function worthOf(facts: Facts, { view, personality, rng }: Hunter, score: Suspic
     (facts.votes.some((v) => v.voter === id && facts.caught.get(v.target) === v.day) ? RIGHT_BEFORE : 0) +
     (clearedByProven(facts, id) !== null ? CLEARED : 0) +
     hunts * (ON_OUR_TRAIL - wit * TOO_OBVIOUS) +
-    (hunts === 0 && marks(facts, view, id) !== null ? FRAMES * Math.max(0, wit - 0.5) * 2 : 0) -
+    (frameOf(facts, view, id) !== null ? FRAMES * Math.max(0, wit - 0.5) * 2 : 0) +
+    wordWorth(facts, view, wit, id) -
     (id === facts.friendOf.get(view.self) ? FRIEND : 0) -
     (targetsOf(facts, view.self, yesterday).includes(id) ? POINTED_AT * wit * 2 : 0) +
     rng() * WHIM * (1.5 - wit)
@@ -84,10 +93,31 @@ const gaveAway = (facts: Facts, view: PlayerView, id: PlayerId): boolean =>
   view.lastAttack !== undefined && view.lastAttack !== null && id !== view.lastAttack && !facts.victims.some((v) => v.day === view.day - 1) &&
   facts.said.some((s) => s.day === view.day - 1 && s.speaker === id && s.intent.type === 'defend' && s.intent.target === view.lastAttack && s.intent.reason.kind === 'no_death')
 
-/** Whom this one's death would point at instead of the pack. */
-function marks(facts: Facts, view: PlayerView, id: PlayerId): PlayerId | null {
-  const accused = facts.said.findLast((s) => s.day === view.day - 1 && s.speaker === id && s.intent.type === 'accuse')?.intent
-  return accused?.type === 'accuse' && facts.alive.includes(accused.target) && accused.target !== view.self && !view.pack?.includes(accused.target) ? accused.target : null
+/** What the word left behind yesterday does to the worth of whoever left it. */
+function wordWorth(facts: Facts, view: PlayerView, wit: number, id: PlayerId): number {
+  const word = wordOn(facts, view.day - 1)
+  if (word?.by !== id || !facts.alive.includes(word.about)) return 0
+  if (word.about !== view.self && !view.pack?.includes(word.about)) return WORD.blames * Math.max(0, wit - 0.5) * 2
+  return wit < SHARP ? WORD.silences : -WORD.deters * wit
+}
+
+/** What the death is for, or what kept the pack from someone else, when there is more to it than getting rid of them. */
+function schemeOf(facts: Facts, view: PlayerView, hunters: readonly Hunter[], target: PlayerId, tempting: PlayerId): { readonly thought: string; readonly ploy: Ploy } | null {
+  const nameOf = (id: PlayerId) => view.players[id]!.name
+  const name = nameOf(target)
+  const word = wordOn(facts, view.day - 1)
+  const mastermind = hunters.find((h) => h.personality.wit >= SHARP)
+  const blamed = frameOf(facts, view, target)
+  if (mastermind !== undefined && blamed !== null) {
+    const why = word?.by === target ? `${name} บอกทุกคนไว้เองว่าถ้าตายให้ดู ${nameOf(blamed)}` : `เมื่อวาน ${name} จี้ ${nameOf(blamed)} อยู่`
+    const idea = mastermind.view.self === view.self ? '' : `${nameOf(mastermind.view.self)} คิดไว้แล้ว `
+    return { thought: `${idea}${why} ถ้า ${name} ตาย คนจะมอง ${nameOf(blamed)} ไม่ใช่เรา`, ploy: { move: 'set', with: blamed } }
+  }
+  if (word === null || view.mode === 'easy' || (word.about !== view.self && !view.pack?.includes(word.about)) || !facts.alive.includes(word.about)) return null
+  const [speaker, ours] = [nameOf(word.by), word.about === view.self ? 'เรา' : nameOf(word.about)]
+  if (target === word.by) return { thought: `${speaker} บอกให้ทุกคนดู ${ours} ปล่อยไว้ก็พูดอีก เก็บให้เงียบไปเลย`, ploy: { move: 'bite', with: word.by } }
+  if (tempting !== word.by) return null
+  return { thought: `อยากเก็บ ${speaker} แต่เขาบอกไว้ว่าถ้าตายให้ดู ${ours} แตะคืนนี้ก็เท่ากับชี้ตัวเอง เอา ${name} แทน`, ploy: { move: 'smell', with: word.by } }
 }
 
 /**
@@ -122,10 +152,15 @@ export function hunt(hunters: readonly Hunter[]): Hunt {
   })
   const together: Suspicion = Object.fromEntries(prey.map((id) => [id, minds.reduce((sum, { worth }) => sum + worth[id]!, 0)]))
   const target = ranked(together, prey)[0]!
+  // Whom they would have gone for if nobody had left a word.
+  const careless: Suspicion = Object.fromEntries(prey.map((id) => [id, together[id]! - hunters.reduce((sum, h) => sum + wordWorth(facts, h.view, h.personality.wit, id), 0)]))
+  const scheme = schemeOf(facts, first.view, hunters, target, ranked(careless, prey)[0]!)
+  const waiting = spared !== null && spared !== target ? waitingFor(facts, first.view, spared, target) : null
   return {
     target,
     wishes: minds.map(({ by, worth }) => ({ by, choices: ranked(worth, prey) })),
-    thought: spared === null || spared === target ? reasonFor(facts, first, target) : waitingFor(facts, first.view, spared, target),
+    thought: waiting === null && scheme === null ? reasonFor(facts, first, target) : [waiting, scheme?.thought].filter(Boolean).join(' '),
+    ...(scheme && { ploy: scheme.ploy }),
     suspicion: minds[0]!.score,
     stress: stressOf(first.view, first.view.self, first.personality),
   }
@@ -141,7 +176,6 @@ function waitingFor(facts: Facts, { players, self, pack }: PlayerView, seer: Pla
 
 function reasonFor(facts: Facts, { view, personality }: Hunter, target: PlayerId): string {
   const name = view.players[target]!.name
-  const framed = marks(facts, view, target)
   if (target === facts.provenSeer) return `${name} คือผู้หยั่งรู้ตัวจริง ปล่อยไว้ไม่ได้`
   if (seerWorth(facts, target) > 0) return `กำจัด ${name} ที่อ้างเป็นผู้หยั่งรู้ สำคัญกว่าใคร`
   if (target === view.lastAttack) return `เมื่อคืน ${name} รอดไปได้ คืนนี้กันซ้ำไม่ได้แล้ว ต้องเก็บให้จบ`
@@ -151,6 +185,5 @@ function reasonFor(facts: Facts, { view, personality }: Hunter, target: PlayerId
   if (target === facts.friendOf.get(view.self)) return `${name} เป็นเพื่อนเรา แต่คนนี้อันตรายที่สุดแล้ว ต้องตัดใจ`
   if (accusersOf(facts, view.self, view.day - 1).includes(target)) return `${name} จ้องเราอยู่ ปล่อยไว้ไม่ได้`
   if (countsAloud(facts, target) && personality.wit > 0.6) return `${name} นับเกมเป็น ปล่อยไว้เดี๋ยวก็ไล่มาถึงเรา`
-  if (framed !== null && personality.wit > 0.6) return `เมื่อวาน ${name} จี้ ${view.players[framed]!.name} อยู่ ถ้า ${name} ตาย คนจะมอง ${view.players[framed]!.name} ไม่ใช่เรา`
   return `คนในวงไว้ใจ ${name} เก็บคนนี้แล้วหมู่บ้านอ่อนลงที่สุด`
 }

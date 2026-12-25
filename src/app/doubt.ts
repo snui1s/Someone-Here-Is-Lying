@@ -18,6 +18,7 @@ function doubtedIn(intent: SpeechIntent): readonly PlayerId[] {
     case 'spring':
     case 'unmask':
     case 'float':
+    case 'bequeath':
       return [intent.target]
     case 'question':
       return intent.reason.kind === 'gut' || intent.reason.kind === 'friend' ? [] : [intent.target]

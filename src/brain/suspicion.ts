@@ -3,7 +3,8 @@ import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
 import { cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
 import { habitsOf } from './habits.ts'
-import type { Personality } from './personality.ts'
+import { SHARP, type Personality } from './personality.ts'
+import { cameTrue, pushOn, wordSince } from './plans.ts'
 
 export type Suspicion = Record<PlayerId, number>
 
@@ -71,6 +72,12 @@ const FELL = { mine: 1.2, theirs: 0.45 }
 const GRATEFUL = 0.3
 /** Pointed at someone innocent, or at a wolf, with a trap. */
 const TRAPPER = { wrong: 0.35, right: 0.8 }
+/** Was named in a word left behind: when it is said, after whoever said it has died, and to the one who said it and was left alone. */
+const NAMED_IN_WORD = { said: 0.2, died: 0.6, lived: 0.4 }
+/** The first to hold a death against somebody. The killers would want it said, and it takes a clear head to think of that. */
+const PUSHED = 0.5
+/** What a death counts for against those the victim was after, once somebody sharp has thought of who gains by it. */
+const SEEN_THROUGH = 0.5
 /** Certainty from private knowledge. Far above anything talk can add up to. */
 const KNOWN = 100
 
@@ -243,8 +250,18 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   for (const p of view.players) add(p.id, mismatches(facts, p.id).length * MISMATCH[view.mode])
   for (const { victim } of facts.victims) {
     for (const s of facts.said) {
-      if (s.speaker === victim && s.intent.type === 'accuse') add(s.intent.target, CONVENIENT[view.mode])
+      if (s.speaker === victim && s.intent.type === 'accuse') add(s.intent.target, CONVENIENT[view.mode] * (wit < SHARP ? 1 : SEEN_THROUGH))
     }
+  }
+  if (view.mode !== 'easy') {
+    for (const { day } of facts.victims) {
+      const push = pushOn(facts, day)
+      if (push !== null && push.by !== me) add(push.by, PUSHED * wit)
+    }
+    for (const { speaker, intent, day } of facts.said) if (intent.type === 'bequeath' && speaker !== me) hear(intent.target, NAMED_IN_WORD.said + (cameTrue(facts, speaker, day) ? NAMED_IN_WORD.died : 0))
+    // Had the one I named been no wolf, the pack would have liked nothing better than to have them blamed for me.
+    const word = wordSince(facts, view.day)
+    if (word?.by === me) add(word.about, NAMED_IN_WORD.lived)
   }
 
   const friend = facts.friendOf.get(me)

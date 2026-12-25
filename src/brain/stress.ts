@@ -4,7 +4,7 @@ import type { Personality } from './personality.ts'
 
 /** How hard each kind of attack lands. */
 const ATTACK: Partial<Record<SpeechIntent['type'], number>> = {
-  question: 0.05, side: 0.1, dispute: 0.1, press: 0.1, vote: 0.13, accuse: 0.16, claim_result: 0.3, threaten: 0.35, contest: 0.16, snap: 0.2,
+  question: 0.05, side: 0.1, dispute: 0.1, press: 0.1, vote: 0.13, accuse: 0.16, claim_result: 0.3, threaten: 0.35, contest: 0.16, snap: 0.2, bequeath: 0.16,
 }
 const COMFORT = 0.08
 /** How much of what was said to someone wears off with every line that is about something else. */

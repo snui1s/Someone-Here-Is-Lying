@@ -563,6 +563,7 @@ class Scene {
       if (since > reason.day) return say.ANSWER_BEFORE_CLAIM
     }
     if (reason.kind === 'took_bait' && reason.about !== null) return say.TOOK_NAME_ANSWER
+    if (reason.kind === 'left_word' && !this.context.gone.includes(reason.by)) return say.LEFT_MINE_ANSWER
     return [...say.ANSWER[reason.kind], ...this.inParticular(reason, about, 'answer')]
   }
 
@@ -617,6 +618,12 @@ class Scene {
         return named(reason.by, reason.about ?? reason.by)
       case 'odd_save':
         return named(reason.whom)
+      case 'left_word':
+        return named(reason.by)
+      case 'outlived_word':
+        return named(reason.about)
+      case 'quick_to_blame':
+        return named(reason.victim, reason.against)
       case 'voted_out_friend':
         return named(reason.friend)
       case 'friend_was_wolf':
@@ -981,6 +988,7 @@ const noticed = (reason: Reason, target: PlayerId, scene: Scene): say.Phrases =>
   reason.kind === 'gut' && scene.hasScreamedAt(target) ? say.FED_UP :
   reason.kind === 'took_bait' && reason.about !== null ? (reason.by === scene.context.speaker ? say.TOOK_MY_NAME : say.TOOK_NAME) :
   reason.kind === 'took_bait' && reason.by === scene.context.speaker ? say.TOOK_MINE :
+  reason.kind === 'left_word' && reason.by === scene.context.speaker ? say.LEFT_MINE :
   reason.kind !== 'seer_said' ? [...say.NOTICED[reason.kind], ...scene.inParticular(reason, target, 'noticed')] : reason.by === scene.context.speaker ? say.I_CHECKED : say.SEER_SAID
 
 /** What is left to say about someone just named, over a point the table has heard. */
@@ -1200,6 +1208,7 @@ function denying({ accuser, also = [], clearedBy, slip }: Extract<SpeechIntent, 
   }
   if (attack?.type === 'side') return [reply(say.SIDED, { x: scene.name(attack.with) })]
   if (attack?.type === 'threaten') return [snap(reply(say.THREATENED))]
+  if (attack?.type === 'bequeath') return [snap(reply(say.BLAMED_AHEAD))]
   if (attack?.type === 'contest') return [snap(reply(contested, { role: say.ROLE_NAME[attack.role] }, 'object'))]
   if (attack?.type === 'dispute') return [{ ...reply(attack.role === 'villager' ? say.DOUBTED : [...say.DOUBTED, ...say.DOUBTED_SPECIAL], { role: say.ROLE_NAME[attack.role] }, 'object'), extra: [] }]
   if (attack?.type === 'claim_result') return [toThePoint(reply(say.FALSE_RESULT, {}, 'object')), ...(answered ? [general] : [])]
@@ -1268,6 +1277,7 @@ function defending(target: PlayerId, reason: Reason, scene: Scene): Plan[] {
     const changed = scene.today.some((h) => h.speaker === speaker && attackedBy(h.intent) === target)
     return [{ parts: [changed ? say.CLEARED_NOW : say.NOTICED.cleared], vars: scene.vars({ ...scene.details(reason, target), t: T }), mood: null, sided: changed }]
   }
+  if (reason.kind === 'victim_suspected' || reason.kind === 'left_word') return [{ parts: [say.SET_UP], vars: scene.vars({ ...scene.details(reason, target), T }), mood: null }]
   if (reason.kind === 'still_alive') return [{ parts: [say.SPARED], vars: scene.vars({ T }), mood: null }]
   if (reason.kind !== 'gut') return [{ parts: [noticed(reason, target, scene)], vars: scene.vars({ ...scene.details(reason, target), t: T }), mood: null }]
   if (scene.snappedToday(target)) return [{ parts: [say.CALM], vars: scene.vars({ T }), mood: null, sided: true }]
@@ -1386,7 +1396,7 @@ function commentOn(line: Heard, scene: Scene): say.Comment | null {
   }
 }
 const COMMENTS: Readonly<Partial<Record<SpeechIntent['type'], say.Comment>>> = {
-  defend: 'support', dispute: 'doubt', contest: 'claim_clash', mourn: 'grief', warn: 'warning', accept: 'letting_go', credit: 'credit', plead: 'plea', refuse: 'refusal', vote: 'ballot',
+  defend: 'support', dispute: 'doubt', contest: 'claim_clash', mourn: 'grief', warn: 'warning', accept: 'letting_go', credit: 'credit', plead: 'plea', refuse: 'refusal', vote: 'ballot', bequeath: 'foreboding',
 }
 
 /** What kind of news a line brings, if any, as far as it calls for words of its own. */
@@ -1568,7 +1578,7 @@ function recallsFor(intent: SpeechIntent, scene: Scene): Bridge[] {
   if (intent.type !== 'accuse' && intent.type !== 'vote') return []
   const { target } = intent
   // Nobody has been after anyone since yesterday over what only came out today.
-  if (intent.reason.kind === 'victim_suspected' || intent.reason.kind === 'seer_said') return []
+  if (intent.reason.kind === 'victim_suspected' || intent.reason.kind === 'left_word' || intent.reason.kind === 'seer_said') return []
   // Hitting back is about what was just said.
   if (intent.type === 'accuse' && scene.provokedBy(target)) return []
   if (scene.today.some((h) => h.speaker === scene.context.speaker && strikes(h.intent, target))) return []
@@ -1627,7 +1637,7 @@ function plansFor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated
   return heated || MATTER_OF_FACT.includes(intent.type) ? nodding : nodding.map((plan) => ({ ...plan, extra: plan.extra ?? evening.tail[intent.type === 'deny' ? 'reply' : 'view'] }))
 }
 /** Nobody trails off with a mood after these. */
-const MATTER_OF_FACT: readonly SpeechIntent['type'][] = ['introduce', 'claim_role', 'claim_result', 'claim_guard', 'threaten', 'withhold', 'float', 'spring', 'unmask', 'snap', 'mourn', 'react', 'plead', 'refuse', 'credit', 'contest', 'question', 'press', 'vote', 'remark', 'defend', 'side', 'accept']
+const MATTER_OF_FACT: readonly SpeechIntent['type'][] = ['introduce', 'claim_role', 'claim_result', 'claim_guard', 'threaten', 'withhold', 'float', 'bequeath', 'spring', 'unmask', 'snap', 'mourn', 'react', 'plead', 'refuse', 'credit', 'contest', 'question', 'press', 'vote', 'remark', 'defend', 'side', 'accept']
 
 function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
   const { context } = scene
@@ -1689,6 +1699,8 @@ function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
       return plain([say.UNMASK], { T: scene.name(intent.target), x: scene.name(intent.said), y: intent.real === speaker ? 'ตัวเอง' : scene.name(intent.real) })
     case 'float':
       return plain([say.FLOAT], { T: scene.name(intent.target) })
+    case 'bequeath':
+      return plain([say.BEQUEATH], { T: scene.name(intent.target) })
     case 'spring':
       if (intent.about !== null) return plain([say.SPRING.floated], { T: scene.name(intent.target), x: scene.name(intent.about) })
       return plain([scene.today.some((h) => h.speaker === intent.target && h.intent.type === 'deny' && h.intent.accuser === null) ? [...say.SPRING.any, ...say.SPRING.denied] : say.SPRING.any], { T: scene.name(intent.target) })
