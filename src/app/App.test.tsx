@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Role } from '../engine/types.ts'
 import { curate } from '../sim/curate.ts'
 import { App } from './App.tsx'
+import { ROLE_LABEL } from './labels.ts'
 
 const SEED = 'ui-test'
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const
@@ -40,7 +41,7 @@ function truth() {
 async function startGame() {
   render(<App />)
   fireEvent.change(screen.getByLabelText(/รหัสเกม/), { target: { value: SEED } })
-  fireEvent.click(screen.getByRole('button', { name: 'เริ่มดูเกม' }))
+  fireEvent.click(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' }))
   await pass(60)
 }
 function watchToEnd(each: () => void = () => {}) {
@@ -50,10 +51,18 @@ function watchToEnd(each: () => void = () => {}) {
   }
   each()
 }
-const assign = (roles: readonly Role[]) =>
-  truth().state.players.forEach(({ id, name }) =>
-    fireEvent.change(screen.getByLabelText(`บทของ ${name}`), { target: { value: roles[id] } }),
-  )
+const nameOf = (id: number) => truth().state.players[id]!.name
+const members = () => within(screen.getByRole('list', { name: 'สมาชิก' }))
+/** Opens someone from the list of members, does something there and closes it again. */
+function withMember(name: string, act: (member: ReturnType<typeof within>) => void) {
+  fireEvent.click(members().getByRole('button', { name: new RegExp(`^${name}`) }))
+  act(within(screen.getByRole('dialog', { name })))
+  fireEvent.click(screen.getByRole('button', { name: 'เสร็จ' }))
+}
+const roleButton = (member: ReturnType<typeof within>, role: string) => member.getByRole('button', { name: new RegExp(`^${role}`) })
+const guess = (name: string, role: string) => withMember(name, (member) => fireEvent.click(roleButton(member, role)))
+const writeNote = (name: string, text: string) => withMember(name, (member) => fireEvent.change(member.getByLabelText('จดพิรุธ'), { target: { value: text } }))
+const assign = (roles: readonly Role[]) => roles.forEach((role, id) => guess(nameOf(id), ROLE_LABEL[role]))
 const submitButton = () => screen.getByRole('button', { name: 'ส่งคำตอบ' })
 
 describe('secrecy', () => {
@@ -130,11 +139,11 @@ describe('answering', () => {
     for (const t of thoughts) expect(page).toContain(t.text)
   })
 
-  it('keeps notes while the game runs', async () => {
+  it('keeps notes while the game runs, and shows them in the list of members', async () => {
     await startGame()
-    fireEvent.change(screen.getByLabelText('โน้ตเรื่อง มะลิ'), { target: { value: 'โหวตแปลก' } })
+    writeNote('มะลิ', 'โหวตแปลก')
     watchToEnd()
-    expect(screen.getByDisplayValue('โหวตแปลก')).toBeTruthy()
+    expect(members().getByRole('button', { name: /^มะลิ/ }).textContent).toContain('โน้ต: โหวตแปลก')
   })
 })
 
@@ -148,14 +157,16 @@ describe('coming back after a reload', () => {
   it('restores the game, the place in it and the notes, paused', async () => {
     await startGame()
     for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
-    fireEvent.change(screen.getByLabelText('บทของ มะลิ'), { target: { value: 'wolf' } })
-    fireEvent.change(screen.getByLabelText('โน้ตเรื่อง มะลิ'), { target: { value: 'โหวตแปลก' } })
+    guess('มะลิ', 'หมาป่า')
+    writeNote('มะลิ', 'โหวตแปลก')
     const before = items()
     reload()
     expect(items()).toBe(before)
     expect(screen.getByText(`รหัส ${SEED}`)).toBeTruthy()
-    expect(screen.getByLabelText<HTMLSelectElement>('บทของ มะลิ').value).toBe('wolf')
-    expect(screen.getByDisplayValue('โหวตแปลก')).toBeTruthy()
+    withMember('มะลิ', (member) => {
+      expect(roleButton(member, 'หมาป่า').getAttribute('aria-pressed')).toBe('true')
+      expect(member.getByDisplayValue('โหวตแปลก')).toBeTruthy()
+    })
     await pass(60_000)
     expect(items()).toBe(before)
   })
@@ -175,7 +186,7 @@ describe('coming back after a reload', () => {
     fireEvent.click(screen.getByRole('button', { name: 'เลิกดู' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เลิกดู' }))
     reload()
-    expect(screen.getByRole('button', { name: 'เริ่มดูเกม' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' })).toBeTruthy()
   })
 
   it('does not allow a second answer', async () => {
@@ -185,20 +196,20 @@ describe('coming back after a reload', () => {
     fireEvent.click(submitButton())
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
     reload()
-    expect(screen.getByRole('button', { name: 'เริ่มดูเกม' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' })).toBeTruthy()
   })
 
   it.each(['{', '{}', '{"seed":"x","difficulty":"normal","count":-1,"guesses":[],"texts":[]}'])('ignores damaged data %s', (data) => {
     localStorage.setItem('watched-game-18', data)
     render(<App />)
-    expect(screen.getByRole('button', { name: 'เริ่มดูเกม' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' })).toBeTruthy()
   })
 })
 
 describe('keyboard focus', () => {
   it('moves to the heading of each new screen', async () => {
     await startGame()
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'ใครคือหมาป่า' }))
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'แก๊งหมู่บ้าน (10)' }))
     watchToEnd()
     assign(truth().state.players.map((p) => p.role))
     fireEvent.click(submitButton())
@@ -214,11 +225,10 @@ describe('keyboard focus', () => {
 })
 
 describe('small screens', () => {
-  const view = () => document.querySelector('.watch')!.getAttribute('data-view')
   beforeEach(() => width(false))
   afterEach(() => void vi.unstubAllGlobals())
 
-  it('hold the game while something covers it, and wide ones do not', async () => {
+  it('hold the game while the web covers it, and wide ones do not', async () => {
     await startGame()
     fireEvent.click(screen.getByRole('button', { name: 'สายใย' }))
     expect(document.querySelector('.web')).not.toBeNull()
@@ -229,24 +239,16 @@ describe('small screens', () => {
     await startGame()
     fireEvent.click(screen.getByRole('button', { name: 'สายใย' }))
     expect(screen.getByRole('button', { name: 'หยุด' })).toBeTruthy()
-    // There is room for both, so the web stays while the game moves on under it.
+    // There is room for both, so the web stays while the game moves on beside it.
     fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
     expect(document.querySelector('.web')).not.toBeNull()
   })
 
-  it.each(['ถัดไป', 'เล่นต่อ', 'แชท', 'สมุดจด'])('%s puts the web away, which would hide it otherwise', async (button) => {
+  it.each(['ถัดไป', 'เล่นต่อ', 'ย้อนหนึ่งข้อความ'])('%s puts the web away, which would hide it otherwise', async (button) => {
     await startGame()
     fireEvent.click(screen.getByRole('button', { name: 'สายใย' }))
     fireEvent.click(screen.getByRole('button', { name: button }))
     expect(document.querySelector('.web')).toBeNull()
-  })
-
-  it.each(['ถัดไป', 'เล่นต่อ'])('%s goes back to the chat so nothing is missed', async (button) => {
-    await startGame()
-    fireEvent.click(screen.getByRole('button', { name: 'สมุดจด' }))
-    expect(view()).toBe('notebook')
-    fireEvent.click(screen.getByRole('button', { name: button }))
-    expect(view()).toBe('chat')
   })
 })
 
@@ -266,6 +268,19 @@ describe('the wolves’ night chat', () => {
       expect(bar.outerHTML).toBe(bars[0]!.outerHTML)
     }
     for (const line of chat()) for (const { name } of state.players) expect(line.outerHTML).not.toContain(name)
+  })
+
+  it('has the screen to itself while it lasts, and joins the rest in the morning', async () => {
+    await startGame()
+    const watch = () => document.querySelector('.watch')!
+    const step = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    while (chat().length === 0) step()
+    expect(watch().hasAttribute('data-night')).toBe(true)
+    expect(screen.getByRole('heading', { level: 1, name: 'กลุ่มลับ' })).toBeTruthy()
+    expect(document.querySelectorAll('.feed > :not(.whisper)')).toHaveLength(0)
+    while (watch().hasAttribute('data-night')) step()
+    expect(chat().length).toBeGreaterThan(0)
+    expect(document.querySelectorAll('.feed > .speech').length).toBeGreaterThan(0)
   })
 
   it('looks the same whoever writes', async () => {
@@ -306,13 +321,12 @@ describe('last words', () => {
   it('hold the game long enough to be read', async () => {
     await startGame()
     while (!last().querySelector('.last-words')) step()
-    const items = () => document.querySelectorAll('.feed > li').length
-    const before = items()
+    const moment = last()
     // The stepping left the game running, so this is the wait after the moment itself.
     await pass(1900)
-    expect(items()).toBe(before)
+    expect(last()).toBe(moment)
     await pass(10_000)
-    expect(items()).toBeGreaterThan(before)
+    expect(last()).not.toBe(moment)
   })
 
   it('are in the reveal too, with no bar left', async () => {
@@ -332,18 +346,19 @@ describe('last words', () => {
 })
 
 describe('where the game is', () => {
-  const when = () => document.querySelector('.case-id b')!.textContent
+  const when = () => `${document.querySelector('.when')!.textContent} | ${screen.getByRole('heading', { level: 1 }).textContent}`
 
   it('is written at the top: which night or day, and how many are left', async () => {
     const { state } = truth()
     await startGame()
-    expect(when()).toBe('ก่อนเริ่มเกม')
+    expect(when()).toBe('ก่อนเริ่มเกม | แก๊งหมู่บ้าน (10)')
     const seen = new Set<string>()
-    watchToEnd(() => seen.add(when()!))
-    expect(seen).toContain('คืนที่ 1 เหลือ 10 คน')
+    watchToEnd(() => seen.add(when()))
+    expect(seen).toContain('แนะนำตัว | แก๊งหมู่บ้าน (10)')
+    expect(seen).toContain('คืนที่ 1 | กลุ่มลับ')
     const [first] = state.events.filter((e) => e.type === 'dawn')
-    expect(seen).toContain(`วันที่ 1 เหลือ ${first!.type === 'dawn' && first!.died === null ? 10 : 9} คน`)
-    expect(when()).toBe(`จบแล้ว เหลือ ${state.players.filter((p) => p.alive).length} คน`)
+    expect(seen).toContain(`เช้าวันที่ 1 | แก๊งหมู่บ้าน (${first!.type === 'dawn' && first!.died === null ? 10 : 9})`)
+    expect(when()).toBe(`เกมจบแล้ว | แก๊งหมู่บ้าน (${state.players.filter((p) => p.alive).length})`)
   })
 })
 
@@ -358,13 +373,17 @@ describe('the start page', () => {
 })
 
 describe('the web of ties', () => {
+  // Beside the chat, where it stays open while the game moves on.
+  beforeEach(() => width(true))
+  afterEach(() => void vi.unstubAllGlobals())
+
   const web = () => document.querySelector<HTMLElement>('.web')
   const button = () => screen.getByRole('button', { name: 'สายใย' })
   const openWeb = () => fireEvent.click(button())
 
   it('opens from a button at the top and closes from it again, with the notes left as they were', async () => {
     await startGame()
-    fireEvent.change(screen.getByLabelText('โน้ตเรื่อง มะลิ'), { target: { value: 'แปลก' } })
+    writeNote('มะลิ', 'แปลก')
     expect(button().closest('.watch-head')).not.toBeNull()
     expect(web()).toBeNull()
     expect(button().getAttribute('aria-pressed')).toBe('false')
@@ -373,7 +392,7 @@ describe('the web of ties', () => {
     expect(button().getAttribute('aria-pressed')).toBe('true')
     openWeb()
     expect(web()).toBeNull()
-    expect(screen.getByDisplayValue('แปลก')).toBeTruthy()
+    withMember('มะลิ', (member) => expect(member.getByDisplayValue('แปลก')).toBeTruthy())
   })
 
   it('also closes with Escape, and hands the focus back', async () => {
@@ -412,32 +431,22 @@ describe('the web of ties', () => {
     fireEvent.click(node)
     expect(node.getAttribute('aria-pressed')).toBe('false')
   })
-
-  it('makes way for the notebook when the answer still needs something in it', async () => {
-    await startGame()
-    openWeb()
-    watchToEnd()
-    fireEvent.click(submitButton())
-    expect(web()).toBeNull()
-    expect(screen.getByRole('alert').textContent).toContain('ยังไม่ได้แปะบท')
-  })
 })
 
 describe('friends', () => {
-  it('are named at the first meeting and on the stats card', async () => {
+  it('are named at the first meeting and on their own page', async () => {
     const { state } = truth()
     await startGame()
     const [a, b] = state.friends[0]!.map((id) => state.players[id]!.name)
     expect(document.querySelector('.feed')!.textContent).toContain(`${a}กับ${b}`)
-    fireEvent.click(screen.getAllByRole('button', { name: `ดูสเตตัสของ ${a}` })[0]!)
-    expect(screen.getByRole('dialog').textContent).toContain(`เพื่อนกับ${b}`)
+    withMember(a!, (member) => expect(member.getByText(`เพื่อนกับ${b}`)).toBeTruthy())
   })
 })
 
 describe('reading back', () => {
   it('counts events that arrive meanwhile and offers a way down', async () => {
     await startGame()
-    const box = screen.getByRole('region', { name: 'เหตุการณ์ในเกม' })
+    const box = screen.getByRole('region', { name: 'แชท' })
     Object.defineProperties(box, { scrollHeight: { value: 2000 }, clientHeight: { value: 400 } })
     box.scrollTop = 100
     fireEvent.scroll(box)
@@ -450,177 +459,117 @@ describe('reading back', () => {
   })
 })
 
-describe('role powers', () => {
-  it('can be looked up while watching, with the game held', async () => {
+describe('a member’s own page', () => {
+  const face = () => document.querySelector<HTMLElement>('.feed .face')!
+  const count = () => document.querySelectorAll('.feed > li').length
+
+  it('opens from the list or from a face in the chat, with the game held until it is closed', async () => {
     await startGame()
-    fireEvent.click(screen.getByRole('button', { name: 'ดูพลังของแต่ละบท' }))
-    expect(screen.getByRole('dialog').textContent).toContain('ตรวจคืนละ 1 คน')
-    const before = document.querySelectorAll('.feed > li').length
-    await pass(60_000)
-    expect(document.querySelectorAll('.feed > li').length).toBe(before)
+    fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    const speaker = nameOf(truth().lines[0]!.speaker)
+    for (const opener of [face(), members().getByRole('button', { name: new RegExp(`^${speaker}`) })]) {
+      fireEvent.click(opener)
+      const page = screen.getByRole('dialog', { name: speaker })
+      expect(page.textContent).toMatch(/ความเครียด \d+% นิ่ง/)
+      expect([...page.querySelectorAll('.traits dt')].map((t) => t.textContent)).toEqual(['กล้า', 'ระแวง', 'ช่างพูด', 'เจ้าเล่ห์', 'ฉลาด'])
+      const before = count()
+      await pass(60_000)
+      expect(count()).toBe(before)
+      fireEvent.click(screen.getByRole('button', { name: 'เสร็จ' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    }
+    const before = count()
+    await pass(20_000)
+    expect(count()).toBeGreaterThan(before)
+  })
+
+  it('closes on a click beside it, but not on one inside', async () => {
+    await startGame()
+    fireEvent.click(members().getByRole('button', { name: /^มะลิ/ }))
+    fireEvent.click(screen.getByText('จดพิรุธ'))
+    expect(screen.queryByRole('dialog')).not.toBeNull()
+    fireEvent.click(screen.getByRole('dialog'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('takes one guess, counts how many of each role are placed, and lets go of it again', async () => {
+    await startGame()
+    guess('มะลิ', 'หมาป่า')
+    const mark = () => members().getByRole('button', { name: /^มะลิ/ }).querySelector('.guess')?.textContent
+    expect(mark()).toBe('หมาป่า')
+    withMember('ภูผา', (member) => {
+      expect(roleButton(member, 'หมาป่า').textContent).toBe('หมาป่า 1/2')
+      expect(roleButton(member, 'ผู้หยั่งรู้').textContent).toBe('ผู้หยั่งรู้ 0/1')
+    })
+    guess('มะลิ', 'ผู้หยั่งรู้')
+    expect(mark()).toBe('ผู้หยั่งรู้')
+    guess('มะลิ', 'ผู้หยั่งรู้')
+    expect(mark()).toBeUndefined()
+  })
+
+  it('explains what each role can do', async () => {
+    await startGame()
+    withMember('มะลิ', (member) => expect(member.getByText(/ตรวจคืนละ 1 คน/)).toBeTruthy())
   })
 })
 
-describe('player stats', () => {
-  const members = () => within(document.querySelector<HTMLElement>('.notebook')!)
-  const card = () => screen.queryByRole('dialog')
-  const areas = () => [within(document.querySelector<HTMLElement>('.feed')!), members()]
-  const face = (area: ReturnType<typeof members>, index = 0) => area.getAllByRole('button', { name: /^ดูสเตตัสของ/ })[index]!
-  const nameOn = (button: HTMLElement) => button.getAttribute('aria-label')!.replace('ดูสเตตัสของ ', '')
-
-  it('open beside the picture in a message or the notebook, without stopping the game', async () => {
+describe('the list of members', () => {
+  it('shows who is speaking, and the last thing everyone said that day', async () => {
+    const { lines } = truth()
     await startGame()
-    fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
-    for (const area of areas()) {
-      const button = face(area)
-      fireEvent.click(button)
-      expect(card()!.getAttribute('aria-label')).toBe(nameOn(button))
-      expect(card()!.tagName).not.toBe('DIALOG')
-      expect(within(card()!).getAllByRole('meter').map((m) => m.getAttribute('aria-label'))).toEqual(['ความเครียด', 'ความกล้า', 'ความระแวง', 'ความช่างพูด', 'ความเจ้าเล่ห์', 'ความฉลาด'])
-      const before = document.querySelectorAll('.feed > li').length
-      await pass(20_000)
-      expect(document.querySelectorAll('.feed > li').length).toBeGreaterThan(before)
-      expect(card()).not.toBeNull()
-      fireEvent.pointerDown(document.querySelector('.feed-pane')!)
-      expect(card()).toBeNull()
+    for (const { speaker, text } of lines.slice(0, 5)) {
+      fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+      const [row, ...others] = document.querySelectorAll('.members [data-speaking]')
+      expect(others).toHaveLength(0)
+      expect(row!.querySelector('b')!.textContent).toBe(nameOf(speaker))
+      expect(row!.querySelector('small')!.textContent).toBe(text)
     }
   })
+})
 
-  it('switch between players, and close on a second click or Escape', async () => {
-    await startGame()
-    const [first, second] = [face(members()), face(members(), 1)]
-    fireEvent.click(first)
-    fireEvent.pointerDown(second)
-    fireEvent.click(second)
-    expect(card()!.getAttribute('aria-label')).toBe(nameOn(second))
-    fireEvent.click(second)
-    expect(card()).toBeNull()
-    fireEvent.click(first)
-    fireEvent.keyDown(document, { key: 'Escape' })
-    expect(card()).toBeNull()
-  })
-
-  it('show on hover and go away after the mouse leaves, unless clicked', async () => {
-    await startGame()
-    const button = face(members())
-    fireEvent.pointerEnter(button, { pointerType: 'mouse' })
-    await pass(400)
-    expect(card()).not.toBeNull()
-    fireEvent.pointerLeave(button, { pointerType: 'mouse' })
-    fireEvent.pointerEnter(card()!, { pointerType: 'mouse' })
-    await pass(1000)
-    expect(card()).not.toBeNull()
-    fireEvent.pointerLeave(card()!, { pointerType: 'mouse' })
-    await pass(1000)
-    expect(card()).toBeNull()
-    fireEvent.pointerEnter(button, { pointerType: 'mouse' })
-    await pass(400)
-    fireEvent.click(button)
-    fireEvent.pointerLeave(button, { pointerType: 'mouse' })
-    await pass(1000)
-    expect(card()).not.toBeNull()
-  })
-
-  it('puts a declared vote after the message, and the rise in stress after the vote', async () => {
-    await startGame()
-    watchToEnd()
-    const ballots = [...document.querySelectorAll('.feed .ballot')]
-    expect(ballots.length).toBeGreaterThan(0)
-    for (const ballot of ballots) expect(ballot.previousElementSibling?.tagName).toBe('P')
-    const both = ballots.filter((b) => b.parentElement!.querySelector('.rise'))
-    expect(both.length).toBeGreaterThan(0)
-    for (const ballot of both) expect(ballot.nextElementSibling?.className).toBe('rise')
-  })
-
-  it('marks the line where someone breaks down, between the message and the rise', async () => {
-    await startGame()
-    watchToEnd()
-    for (const line of document.querySelectorAll('.feed > .speech[data-snapped]')) {
-      expect(line.querySelector('.burst')!.textContent).toBe('สติแตก!')
-      expect(line.querySelector('.burst')!.previousElementSibling?.tagName).toBe('P')
-    }
-    for (const badge of document.querySelectorAll('.burst')) expect(badge.closest('li')!.hasAttribute('data-snapped')).toBe(true)
-  })
-
-  it('writes the rise in stress after a line, only when it is sharp', async () => {
+describe('what stands beside a name in the chat', () => {
+  it('is a declared vote, a breakdown and a sharp rise in stress, each only when it happened', async () => {
     await startGame()
     watchToEnd()
     const lines = [...document.querySelectorAll('.feed > .speech')]
-    const marks = lines.flatMap((l) => l.querySelector('.rise')?.textContent ?? [])
-    expect(marks.length).toBeGreaterThan(0)
-    expect(marks.length).toBeLessThan(lines.length)
-    for (const mark of marks) expect(mark).toMatch(/^\+[1-9]\d+ ความเครียด$/)
+    const text = (line: Element, mark: string) => line.querySelector(`.by > ${mark}`)?.textContent
+    for (const line of lines) {
+      expect(text(line, '.ballot') !== undefined).toBe(line.hasAttribute('data-vote'))
+      expect(text(line, '.burst')).toBe(line.hasAttribute('data-snapped') ? 'สติแตก!' : undefined)
+      expect(text(line, '.rise') ?? 'เครียดขึ้น 10').toMatch(/^เครียดขึ้น [1-9]\d+$/)
+    }
+    const rises = lines.filter((line) => text(line, '.rise'))
+    expect(rises.length).toBeGreaterThan(0)
+    expect(rises.length).toBeLessThan(lines.length)
+    expect(lines.some((line) => text(line, '.ballot'))).toBe(true)
   })
 })
 
-describe('guessing from a picture in the chat', () => {
-  beforeEach(() => width(false))
-  afterEach(() => void vi.unstubAllGlobals())
-  const pick = (name: string) => screen.getByLabelText<HTMLSelectElement>(`เดาบทของ ${name}`)
-  const openCard = async () => {
+describe('an open vote', () => {
+  it('is counted as people declare, and closed by the result', async () => {
     await startGame()
-    while (!within(document.querySelector<HTMLElement>('.feed')!).queryByRole('button', { name: 'ดูสเตตัสของ มะลิ' })) fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
-    fireEvent.click(within(document.querySelector<HTMLElement>('.feed')!).getByRole('button', { name: 'ดูสเตตัสของ มะลิ' }))
-  }
-  const inNotebook = (name: string) => screen.getByLabelText<HTMLSelectElement>(`บทของ ${name}`)
-
-  it('shares every guess with the notebook, both ways', async () => {
-    await openCard()
-    fireEvent.change(pick('มะลิ'), { target: { value: 'wolf' } })
-    expect(inNotebook('มะลิ').value).toBe('wolf')
-    fireEvent.change(inNotebook('มะลิ'), { target: { value: '' } })
-    expect(pick('มะลิ').value).toBe('')
-  })
-
-  it('counts how many of each role are placed, without the notebook in view', async () => {
-    await openCard()
-    fireEvent.change(pick('มะลิ'), { target: { value: 'wolf' } })
-    const options = [...pick('มะลิ').options].map((o) => o.textContent)
-    expect(options).toContain('หมาป่า 1/2')
-    expect(options).toContain('ผู้หยั่งรู้ 0/1')
-  })
-
-  it('does not stop the game or leave the chat', async () => {
-    await openCard()
-    fireEvent.change(pick('มะลิ'), { target: { value: 'seer' } })
-    const before = document.querySelectorAll('.feed > li').length
-    await pass(20_000)
-    expect(document.querySelectorAll('.feed > li').length).toBeGreaterThan(before)
-    expect(document.querySelector('.watch')!.getAttribute('data-view')).toBe('chat')
+    const step = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    const counted = () => [...document.querySelectorAll('.pin strong')].reduce((sum, n) => sum + Number(n.textContent), 0)
+    while (counted() === 0) step()
+    expect(counted()).toBe(1)
+    step()
+    expect(counted()).toBe(2)
+    while (!document.querySelector('.result')) step()
+    expect(document.querySelector('.pin')).toBeNull()
   })
 })
 
-describe('the notebook beside the chat on a wide screen', () => {
-  const view = () => document.querySelector('.watch')!.getAttribute('data-view')
-  const toggle = () => screen.getByRole('button', { name: 'สมุดจด' })
-  beforeEach(() => width(true))
-  afterEach(() => void vi.unstubAllGlobals())
-
-  it('is there from the start, and its button puts it away and brings it back with the notes', async () => {
+describe('stepping back', () => {
+  it('takes the last message away and holds the game', async () => {
     await startGame()
-    expect(view()).toBe('notebook')
-    expect(toggle().getAttribute('aria-pressed')).toBe('true')
-    fireEvent.change(screen.getByLabelText('โน้ตเรื่อง มะลิ'), { target: { value: 'แปลก' } })
-    fireEvent.click(toggle())
-    expect(view()).toBe('chat')
-    expect(toggle().getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(toggle())
-    expect(view()).toBe('notebook')
-    expect(screen.getByDisplayValue('แปลก')).toBeTruthy()
-  })
-
-  it('stays open while the game is moved on', async () => {
-    await startGame()
-    fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
-    expect(view()).toBe('notebook')
-  })
-
-  it('opens by itself when the answer still needs something in it', async () => {
-    await startGame()
-    fireEvent.click(toggle())
-    watchToEnd()
-    fireEvent.click(submitButton())
-    expect(view()).toBe('notebook')
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    const count = () => document.querySelectorAll('.feed > li').length
+    expect(count()).toBe(5)
+    fireEvent.click(screen.getByRole('button', { name: 'ย้อนหนึ่งข้อความ' }))
+    await pass(60_000)
+    expect(count()).toBe(4)
+    for (let i = 0; i < 9; i++) fireEvent.click(screen.getByRole('button', { name: 'ย้อนหนึ่งข้อความ' }))
+    expect(count()).toBe(1)
   })
 })
 
@@ -645,6 +594,7 @@ describe('the dots before a message', () => {
     await startGame()
     next()
     expect(dots()!.getAttribute('aria-hidden')).toBe('true')
+    expect(dots()!.textContent).toBe(`${nameOf(truth().lines[1]!.speaker)}กำลังพิมพ์`)
     fireEvent.click(screen.getByRole('radio', { name: 'เร็ว' }))
     expect(dots()).toBeNull()
   })

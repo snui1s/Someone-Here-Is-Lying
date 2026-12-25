@@ -42,6 +42,21 @@ describe('before the answer', () => {
   })
 })
 
+describe('a line that answers an earlier one', () => {
+  it('quotes what that person said shortly before on the same day, and only when others spoke in between', () => {
+    const quoted = ['one', 'two', 'three'].flatMap((seed) => {
+      const { feed } = open(seed)
+      return feed.flatMap((item, index) => (item.kind === 'speech' && item.answers ? [{ item, answers: item.answers, before: feed.slice(0, index) }] : []))
+    })
+    expect(quoted.length).toBeGreaterThan(0)
+    for (const { item, answers, before } of quoted) {
+      expect(answers.speaker).not.toBe(item.speaker)
+      expect(before.at(-1)).not.toMatchObject({ speaker: answers.speaker })
+      expect(before.slice(-6)).toContainEqual(expect.objectContaining({ kind: 'speech', day: item.day, speaker: answers.speaker, text: answers.text }))
+    }
+  })
+})
+
 describe('the wolves’ night chat', () => {
   const chat = (seed: string) => open(seed).feed.flatMap((item, index) => (item.kind === 'whisper' ? [{ item, index }] : []))
 

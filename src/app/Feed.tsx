@@ -1,25 +1,16 @@
-import type { ReactNode } from 'react'
-import type { FriendPair, PlayerId, Round } from '../engine/types.ts'
+import { Fragment, type ReactNode } from 'react'
+import type { FriendPair, PlayerId } from '../engine/types.ts'
+import { Avatar } from './Avatar.tsx'
+import { ROUND_LABEL } from './labels.ts'
+import { Poll } from './Poll.tsx'
 import { Redacted } from './Redacted.tsx'
 import type { FeedItem, Session } from './session.ts'
-import { ProfileButton, type StatsControls } from './Stats.tsx'
 
-const ROUND_LABEL: Readonly<Record<Round, string>> = {
-  intro: 'แนะนำตัว',
-  chat: 'คุยกันก่อนคืนแรก',
-  1: 'คุยกันรอบที่ 1',
-  2: 'คุยกันรอบที่ 2',
-  clash: 'เถียงกัน',
-  ballot: 'ประกาศโหวต',
-  rebuttal: 'เถียงก่อนนับคะแนน',
-  recount: 'เปลี่ยนใจ ย้ายโหวต',
-}
-
-/** Smaller rises are left out of the chat. The stats card has the exact level at any time. */
+/** Smaller rises are left out of the chat. The member's own page has the exact level at any time. */
 const SHARP_RISE = 10
 
-/** Speech runs names into the sentence, as Thai does, so they are set in bold to stay easy to spot. */
-function Speech({ text, players }: { text: string; players: Session['players'] }) {
+/** Speech runs names into the sentence, as Thai does, so they are set apart to stay easy to spot. */
+export function Speech({ text, players }: { text: string; players: readonly { readonly name: string }[] }) {
   const names = players.map((p) => p.name)
   return (
     <p>
@@ -29,27 +20,23 @@ function Speech({ text, players }: { text: string; players: Session['players'] }
 }
 
 interface FallenProps {
-  id: PlayerId
-  name: string
   words: readonly (string | null)[] | null
   /** Said at night, where nobody at the table could hear. */
   alone?: boolean
-  stats: StatsControls
-  /** How they left, to go after or around their name. */
+  /** Who left, and how. */
   children: ReactNode
 }
 
-/** Someone leaves the game, and what they say as they do. */
-const Fallen = ({ id, name, words, alone = false, stats, children }: FallenProps) => (
-  <div className="fallen">
-    <ProfileButton id={id} name={name} out controls={stats} />
-    <p className="fate">{children}</p>
+/** Someone leaves the group, and what they say as they do. */
+const Fallen = ({ words, alone = false, children }: FallenProps) => (
+  <div className="notice fallen">
+    <p>{children}</p>
     {words && (
       <div className="last-words">
-        <small>{alone ? 'คำพูดสุดท้าย มีแค่คุณที่ได้ยิน' : 'คำพูดสุดท้าย'}</small>
         <p>
           <Redacted words={words} />
         </p>
+        <small>{alone ? 'คำพูดสุดท้าย มีแค่คุณที่ได้ยิน' : 'คำพูดสุดท้าย'}</small>
       </div>
     )}
   </div>
@@ -57,31 +44,38 @@ const Fallen = ({ id, name, words, alone = false, stats, children }: FallenProps
 
 interface Props {
   items: readonly FeedItem[]
+  /** Items before this one are left out. */
+  from: number
   players: Session['players']
   friends: readonly FriendPair[]
-  stats: StatsControls
+  onOpen: (id: PlayerId) => void
 }
 
-export function Feed({ items, players, friends, stats }: Props) {
+export function Feed({ items, from, players, friends, onOpen }: Props) {
   const name = (id: number) => players[id]!.name
   return (
     <ol className="feed" aria-live="polite">
       {items.map((item, index) => {
+        if (index < from) return null
         switch (item.kind) {
           case 'meeting':
             return (
               <li key={index} className="moment">
-                <h2>เช้าก่อนเริ่มเกม</h2>
-                <p>ทั้ง {players.length} คนมาเจอกัน ยังไม่มีใครตาย</p>
-                <p>
-                  เพื่อนกันมาก่อน{' '}
-                  {friends.map(([a, b]) => (
-                    <span key={a} className="pair">
-                      {name(a)}กับ{name(b)}{' '}
-                    </span>
-                  ))}
-                </p>
-                <p>เพื่อนสุ่มแยกจากบท จึงเป็นหมาป่าได้</p>
+                <h2>สร้างกลุ่มแล้ว</h2>
+                <div className="notice">
+                  <p>
+                    เพื่อนกันมาก่อน{' '}
+                    {friends.map(([a, b]) => (
+                      <Fragment key={a}>
+                        <span className="pair">
+                          {name(a)}กับ{name(b)}
+                        </span>{' '}
+                      </Fragment>
+                    ))}
+                  </p>
+                  <small>สุ่มแยกจากบท เพื่อนจึงเป็นหมาป่าได้</small>
+                </div>
+                <p className="hint">แตะหน้าใครก็ได้ เพื่อดูนิสัย ทายบท และจดพิรุธ</p>
               </li>
             )
           case 'whisper': {
@@ -89,7 +83,7 @@ export function Feed({ items, players, friends, stats }: Props) {
             return (
               <li key={index} className="whisper">
                 {opens && <h2>คืนที่ {item.day}</h2>}
-                {opens && <p className="night-note">{item.alone ? 'หมาป่านั่งคิดอยู่ตัวเดียว' : 'หมาป่าแอบคุยกัน'} ชื่อทุกชื่อโดนปิดไว้</p>}
+                {opens && <p className="night-note">{item.alone ? 'หมาป่านั่งคิดอยู่ตัวเดียว' : 'หมาป่าแอบคุยกัน'}</p>}
                 <p>
                   <Redacted words={item.words} />
                 </p>
@@ -101,10 +95,10 @@ export function Feed({ items, players, friends, stats }: Props) {
               <li key={index} className="moment">
                 <h2>เช้าวันที่ {item.day}</h2>
                 {item.died === null ? (
-                  <p>เมื่อคืนไม่มีใครตาย</p>
+                  <p className="notice">เมื่อคืนไม่มีใครตาย ทุกคนยังอยู่ในกลุ่ม</p>
                 ) : (
-                  <Fallen id={item.died} name={name(item.died)} words={item.lastWords} alone stats={stats}>
-                    <strong>{name(item.died)}</strong> ตายเมื่อคืน
+                  <Fallen words={item.lastWords} alone>
+                    <strong>{name(item.died)}</strong> ตายเมื่อคืน และออกจากกลุ่ม
                   </Fallen>
                 )}
               </li>
@@ -113,63 +107,50 @@ export function Feed({ items, players, friends, stats }: Props) {
             const before = items[index - 1]
             const opens = before?.kind !== 'speech' || before.round !== item.round
             return (
-              <li key={index} className="speech" data-snapped={item.snapped || undefined}>
+              <li key={index} className="speech" data-snapped={item.snapped || undefined} data-vote={item.vote !== null || undefined}>
                 {opens && <h3>{ROUND_LABEL[item.round]}</h3>}
-                <ProfileButton id={item.speaker} name={name(item.speaker)} controls={stats} />
+                <button className="face" type="button" aria-label={`ดูและทายบทของ ${name(item.speaker)}`} onClick={() => onOpen(item.speaker)}>
+                  <Avatar id={item.speaker} />
+                </button>
                 <div>
-                  <b>{name(item.speaker)}</b>
-                  <div className="line">
-                    <Speech text={item.text} players={players} />
-                    {item.snapped && <small className="burst">สติแตก!</small>}
+                  <div className="by">
+                    <b>{name(item.speaker)}</b>
                     {item.vote !== null && <small className="ballot">โหวต {name(item.vote)}</small>}
-                    {item.rise >= SHARP_RISE && <small className="rise">+{item.rise} ความเครียด</small>}
+                    {item.snapped && <small className="burst">สติแตก!</small>}
+                    {item.rise >= SHARP_RISE && <small className="rise">เครียดขึ้น {item.rise}</small>}
+                  </div>
+                  <div className="bubble">
+                    {item.answers && (
+                      <blockquote>
+                        {name(item.answers.speaker)}: {item.answers.text}
+                      </blockquote>
+                    )}
+                    <Speech text={item.text} players={players} />
                   </div>
                 </div>
               </li>
             )
           }
-          case 'vote': {
-            const targets = [...new Set(item.votes.map((v) => v.target))]
-              .map((target) => ({ target, voters: item.votes.filter((v) => v.target === target).map((v) => v.voter) }))
-              .sort((a, b) => b.voters.length - a.voters.length)
+          case 'vote':
             return (
               <li key={index} className="moment">
                 <h2>ผลโหวตวันที่ {item.day}</h2>
-                <table className="poll">
-                  <thead className="unseen">
-                    <tr>
-                      <th scope="col">โดนโหวต</th>
-                      <th scope="col">คนที่โหวต</th>
-                      <th scope="col">คะแนน</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {targets.map(({ target, voters }) => (
-                      <tr key={target} data-out={target === item.eliminated || undefined}>
-                        <th scope="row">{name(target)}</th>
-                        <td>
-                          <span className="poll-bar" style={{ width: `${(voters.length / item.votes.length) * 100}%` }} />
-                          {voters.map(name).join(', ')}
-                        </td>
-                        <td>{voters.length}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="result">
+                  <Poll votes={item.votes} players={players} named />
+                </div>
                 {item.eliminated === null ? (
-                  <p>คะแนนเสมอ ไม่มีใครออก</p>
+                  <p className="notice">คะแนนเสมอ ไม่มีใครถูกเชิญออก</p>
                 ) : (
-                  <Fallen id={item.eliminated} name={name(item.eliminated)} words={item.lastWords} stats={stats}>
-                    <strong>{name(item.eliminated)}</strong> โดนโหวตออก และ{item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}
+                  <Fallen words={item.lastWords}>
+                    <strong>{name(item.eliminated)}</strong> ถูกเชิญออกจากกลุ่ม และ{item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}
                   </Fallen>
                 )}
               </li>
             )
-          }
           case 'drag':
             return (
               <li key={index} className="moment">
-                <Fallen id={item.victim} name={name(item.victim)} words={item.lastWords} stats={stats}>
+                <Fallen words={item.lastWords}>
                   {name(item.by)} เป็นลูกหมาป่า และลาก <strong>{name(item.victim)}</strong> ตายไปด้วย
                 </Fallen>
               </li>

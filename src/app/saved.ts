@@ -1,6 +1,6 @@
 import { ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, Role } from '../engine/types.ts'
-import type { Notes } from './Notebook.tsx'
+import type { Notes } from './notes.ts'
 
 /** Where the viewer is in an unanswered game. Holds only what they typed and the name of the game. */
 export interface SavedGame {

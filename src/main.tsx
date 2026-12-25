@@ -1,5 +1,4 @@
-import '@fontsource-variable/noto-sans-thai'
-import '@fontsource/chonburi'
+import '@fontsource-variable/anuphan'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './app/App.tsx'

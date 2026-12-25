@@ -1,8 +1,7 @@
 import { useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
-import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
+import { DIFFICULTY_LABEL, moodOf, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
 import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
-import { moodOf } from './Stats.tsx'
 
 interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
@@ -31,22 +30,24 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   return (
     <main className="reveal">
       <header>
-        <p className="score">
-          ถูก {reveal.correct}<span> จาก {players.length}</span>
-        </p>
-        <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : 'ยังจับไม่หมด'}</h1>
-        <p>
-          ในเกมนี้ <strong>{WINNER_LABEL[reveal.winner]}ชนะ</strong> · ระดับ{DIFFICULTY_LABEL[session.difficulty]} · รหัส {session.seed}
-        </p>
-        <div className="reveal-actions">
-          <button className="button primary" type="button" onClick={onRestart}>
-            เล่นเกมใหม่
-          </button>
-          <button className="button" type="button" onClick={copySeed}>
-            คัดลอกรหัส
-          </button>
+        <div className="reveal-head">
+          <p className="score">
+            ถูก {reveal.correct}<span> จาก {players.length}</span>
+          </p>
+          <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : 'ยังจับไม่หมด'}</h1>
+          <p>
+            ในเกมนี้ <strong>{WINNER_LABEL[reveal.winner]}ชนะ</strong> · ระดับ{DIFFICULTY_LABEL[session.difficulty]} · รหัส {session.seed}
+          </p>
+          <div className="reveal-actions">
+            <button className="button primary" type="button" onClick={onRestart}>
+              เล่นเกมใหม่
+            </button>
+            <button className="button" type="button" onClick={copySeed}>
+              คัดลอกรหัส
+            </button>
+          </div>
+          <p role="status">{copyStatus}</p>
         </div>
-        <p role="status">{copyStatus}</p>
       </header>
 
       <section>

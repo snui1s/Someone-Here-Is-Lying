@@ -1,7 +1,8 @@
 import type { Personality } from '../brain/personality.ts'
 import { stressOf } from '../brain/stress.ts'
+import { peopleIn, spokenOf } from '../brain/thread.ts'
 import { publicGame, ROLE_SETS } from '../engine/game.ts'
-import type { Difficulty, FriendPair, PlayerId, Role, Round, Vote, Winner } from '../engine/types.ts'
+import type { Difficulty, FriendPair, PlayerId, Role, Round, SpeechIntent, Vote, Winner } from '../engine/types.ts'
 import { curate, MAX_ATTEMPTS } from '../sim/curate.ts'
 import type { PlayedGame, Thought } from '../sim/play.ts'
 import { callsThem } from '../speech/voices.ts'
@@ -23,6 +24,8 @@ export type FeedItem =
       readonly round: Round
       readonly speaker: PlayerId
       readonly text: string
+      /** The earlier line this one answers, when others have spoken in between. */
+      readonly answers: { readonly speaker: PlayerId; readonly text: string } | null
       readonly vote: PlayerId | null
       /** Percentage points of stress gained since the speaker last spoke. Zero when it fell. */
       readonly rise: number
@@ -170,8 +173,26 @@ function stressLevels({ state, personalities }: PlayedGame): number[][] {
   return rows
 }
 
+interface Said {
+  readonly day: number
+  readonly speaker: PlayerId
+  readonly intent: SpeechIntent
+  readonly text: string
+}
+/** Further back than this many lines, the chat has moved on. */
+const REACH = 6
+
+/** The line that `now` answers: by someone it speaks to, and about the one who answers. Null when that is plain from the line right above. */
+function answeredBy(before: readonly Said[], { day, speaker, intent }: Omit<Said, 'text'>): Said | null {
+  if (intent.type === 'vote') return null
+  const to = [...spokenOf(intent), ...(intent.type === 'accuse' && intent.answers !== undefined ? [intent.answers] : [])]
+  const recent = before.slice(-REACH).filter((line) => line.day === day)
+  if (recent.length === 0 || to.includes(recent.at(-1)!.speaker)) return null
+  return recent.findLast((line) => to.includes(line.speaker) && peopleIn(line.intent).includes(speaker)) ?? null
+}
+
 function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (readonly number[])[]): FeedItem[] {
-  let line = 0
+  const said: Said[] = []
   const lastSpoke = new Map<PlayerId, number>()
   const riseOf = (speaker: PlayerId, now: number) => {
     const before = lastSpoke.get(speaker) ?? 0
@@ -183,17 +204,22 @@ function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (reado
     switch (event.type) {
       case 'dawn':
         return { kind: 'dawn', day: event.day, died: event.died, lastWords: wordsAt(index) }
-      case 'speech':
+      case 'speech': {
+        const { text } = lines[said.length]!
+        const answered = answeredBy(said, event)
+        said.push({ day: event.day, speaker: event.speaker, intent: event.intent, text })
         return {
           kind: 'speech',
           day: event.day,
           round: event.round,
           speaker: event.speaker,
-          text: lines[line++]!.text,
+          text,
+          answers: answered && { speaker: answered.speaker, text: answered.text },
           vote: event.intent.type === 'vote' ? event.intent.target : null,
           snapped: event.intent.type === 'snap',
           rise: riseOf(event.speaker, stress[index + 1]![event.speaker]!),
         }
+      }
       case 'vote':
         return { kind: 'vote', day: event.day, votes: event.votes, eliminated: event.eliminated, guilty: event.wolf, lastWords: wordsAt(index) }
       case 'drag':
