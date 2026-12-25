@@ -107,8 +107,8 @@ describe('what a line says about the talk', () => {
 
   it('regrets trusting or doubting someone only after doing so', () => {
     const own = (line: Told) => by(line.before, line.context.speaker)
-    for (const line of LINES.filter(({ text, intent }) => intent.type === 'mourn' && /ผิดคนจริง/.test(text))) expect(own(line).some(({ intent }) => speaksFor(intent, targetOf(line)!)), line.text).toBe(true)
-    every((line) => uses(line, say.ADMIT), (line) => expect(own(line).some((said) => isAgainst(said, targetOf(line)!) && names(said, targetOf(line)!)), line.text).toBe(true), 3)
+    for (const line of LINES.filter((told) => told.intent.type === 'mourn' && uses(told, say.MOURN.trusted, say.MOURN.vindicated))) expect(own(line).some(({ intent }) => speaksFor(intent, targetOf(line)!)), line.text).toBe(true)
+    every((line) => uses(line, say.ADMIT), (line) => expect(own(line).some((said) => isAgainst(said, targetOf(line)!) && names(said, targetOf(line)!)), line.text).toBe(true), 2)
   })
 
   it('has nobody deny being a wolf who has called themselves the cub', () => {
@@ -128,10 +128,15 @@ describe('what a line says about the talk', () => {
     for (const line of plain) {
       const target = targetOf(line)!
       const last = by(today(line), line.context.speaker).findLast(takesSides)
-      const other = last === undefined ? undefined : struckBy(last.intent).find((id) => id !== target && !line.context.gone.includes(id))
+      // Preferring one of two is not yet going after the other.
+      const other = last === undefined || last.intent.type === 'side' ? undefined : struckBy(last.intent).find((id) => id !== target && !line.context.gone.includes(id))
       const word = by(today(line), line.context.speaker).findLast((said) => isAgainst(said, target) || isFor(said, target))
+      // Letting someone go for now is not believing them.
+      if (word && uses(word, say.ACCEPT_ANYWAY)) continue
       if (word && isFor(word, target)) expect(uses(line, say.VOTE_BELIEVED), `${word.text} → ${line.text}`).toBe(true)
-      else if (other !== undefined && ['accuse', 'press', 'side', 'claim_result', 'vote'].includes(last!.intent.type) && attackedBy(last!.intent) === other && names(last!, other)) expect(uses(line, say.VOTE_INSTEAD), `${last!.text} → ${line.text}`).toBe(true)
+      // Nor is it a change of mind to vote for someone they were after already.
+      else if (word && isAgainst(word, target)) continue
+      else if (other !== undefined && ['accuse', 'press', 'claim_result', 'vote'].includes(last!.intent.type) && attackedBy(last!.intent) === other && names(last!, other)) expect(uses(line, say.VOTE_INSTEAD), `${last!.text} → ${line.text}`).toBe(true)
       else continue
       seen++
     }

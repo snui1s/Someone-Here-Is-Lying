@@ -65,6 +65,12 @@ const ALONE = 0.6
 const IDLE_GUARD = 0.5
 /** Something slipped out under pressure. Wolves do it more often than others, not much more. */
 const SLIP = 0.7
+/** Fell for something said on purpose. Whoever set the trap thinks a good deal of it. The others have only their word that there was one. */
+const FELL = { mine: 1.2, theirs: 0.45 }
+/** Stood up for this viewer. It warms the heart, and those who keep a clear head know that it costs nothing to say. */
+const GRATEFUL = 0.3
+/** Pointed at someone innocent, or at a wolf, with a trap. */
+const TRAPPER = { wrong: 0.35, right: 0.8 }
 /** Certainty from private knowledge. Far above anything talk can add up to. */
 const KNOWN = 100
 
@@ -162,6 +168,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (intent.type === 'question') hear(intent.target, 0.2)
     // The word of a friend counts for less.
     if (intent.type === 'defend') hear(intent.target, intent.reason.kind === 'friend' ? -0.12 : -0.3)
+    if (intent.type === 'defend' && intent.target === me && view.mode !== 'easy') hear(speaker, -GRATEFUL)
     if (intent.type === 'press') hear(intent.target, 0.1)
     if (intent.type === 'side') hear(intent.against, 0.1)
     if (intent.type === 'dispute') hear(intent.target, 0.15)
@@ -202,6 +209,14 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
       if (view.role === role) add(id, liars.has(id) || role === 'seer' ? 0 : role === 'jester' ? 0.8 : KNOWN_LIE)
       else if (claimants.length > 1 && !(role === 'seer' && trusted !== null)) add(id, role === 'jester' ? 0.2 : 0.3)
     }
+  }
+  for (const { speaker, intent } of facts.said) {
+    if (intent.type !== 'spring' && intent.type !== 'unmask') continue
+    if (speaker === me) add(intent.target, FELL.mine)
+    else if (intent.target === me) add(speaker, 0.3 + personality.paranoia * 0.4)
+    else if (!facts.caught.has(speaker)) hear(intent.target, FELL.theirs)
+    if (speaker !== me && facts.notWolf.has(intent.target)) add(speaker, TRAPPER.wrong)
+    if (speaker !== me && facts.caught.has(intent.target)) add(speaker, -TRAPPER.right)
   }
   // Some read an outburst as guilt, others as the despair of someone wronged.
   for (const { speaker, intent } of facts.said) {

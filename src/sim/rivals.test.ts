@@ -143,7 +143,7 @@ describe('two players claiming one role', () => {
   })
 
   it('covers the bodyguard, which nobody used to notice', () => {
-    // Only a slow wolf takes this name, so one level alone has too few of them to count.
+    // Few wolves take this name from someone who holds it, so one level alone has too few of them to count.
     const guards = [...clashes('normal'), ...clashes('hard')].filter((c) => c.role === 'bodyguard')
     expect(guards.length).toBeGreaterThan(20)
     expect(share(guards.map(({ first, second, after }) => after.some((s) => s.speaker === first && about(s, [second]))))).toBeGreaterThan(0.8)

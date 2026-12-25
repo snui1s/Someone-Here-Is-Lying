@@ -1,143 +1,140 @@
 import { describe, expect, it } from 'vitest'
-import { speaksFor } from '../brain/facts.ts'
-import { isWolf } from '../engine/game.ts'
-import type { Difficulty, PublicEvent, Role } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { decideSpeech } from '../brain/decide.ts'
+import { accusersOf, readFacts, strikes } from '../brain/facts.ts'
+import { hunt } from '../brain/hunt.ts'
+import { createPersonalities } from '../brain/personality.ts'
+import { suspicionOf } from '../brain/suspicion.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createRng } from '../engine/rng.ts'
+import type { GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
+import { playGame } from './play.ts'
 
 type Speech = Extract<PublicEvent, { type: 'speech' }>
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 500 }, (_, i) => playGame(`pack${i}`, level))
-  cache.set(level, known)
-  return known
+/** Every line a wolf said while the other one was still in, with what everyone knew at that moment. */
+interface Moment {
+  readonly line: Speech
+  readonly partner: PlayerId
+  readonly state: GameState
+  /** Who was in at that moment. The state is that of the finished game. */
+  readonly living: readonly PlayerId[]
+  readonly before: readonly PublicEvent[]
 }
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
-const roleOf = (g: PlayedGame, id: number) => g.state.players[id]!.role
-const pack = (g: PlayedGame) => g.state.players.filter((p) => isWolf(p.role)).map((p) => p.id)
-
-describe('lying with a purpose', () => {
-  it.each(['normal', 'hard'] as const)('no longer throws the game away in %s', (level) => {
-    const posed = games(level).filter((g) => speeches(g).some((s) => pack(g).includes(s.speaker) && s.intent.type === 'claim_result'))
-    const won = posed.filter((g) => g.state.winner === 'wolf').length / posed.length
-    expect(posed.length).toBeGreaterThan(50)
-    expect(won).toBeGreaterThan(0.2)
-  })
-
-  it('never names a friend as a wolf when posing as the seer', () => {
-    for (const g of games('normal')) for (const { speaker, intent } of speeches(g)) {
-      if (intent.type === 'claim_result' && intent.isWolf && pack(g).includes(speaker)) expect(pack(g)).not.toContain(intent.target)
-    }
-  })
-
-  it('sometimes sacrifices a friend, and sometimes stands up for one', () => {
-    let voted = 0
-    let defended = 0
-    for (const g of games('normal')) for (const { speaker, intent } of speeches(g)) {
-      if (!pack(g).includes(speaker) || !('target' in intent) || !pack(g).includes(intent.target)) continue
-      if (intent.type === 'vote') voted++
-      if (intent.type === 'defend') defended++
-    }
-    expect(voted).toBeGreaterThan(20)
-    expect(defended).toBeGreaterThan(20)
-  })
-})
-
-describe('a wolf’s vote', () => {
-  /** Every vote a wolf declares, with what was said that day before it. Someone who has just fallen apart votes in anger. */
-  const ballots = () =>
-    (['normal', 'hard'] as const).flatMap((level) =>
-      games(level).slice(0, 250).flatMap((g) =>
-        speeches(g).flatMap((s, i) => {
-          if (s.round !== 'ballot' || s.intent.type !== 'vote' || !pack(g).includes(s.speaker)) return []
-          const today = speeches(g).slice(0, i).filter((e) => e.day === s.day)
-          return today.some((e) => e.speaker === s.speaker && e.intent.type === 'snap') ? [] : [{ g, by: s.speaker, target: s.intent.target, today }]
-        }),
-      ),
-    )
-
-  it('gives up its partner only while nobody else is further ahead', () => {
-    const given = ballots().filter(({ g, target }) => pack(g).includes(target))
-    expect(given.length).toBeGreaterThan(100)
-    for (const { g, target, today } of given) {
-      const votes = (id: number) => today.filter((e) => e.intent.type === 'vote' && e.intent.target === id).length
-      const others = g.state.players.filter((p) => !pack(g).includes(p.id)).map((p) => votes(p.id))
-      expect(votes(target)).toBeGreaterThanOrEqual(Math.max(...others))
-    }
-  })
-
-  it('does not go to someone it spoke up for last, unless something big has come out', () => {
-    const turned = ballots().map(({ by, target, today }) => {
-      const at = today.findLastIndex(({ speaker, intent }) => speaker === by && intent.type !== 'vote' && intent.type !== 'plead' && (('target' in intent && intent.target === target) || (intent.type === 'side' && (intent.with === target || intent.against === target))))
-      if (at < 0 || !speaksFor(today[at]!.intent, target)) return false
-      return !today.slice(at + 1).some(({ speaker, intent }) => (intent.type === 'claim_result' && intent.target === target) || (speaker === target && ['snap', 'claim_role', 'claim_result', 'claim_guard', 'contest'].includes(intent.type)))
+const moments: readonly Moment[] = (['normal', 'hard'] as const).flatMap((level) =>
+  Array.from({ length: 150 }, (_, i) => playGame(`pack${i}`, level).state).flatMap((state) => {
+    const pack = state.players.filter((p) => isWolf(p.role)).map((p) => p.id)
+    const gone = new Set<PlayerId | null>()
+    return state.events.flatMap((e, at): Moment[] => {
+      if (e.type === 'dawn') gone.add(e.died)
+      if (e.type === 'vote') gone.add(e.eliminated)
+      if (e.type === 'drag') gone.add(e.victim)
+      if (e.type !== 'speech' || e.day === 0 || !pack.includes(e.speaker)) return []
+      const partner = pack.find((id) => id !== e.speaker && !gone.has(id))
+      return partner === undefined ? [] : [{ line: e, partner, state, living: state.players.map((p) => p.id).filter((id) => !gone.has(id)), before: state.events.slice(0, at) }]
     })
-    expect(turned.length).toBeGreaterThan(1000)
-    expect(turned.filter(Boolean).length / turned.length).toBeLessThan(0.015)
+  }),
+)
+const factsAt = ({ state, before }: Moment) => readFacts({ ...publicGame(state), events: before })
+/** Nothing can save the partner: a seer everyone knows to be real has named it, or more people are after it than two votes can match. */
+const givenAway = (m: Moment) => {
+  const facts = factsAt(m)
+  const { day } = m.line
+  const votes = new Map(facts.said.flatMap((s) => (s.day === day && s.intent.type === 'vote' ? [[s.speaker, s.intent.target] as const] : [])))
+  const after = accusersOf(facts, m.partner, day)
+  const against = m.living.filter((id) => !isWolf(m.state.players[id]!.role) && (votes.has(id) ? votes.get(id) === m.partner : after.includes(id)))
+  return against.length > 2 || facts.provenSeer !== null && facts.claims.some((c) => c.speaker === facts.provenSeer && c.isWolf && c.target === m.partner)
+}
+
+describe('two wolves', () => {
+  it('stand together once a single wrong vote wins them the game', () => {
+    const close = moments.filter((m) => m.living.length - 1 <= 4)
+    expect(close.length).toBeGreaterThan(200)
+    const isOpen = ({ line: { intent } }: Moment) => intent.type === 'question' && intent.reason.kind === 'gut'
+    for (const m of close.filter((c) => strikes(c.line.intent, c.partner) && !isOpen(c) && !givenAway(c))) expect.soft(m.line).toBe('no blow at the partner')
+  })
+
+  it('put their votes together then, where those count most', () => {
+    const finals = new Map<GameState, Map<PlayerId, Moment>>()
+    for (const m of moments) if (m.living.length - 1 <= 4 && m.line.intent.type === 'vote') finals.set(m.state, (finals.get(m.state) ?? new Map<PlayerId, Moment>()).set(m.line.speaker, m))
+    const pairs = [...finals.values()].map((votes) => [...votes.values()]).filter((votes) => votes.length === 2 && !votes.some((m) => strikes(m.line.intent, m.partner)))
+    const targets = pairs.map((votes) => new Set(votes.map((m) => (m.line.intent.type === 'vote' ? m.line.intent.target : null))))
+    expect(pairs.length).toBeGreaterThan(20)
+    expect(targets.filter((t) => t.size === 1).length / pairs.length).toBeGreaterThan(0.85)
+  })
+
+  it('write each other off only once the others have', () => {
+    let left = 0
+    for (const m of moments) {
+      const { intent } = m.line
+      if (intent.type !== 'vote' || intent.target !== m.partner || m.before.some((e) => e.type === 'speech' && e.day === m.line.day && e.speaker === m.line.speaker && e.intent.type === 'snap')) continue
+      left++
+      const votes = new Map<PlayerId, PlayerId>()
+      for (const e of m.before) if (e.type === 'speech' && e.day === m.line.day && e.intent.type === 'vote') votes.set(e.speaker, e.intent.target)
+      const count = (id: PlayerId) => [...votes.values()].filter((v) => v === id).length
+      const lead = Math.max(0, ...m.state.players.filter((p) => p.id !== m.partner && p.id !== m.line.speaker).map((p) => count(p.id)))
+      const voices = new Set(accusersOf(factsAt(m), m.partner, m.line.day).filter((id) => id !== m.line.speaker)).size
+      expect.soft(givenAway(m) || (count(m.partner) >= lead && (voices >= 3 || count(m.partner) >= 2)), JSON.stringify(m.line)).toBe(true)
+    }
+    // Leaving a sinking partner is still part of the game.
+    expect(left).toBeGreaterThan(10)
   })
 })
 
-describe('threats', () => {
-  const threats = () => games('hard').flatMap((g) => speeches(g).flatMap((s, i) => (s.intent.type === 'threaten' ? [{ g, s, i, target: s.intent.target }] : [])))
+const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const [WOLF, PARTNER, , GUARD, , A, B, , D] = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const
+const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
+const temper = (i: number, id: PlayerId, wit: number) => ({ ...createPersonalities(`c${i}`, 'normal')[id]!, wit })
+const [SMART, DULL] = [0.75, 0.3]
+const lines = (s: GameState, id: PlayerId, wit: number, n = 300) => Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), temper(i, id, wit), createRng(`c${i}`, 'mood')))
+const share = (all: readonly boolean[]) => all.filter(Boolean).length / all.length
+const quietMorning = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: B, guard: B, inspect: A })
+const tie = (s: GameState) => {
+  const open = endDiscussion(s)
+  const living = open.players.filter((p) => p.alive).map((p) => p.id)
+  return resolveVote(open, living.map((voter, i) => ({ voter, target: living[(i + 1) % living.length]! })))
+}
 
-  it('come mostly from a real cub, but never prove it', () => {
-    const roles = threats().map(({ g, s }) => roleOf(g, s.speaker))
-    const cubs = roles.filter((r) => r === 'cub').length / roles.length
-    expect(roles.length).toBeGreaterThan(80)
-    expect(cubs).toBeGreaterThan(0.4)
-    expect(cubs).toBeLessThan(0.85)
-    expect(new Set<Role>(roles).size).toBeGreaterThanOrEqual(3)
+describe('good cop, bad cop', () => {
+  const pressed = () => talk(quietMorning(), [PARTNER, { type: 'accuse', target: A, reason: { kind: 'gut' } }])
+  const helps = (s: GameState, id: PlayerId, wit: number) => share(lines(s, id, wit).map((d) => d.value.type === 'defend' && d.value.target === A && d.ploy?.move === 'set'))
+
+  it('is played by a sharp wolf when the other one has somebody by the throat', () => {
+    expect(helps(pressed(), WOLF, SMART)).toBeGreaterThan(0.15)
+    expect(helps(pressed(), WOLF, DULL)).toBe(0)
+    expect(helps(quietMorning(), WOLF, SMART)).toBe(0)
   })
 
-  it('exist only where there can be a cub', () => {
-    for (const level of ['easy', 'normal'] as const) for (const g of games(level)) expect(speeches(g).some((s) => s.intent.type === 'threaten')).toBe(false)
-  })
-
-  it('are made once, by someone in trouble, and never against a friend', () => {
-    const seen = new Set<string>()
-    for (const { g, s, i, target } of threats()) {
-      const key = `${games('hard').indexOf(g)}:${s.speaker}`
-      expect(seen.has(key)).toBe(false)
-      seen.add(key)
-      if (isWolf(roleOf(g, s.speaker))) expect(pack(g)).not.toContain(target)
-      const before = speeches(g).slice(0, i)
-      const named = before.some((e) => e.intent.type === 'claim_result' && e.intent.isWolf && e.intent.target === s.speaker)
-      const against = new Set(before.filter((e) => e.day === s.day && (('target' in e.intent && e.intent.target === s.speaker) || (e.intent.type === 'claim_result' && e.intent.rival === s.speaker))).map((e) => e.speaker))
-      const sided = before.filter((e) => e.day === s.day && e.intent.type === 'side' && e.intent.against === s.speaker).length
-      // A jester who knows the game puts on the act sooner.
-      expect(named || against.size + sided >= (roleOf(g, s.speaker) === 'jester' ? 2 : 3)).toBe(true)
+  it('works, because people think better of whoever stood up for them, the sharp less so', () => {
+    const s = talk(pressed(), [WOLF, { type: 'defend', target: A, reason: { kind: 'gut' } }])
+    const trust = (state: GameState, wit: number) => {
+      const view = playerView(state, A)
+      return Array.from({ length: 100 }, (_, i) => suspicionOf(view, readFacts(view), temper(i, A, wit))[WOLF]!).reduce((a, b) => a + b, 0) / 100
     }
-  })
-
-  it('raise the stress of whoever is named', () => {
-    const rises = threats().flatMap(({ g, s, i, target }) => {
-      const later = speeches(g).findIndex((e, k) => k > i && e.speaker === target && e.day === s.day)
-      const earlier = speeches(g).findLastIndex((e, k) => k < i && e.speaker === target)
-      if (later < 0 || earlier < 0) return []
-      const spoken = g.thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
-      return [spoken[later]!.stress - spoken[earlier]!.stress]
-    })
-    expect(rises.reduce((a, b) => a + b, 0) / rises.length).toBeGreaterThan(0.1)
+    const gained = (wit: number) => trust(pressed(), wit) - trust(s, wit)
+    expect(gained(DULL)).toBeGreaterThan(0.2)
+    expect(gained(0.95)).toBeLessThan(gained(DULL) / 2)
   })
 })
 
-describe('the drag', () => {
-  it('follows every cub voted out, often takes whoever exposed it, and is explained', () => {
-    let exposers = 0
-    let named = 0
-    for (const g of games('hard')) {
-      g.state.events.forEach((e, i) => {
-        const next = g.state.events[i + 1]
-        if (e.type === 'vote') expect(next?.type === 'drag').toBe(e.eliminated !== null && roleOf(g, e.eliminated) === 'cub')
-        if (e.type !== 'drag') return
-        expect(isWolf(roleOf(g, e.victim))).toBe(false)
-        expect(g.thoughts.filter((t) => t.kind === 'drag' && t.player === e.by && t.target === e.victim)).toHaveLength(1)
-        const by = speeches(g).filter((s) => s.intent.type === 'claim_result' && s.intent.isWolf && s.intent.target === e.by).map((s) => s.speaker)
-        const living = by.filter((id) => !g.state.events.slice(0, i).some((x) => (x.type === 'dawn' && x.died === id) || (x.type === 'vote' && x.eliminated === id)))
-        if (living.length === 0) return
-        named++
-        if (living.includes(e.victim)) exposers++
-      })
-    }
-    expect(exposers / named).toBeGreaterThan(0.7)
+describe('the hunt for the bodyguard', () => {
+  const night = (s: GameState, wit: number) =>
+    Array.from({ length: 200 }, (_, i) => hunt([WOLF, PARTNER].map((id) => ({ view: playerView(s, id), personality: temper(i, id, wit), rng: createRng(`c${i}`, `kill${id}`) }))).target)
+  const hinted = () => tie(talk(quietMorning(), [GUARD, { type: 'defend', target: B, reason: { kind: 'no_death', day: 1 } }]))
+
+  it('follows a word that only the bodyguard could have meant, if the pack is sharp', () => {
+    const [sharp, dull] = [SMART, DULL].map((wit) => share(night(hinted(), wit).map((t) => t === GUARD)))
+    expect(sharp).toBeGreaterThan(dull! + 0.25)
+  })
+
+  it('gets no such word from a sharp bodyguard', () => {
+    const hints = (wit: number) => share(lines(quietMorning(), GUARD, wit).map((d) => d.value.type === 'defend' && d.value.reason.kind === 'no_death'))
+    expect(hints(DULL)).toBeGreaterThan(0.1)
+    expect(hints(SMART)).toBe(0)
+  })
+
+  it('may be drawn off by someone who says they know, whom the cunning do not take at their word', () => {
+    const told = tie(talk(quietMorning(), [D, { type: 'withhold' }]))
+    const went = (wit: number) => share(night(told, wit).map((t) => t === D))
+    expect(went(DULL)).toBeGreaterThan(share(night(tie(quietMorning()), DULL).map((t) => t === D)) + 0.2)
+    expect(went(0.95)).toBeLessThan(went(DULL) - 0.1)
   })
 })

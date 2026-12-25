@@ -103,7 +103,7 @@ describe('arguing', () => {
         const attacked = (by: number, on: number) =>
           today.some(({ speaker: who, intent: i }) =>
             who === by &&
-            (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || i.type === 'contest' || i.type === 'snap' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
+            (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || i.type === 'contest' || i.type === 'snap' || i.type === 'float' || i.type === 'spring' || i.type === 'unmask' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
               (i.type === 'claim_result' && i.rival === on) ||
               (i.type === 'side' && i.against === on)))
         if (intent.type === 'deny' && intent.accuser !== null) {

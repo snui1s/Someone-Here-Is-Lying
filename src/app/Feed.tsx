@@ -1,6 +1,7 @@
-import { Fragment, type ReactNode } from 'react'
-import type { FriendPair, PlayerId } from '../engine/types.ts'
+import type { ReactNode } from 'react'
+import type { PlayerId } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
+import type { Doubt } from './doubt.ts'
 import { ROUND_LABEL } from './labels.ts'
 import { Poll } from './Poll.tsx'
 import { Redacted } from './Redacted.tsx'
@@ -18,6 +19,14 @@ export function Speech({ text, players }: { text: string; players: readonly { re
     </p>
   )
 }
+
+/** Whom a line casts suspicion on. It has more question marks the more of the table doubts them. */
+const DoubtMark = ({ name, level }: { name: string; level: Doubt['level'] }) => (
+  <span className="doubt" data-level={level} role="img" aria-label={`สงสัย${name} ระดับ ${level} จาก 3`}>
+    {name}
+    <b aria-hidden="true">{'?'.repeat(level)}</b>
+  </span>
+)
 
 interface FallenProps {
   words: readonly (string | null)[] | null
@@ -47,11 +56,10 @@ interface Props {
   /** Items before this one are left out. */
   from: number
   players: Session['players']
-  friends: readonly FriendPair[]
   onOpen: (id: PlayerId) => void
 }
 
-export function Feed({ items, from, players, friends, onOpen }: Props) {
+export function Feed({ items, from, players, onOpen }: Props) {
   const name = (id: number) => players[id]!.name
   return (
     <ol className="feed" aria-live="polite">
@@ -62,20 +70,6 @@ export function Feed({ items, from, players, friends, onOpen }: Props) {
             return (
               <li key={index} className="moment">
                 <h2>สร้างกลุ่มแล้ว</h2>
-                <div className="notice">
-                  <p>
-                    เพื่อนกันมาก่อน{' '}
-                    {friends.map(([a, b]) => (
-                      <Fragment key={a}>
-                        <span className="pair">
-                          {name(a)}กับ{name(b)}
-                        </span>{' '}
-                      </Fragment>
-                    ))}
-                  </p>
-                  <small>สุ่มแยกจากบท เพื่อนจึงเป็นหมาป่าได้</small>
-                </div>
-                <p className="hint">แตะหน้าใครก็ได้ เพื่อดูนิสัย ทายบท และจดพิรุธ</p>
               </li>
             )
           case 'whisper': {
@@ -83,7 +77,7 @@ export function Feed({ items, from, players, friends, onOpen }: Props) {
             return (
               <li key={index} className="whisper">
                 {opens && <h2>คืนที่ {item.day}</h2>}
-                {opens && <p className="night-note">{item.alone ? 'หมาป่านั่งคิดอยู่ตัวเดียว' : 'หมาป่าแอบคุยกัน'}</p>}
+                {opens && <p className="night-note">{item.alone ? 'หมาป่านั่งคิดอยู่ตัวเดียว' : 'หมาป่าแอบคุยกัน ชื่อถูกปิดไว้'}</p>}
                 <p>
                   <Redacted words={item.words} />
                 </p>
@@ -120,6 +114,7 @@ export function Feed({ items, from, players, friends, onOpen }: Props) {
                     {item.rise >= SHARP_RISE && <small className="rise">เครียดขึ้น {item.rise}</small>}
                   </div>
                   <div className="bubble">
+                    {item.doubts && <DoubtMark name={name(item.doubts.target)} level={item.doubts.level} />}
                     {item.answers && (
                       <blockquote>
                         {name(item.answers.speaker)}: {item.answers.text}

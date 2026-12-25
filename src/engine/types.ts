@@ -62,6 +62,17 @@ export type Reason =
   | { readonly kind: 'retracted'; readonly role: ClaimedRole }
   /** Claims to be the seer although `seer` has been proven right. */
   | { readonly kind: 'fake_seer'; readonly seer: PlayerId }
+  /**
+   * Has called themself the seer since that day, and last night the wolves killed someone else.
+   * Held against them it says that they cannot be the real one. Said for them, that the wolves want people to think so.
+   */
+  | { readonly kind: 'still_alive'; readonly day: number }
+  /** Says they know who the wolf is, and has given no name since. */
+  | { readonly kind: 'withheld'; readonly day: number }
+  /** Says they saved `whom`. Who would the wolves have wanted with that one? */
+  | { readonly kind: 'odd_save'; readonly day: number; readonly whom: PlayerId }
+  /** Gave themself away over something `by` said on purpose, or so `by` says. */
+  | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
   /** `seer` says an inspection found them to be no wolf. */
   | { readonly kind: 'cleared'; readonly seer: PlayerId }
   /** The speaker is their friend, and goes by that alone. */
@@ -132,6 +143,14 @@ export type SpeechIntent =
   | { readonly type: 'dispute'; readonly target: PlayerId; readonly role: ClaimedRole }
   /** Says that `target` was right about `wolf`, and so is the real seer. */
   | { readonly type: 'credit'; readonly target: PlayerId; readonly wolf: PlayerId }
+  /** "I know who it is, and I am not saying yet." It may be the truth, a guess or a trap, and nothing here tells which. */
+  | { readonly type: 'withhold' }
+  /** "Suppose it were `target` today. Any objections?" Gives no reason. */
+  | { readonly type: 'float'; readonly target: PlayerId }
+  /** "That was only to see who would jump, and `target` did." `about` is the name that was thrown out, null when one was held back. Whether it was planned, nobody can check. */
+  | { readonly type: 'spring'; readonly target: PlayerId; readonly about: PlayerId | null }
+  /** "I named the wrong one on purpose. It was `real` I saved, and `target` was quick to say that something was off." */
+  | { readonly type: 'unmask'; readonly target: PlayerId; readonly said: PlayerId; readonly real: PlayerId }
   /** Points out that voting for someone who may be the jester would lose the game. */
   | { readonly type: 'warn'; readonly target: PlayerId }
   /** Under attack, and begs a friend to speak up. */

@@ -146,7 +146,8 @@ describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
       const { target } = s.intent
       const next = speeches(g)[past.length + 1]
       if (next?.speaker !== target || next.day !== s.day || next.intent.type === 'vote' || next.intent.type === 'snap') continue
-      expect(('target' in next.intent && next.intent.target === s.speaker) || (next.intent.type === 'deny' && next.intent.accuser === s.speaker) || next.intent.type.startsWith('claim')).toBe(true)
+      // "I am the cub myself" says that the threat is empty.
+      expect(next.intent.type === 'threaten' || ('target' in next.intent && next.intent.target === s.speaker) || (next.intent.type === 'deny' && next.intent.accuser === s.speaker) || next.intent.type.startsWith('claim')).toBe(true)
     }
   })
 })

@@ -18,6 +18,11 @@ export interface Personality {
   readonly quirk: number
 }
 
+/** From here on someone plays with a plan, and is not taken in by the obvious. */
+export const SHARP = 0.6
+/** Few are this sharp. They also reckon with what others think that they think. */
+export const CUNNING = 0.85
+
 /** The harder the game, the sharper the people in it. */
 const WITS: Readonly<Record<Difficulty, readonly [number, number]>> = { easy: [0, 0.6], normal: [0, 1], hard: [0.4, 1] }
 

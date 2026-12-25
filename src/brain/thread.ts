@@ -32,9 +32,9 @@ export function peopleIn(intent: SpeechIntent): PlayerId[] {
 /** Whoever a line puts a question to. Everyone else waits for the answer. */
 export const putTo = (intent: SpeechIntent): PlayerId | null => (intent.type === 'question' || intent.type === 'press' || intent.type === 'plead' ? intent.target : null)
 
-/** Something nobody at the table could let pass without a word: a role laid bare, a slip, an outburst. */
+/** Something nobody at the table could let pass without a word: a role laid bare, a slip, an outburst, a name held back, a trap. */
 export const isNews = (intent: SpeechIntent): boolean =>
-  intent.type === 'claim_role' || intent.type === 'claim_result' || intent.type === 'claim_guard' || intent.type === 'snap' || intent.type === 'threaten' || (intent.type === 'deny' && intent.slip !== undefined)
+  intent.type === 'claim_role' || intent.type === 'claim_result' || intent.type === 'claim_guard' || intent.type === 'snap' || intent.type === 'threaten' || intent.type === 'withhold' || intent.type === 'spring' || intent.type === 'unmask' || (intent.type === 'deny' && intent.slip !== undefined)
 
 /** How a line follows the one before it: speaks to whoever said that, stays with the people in it, or leaves it for something else. */
 export type Link = 'reply' | 'same' | 'jump'

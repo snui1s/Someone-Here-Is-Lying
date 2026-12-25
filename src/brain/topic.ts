@@ -4,7 +4,7 @@ import { spokenOf } from './thread.ts'
 
 /** What the whole table is talking about. */
 export interface Topic {
-  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'slipped' | 'false_claim' | 'role_claim' | 'attack'
+  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'slipped' | 'false_claim' | 'role_claim' | 'withheld' | 'floated' | 'attack'
   readonly subject: PlayerId
   /** Whoever raised it. */
   readonly by: PlayerId
@@ -44,10 +44,14 @@ function weightOf(intent: SpeechIntent): number {
     // Big enough for the next few people to have a word on it before the talk moves on.
     case 'claim_role':
     case 'claim_guard':
+    case 'float':
       return 8
     case 'accuse':
       return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 1.5 : 3
     case 'snap':
+    case 'withhold':
+    case 'spring':
+    case 'unmask':
       return 9
     case 'contest':
       return 3
@@ -136,8 +140,8 @@ function findTopics(facts: Facts, day: number): Topic[] {
     else if (intent.type === 'threaten') raise('threat', speaker, intent.target, weight, today + offset)
     else if (target !== null && isAboutRole(intent) && topics.has(`role:${target}`)) raise('same_role', target, speaker, weight, today + offset)
     else if (target !== null && isAboutRole(intent) && topics.has(`role:${speaker}`)) raise('same_role', speaker, target, weight, today + offset)
-    else if (target !== null) raise('attack', target, speaker, weight, today + offset)
-    else raise('role_claim', speaker, speaker, weight, today + offset)
+    else if (target !== null) raise(intent.type === 'float' ? 'floated' : 'attack', target, speaker, weight, today + offset)
+    else raise(intent.type === 'withhold' ? 'withheld' : 'role_claim', speaker, speaker, weight, today + offset)
   })
   return [...topics.values()].sort((a, b) => b.heat - a.heat)
 }
@@ -159,6 +163,8 @@ const ONE_SIDED: readonly Topic['kind'][] = ['seer_proved', 'fake_seer', 'wolf_v
 /** Whether `id` has had a say on the topic since it came up. A declared vote is not a say. */
 export function weighedIn(facts: Facts, id: PlayerId, { kind, subject, by, since }: Topic): boolean {
   const said = facts.said.slice(since).filter((s) => s.speaker === id && s.intent.type !== 'vote')
+  // Whoever takes it for themself has had their say as well.
+  if (kind === 'withheld' && said.some((s) => s.intent.type === 'deny' && s.intent.accuser === null)) return true
   if (ONE_SIDED.includes(kind)) return said.some((s) => touches(s.intent, [subject]))
   if (kind !== 'same_role') return said.some((s) => touches(s.intent, [subject, by]))
   // The two of them have to face each other. Everyone else has to speak of the role, or weigh one against the other.

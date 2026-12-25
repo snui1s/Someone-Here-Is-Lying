@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Role } from '../engine/types.ts'
 import { curate } from '../sim/curate.ts'
 import { App } from './App.tsx'
+import { doubtsOf } from './doubt.ts'
 import { ROLE_LABEL } from './labels.ts'
 
 const SEED = 'ui-test'
@@ -200,7 +201,7 @@ describe('coming back after a reload', () => {
   })
 
   it.each(['{', '{}', '{"seed":"x","difficulty":"normal","count":-1,"guesses":[],"texts":[]}'])('ignores damaged data %s', (data) => {
-    localStorage.setItem('watched-game-18', data)
+    localStorage.setItem('watched-game-21', data)
     render(<App />)
     expect(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' })).toBeTruthy()
   })
@@ -249,6 +250,37 @@ describe('small screens', () => {
     fireEvent.click(screen.getByRole('button', { name: 'สายใย' }))
     fireEvent.click(screen.getByRole('button', { name: button }))
     expect(document.querySelector('.web')).toBeNull()
+  })
+})
+
+describe('a line that casts doubt', () => {
+  it('wears a mark that names the one doubted, with as many question marks as its level', async () => {
+    const { events, players } = truth().state
+    const doubts = doubtsOf(events).filter((_, index) => events[index]!.type === 'speech')
+    await startGame()
+    watchToEnd()
+    const lines = [...document.querySelectorAll<HTMLElement>('.feed > .speech')]
+    expect(lines).toHaveLength(doubts.length)
+    lines.forEach((line, i) => {
+      const doubt = doubts[i]!
+      const mark = within(line).queryByRole('img', { name: /^สงสัย/ })
+      if (doubt === null) return expect(mark).toBeNull()
+      const { name } = players[doubt.target]!
+      expect(mark!.getAttribute('aria-label')).toBe(`สงสัย${name} ระดับ ${doubt.level} จาก 3`)
+      expect(mark!.textContent).toBe(name + '?'.repeat(doubt.level))
+      expect(mark!.querySelector('[aria-hidden="true"]')!.textContent).toBe('?'.repeat(doubt.level))
+      expect(mark!.closest('.bubble')).not.toBeNull()
+    })
+  })
+
+  it('keeps its mark as it was, whatever people say later', async () => {
+    const marks = () => [...document.querySelectorAll('.feed .doubt')].map((mark) => mark.outerHTML)
+    const seen: string[][] = []
+    await startGame()
+    watchToEnd(() => seen.push(marks()))
+    const last = seen.at(-1)!
+    expect(last.length).toBeGreaterThan(0)
+    for (const then of seen) expect(last.slice(0, then.length)).toEqual(then)
   })
 })
 
@@ -346,19 +378,18 @@ describe('last words', () => {
 })
 
 describe('where the game is', () => {
-  const when = () => `${document.querySelector('.when')!.textContent} | ${screen.getByRole('heading', { level: 1 }).textContent}`
+  const top = () => document.querySelector('.room')!.textContent
 
-  it('is written at the top: which night or day, and how many are left', async () => {
+  it('is left to the chat: the top has only the group, how many are left and the code', async () => {
     const { state } = truth()
     await startGame()
-    expect(when()).toBe('ก่อนเริ่มเกม | แก๊งหมู่บ้าน (10)')
-    const seen = new Set<string>()
-    watchToEnd(() => seen.add(when()))
-    expect(seen).toContain('แนะนำตัว | แก๊งหมู่บ้าน (10)')
-    expect(seen).toContain('คืนที่ 1 | กลุ่มลับ')
-    const [first] = state.events.filter((e) => e.type === 'dawn')
-    expect(seen).toContain(`เช้าวันที่ 1 | แก๊งหมู่บ้าน (${first!.type === 'dawn' && first!.died === null ? 10 : 9})`)
-    expect(when()).toBe(`เกมจบแล้ว | แก๊งหมู่บ้าน (${state.players.filter((p) => p.alive).length})`)
+    const seen = new Set<string | null>([top()])
+    watchToEnd(() => seen.add(top()))
+    const left = state.players.filter((p) => p.alive).length
+    expect(top()).toBe(`แก๊งหมู่บ้าน (${left}) รหัส ${SEED}`)
+    expect(seen).toContain(`แก๊งหมู่บ้าน (10) รหัส ${SEED}`)
+    expect(seen).toContain(`กลุ่มลับ รหัส ${SEED}`)
+    for (const text of seen) expect(text).toMatch(new RegExp(`^(แก๊งหมู่บ้าน \\(\\d+\\)|กลุ่มลับ) รหัส ${SEED}$`))
   })
 })
 
@@ -369,6 +400,53 @@ describe('the start page', () => {
     expect(cast()).toEqual(truth().state.players.map((p) => p.name))
     fireEvent.click(screen.getByRole('radio', { name: /ง่าย/ }))
     expect(cast()).toHaveLength(8)
+  })
+})
+
+describe('what each role can do', () => {
+  beforeEach(() => width(true))
+  afterEach(() => void vi.unstubAllGlobals())
+  const button = () => screen.getByRole('button', { name: 'พลังของแต่ละบท' })
+
+  it('opens from the top like the web, and is no longer on the page of a member', async () => {
+    await startGame()
+    expect(button().closest('.watch-head')).not.toBeNull()
+    expect(screen.queryByText(/ตรวจคืนละ 1 คน/)).toBeNull()
+    withMember('มะลิ', (member) => expect(member.queryByText(/ตรวจคืนละ 1 คน/)).toBeNull())
+    fireEvent.click(button())
+    expect(screen.getByText(/ตรวจคืนละ 1 คน/)).toBeTruthy()
+    expect(button().getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(button())
+    expect(screen.queryByText(/ตรวจคืนละ 1 คน/)).toBeNull()
+  })
+
+  it('takes the place of the web, and gives it back', async () => {
+    await startGame()
+    const web = screen.getByRole('button', { name: 'สายใย' })
+    fireEvent.click(web)
+    fireEvent.click(button())
+    expect(document.querySelector('.web')).toBeNull()
+    expect(web.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(web)
+    expect(document.querySelector('.web')).not.toBeNull()
+    expect(button().getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('closes with Escape and keeps the focus where it was', async () => {
+    await startGame()
+    button().focus()
+    fireEvent.click(button())
+    fireEvent.keyDown(button(), { key: 'Escape' })
+    expect(screen.queryByText(/ตรวจคืนละ 1 คน/)).toBeNull()
+    expect(document.activeElement).toBe(button())
+  })
+
+  it('covers the chat on a small screen, so the game waits', async () => {
+    width(false)
+    await startGame()
+    fireEvent.click(button())
+    fireEvent.click(screen.getByRole('button', { name: 'เล่นต่อ' }))
+    expect(screen.queryByText(/ตรวจคืนละ 1 คน/)).toBeNull()
   })
 })
 
@@ -434,11 +512,11 @@ describe('the web of ties', () => {
 })
 
 describe('friends', () => {
-  it('are named at the first meeting and on their own page', async () => {
+  it('are named on their own page, not at the start of the chat', async () => {
     const { state } = truth()
     await startGame()
     const [a, b] = state.friends[0]!.map((id) => state.players[id]!.name)
-    expect(document.querySelector('.feed')!.textContent).toContain(`${a}กับ${b}`)
+    expect(document.querySelector('.feed')!.textContent).toBe('สร้างกลุ่มแล้ว')
     withMember(a!, (member) => expect(member.getByText(`เพื่อนกับ${b}`)).toBeTruthy())
   })
 })
@@ -507,22 +585,18 @@ describe('a member’s own page', () => {
     expect(mark()).toBeUndefined()
   })
 
-  it('explains what each role can do', async () => {
-    await startGame()
-    withMember('มะลิ', (member) => expect(member.getByText(/ตรวจคืนละ 1 คน/)).toBeTruthy())
-  })
 })
 
 describe('the list of members', () => {
-  it('shows who is speaking, and the last thing everyone said that day', async () => {
+  it('shows who is speaking, and leaves what they say to the chat', async () => {
     const { lines } = truth()
     await startGame()
-    for (const { speaker, text } of lines.slice(0, 5)) {
+    for (const { speaker } of lines.slice(0, 5)) {
       fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
       const [row, ...others] = document.querySelectorAll('.members [data-speaking]')
       expect(others).toHaveLength(0)
       expect(row!.querySelector('b')!.textContent).toBe(nameOf(speaker))
-      expect(row!.querySelector('small')!.textContent).toBe(text)
+      expect(document.querySelector('.members small')).toBeNull()
     }
   })
 })

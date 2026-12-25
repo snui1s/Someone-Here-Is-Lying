@@ -115,6 +115,8 @@ function shockIn(intent: SpeechIntent): Shock {
   if (intent.type === 'claim_role') return intent.role === 'villager' ? 'backed_down' : 'role'
   if (intent.type === 'claim_guard') return 'save'
   if (intent.type === 'threaten') return 'threat'
+  if (intent.type === 'withhold') return 'withheld'
+  if (intent.type === 'spring' || intent.type === 'unmask') return 'sprung'
   return intent.type === 'deny' && intent.slip ? 'slip' : 'outburst'
 }
 

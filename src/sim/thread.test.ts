@@ -86,7 +86,9 @@ describe('keeping to the matter at hand', () => {
   })
 
   it.each(LEVELS)('few lines have nothing to do with the one before, in %s', (level) => {
-    expect(share(pairs(level).map(({ before, s }) => linkOf(before, s) === 'jump'))).toBeLessThanOrEqual(0.2)
+    // A passing remark names nobody, but is worded about the line before it.
+    const isPassing = ({ intent }: Speech) => intent.type === 'remark' && !intent.note
+    expect(share(pairs(level).map(({ before, s }) => linkOf(before, s) === 'jump' && !isPassing(s)))).toBeLessThanOrEqual(0.19)
   })
 
   it.each(LEVELS)('hardly anyone follows up on their own line, not even when a new round begins, in %s', (level) => {
@@ -128,7 +130,8 @@ describe('an open question', () => {
         // It goes to whoever asked just now, or asked again just now.
         expect([before.speaker, putTo(before.intent), before.day]).toEqual([answers, s.speaker, s.day])
         const asked = all.slice(0, i).findLast((x) => x.speaker === answers && x.intent.type !== 'press' && attackedBy(x.intent) === s.speaker)!
-        expect(isOpen(asked.intent)).toBe(true)
+        // Or for the name someone says they know.
+        expect(isOpen(asked.intent) || (asked.intent.type === 'question' && asked.intent.reason.kind === 'withheld')).toBe(true)
         expect([answers, s.speaker]).not.toContain(target)
         const { role } = g.state.players[s.speaker]!
         if (isWolf(role)) expect(isWolf(g.state.players[target]!.role)).toBe(false)
@@ -280,7 +283,7 @@ describe('nobody hogs the floor', () => {
       return all.flatMap((s, i) => {
         const run = all.slice(i, i + 7)
         const living = new Set(all.filter((x) => x.day === s.day).map((x) => x.speaker)).size
-        return living > 4 && DISCUSSION.includes(s.round) && run.length === 7 && run.every((x) => x.day === s.day && x.round === s.round) ? [new Set(run.map((x) => x.speaker)).size === 2] : []
+        return living > 4 && DISCUSSION.includes(s.round) && run.length === 7 && run.every((x) => x.day === s.day && x.round === s.round && x.intent.type !== 'snap') ? [new Set(run.map((x) => x.speaker)).size === 2] : []
       })
     })
     expect(long.length).toBeGreaterThan(500)

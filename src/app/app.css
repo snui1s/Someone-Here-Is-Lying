@@ -19,6 +19,8 @@
   /* Under pressure, and what cannot be undone */
   --red: #b8133a;
   --red-fill: #c9183e;
+  /* Suspicion on its way from --sun to --doubt */
+  --orange: #ff8a1f;
   /* What ties two people together */
   --doubt: #d4153f;
   --trust: #2a35e8;
@@ -39,6 +41,7 @@
   --motion-press: 120ms;
   --motion-ui: 160ms;
   --motion-enter: 200ms;
+  --motion-pop: 320ms;
   --motion-shake: 360ms;
   --motion-reveal: 500ms;
   --motion-hop: 900ms;
@@ -147,10 +150,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .stack .avatar { width: 2.125rem; margin-left: -0.625rem; border: 2px solid var(--blue); transition: border-color var(--motion-enter) var(--ease-out); }
 .stack .avatar:first-child { margin-left: 0; }
 .room { flex: 1; }
-.room h1 { font-size: 1.3125rem; line-height: 1.4; }
+.room h1 { font-size: 1.3125rem; line-height: 1.4; white-space: nowrap; }
 .room p { overflow: hidden; color: var(--on-blue-soft); font-size: 0.9375rem; text-overflow: ellipsis; white-space: nowrap; }
-.when { font-variant-numeric: tabular-nums; }
-.code { display: none; margin-left: 0.5rem; }
+.watch-head .long { display: none; }
 .watch-head .button { padding: 0 0.75rem; background: transparent; }
 .watch-head .button:is(:focus-visible, [aria-pressed='true']) { background: var(--deep); }
 
@@ -171,8 +173,8 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .wall:focus-visible { outline-offset: -3px; }
 .unread { grid-area: main; z-index: 1; place-self: end center; margin-bottom: 0.75rem; background: var(--card); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
 .side { display: none; grid-area: main; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem; background: var(--card); }
-.watch[data-web] .side { display: block; }
-.watch[data-web] :is(.wall, .pin, .unread) { display: none; }
+.watch[data-panel] .side { display: block; }
+.watch[data-panel] :is(.wall, .pin, .unread) { display: none; }
 .side section + section { margin-top: 1.25rem; }
 .side p { color: var(--ink-soft); }
 .side .poll { margin-top: 0.5rem; }
@@ -210,12 +212,18 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .bubble { width: fit-content; max-width: min(34rem, 94%); padding: 0.5rem 0.9375rem 0.5625rem; border-radius: var(--radius-xs) var(--radius-l) var(--radius-l); background: var(--card); font-size: 1.0625rem; line-height: 1.55; }
 .bubble strong { color: var(--blue); }
 /* A name never breaks over two lines. */
-.bubble strong, .notice strong, .pair { white-space: nowrap; }
+.bubble strong, .notice strong { white-space: nowrap; }
 .bubble blockquote { overflow: hidden; margin: 0.125rem -0.3125rem 0.375rem; padding: 0.25rem 0.625rem; border-radius: var(--radius-s); background: var(--wall); color: var(--ink-soft); font-size: 0.875rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .speech[data-vote] .bubble { background: var(--sun); }
 .speech[data-vote] .bubble strong { color: var(--deep); }
 .speech[data-snapped] .bubble { background: var(--red-fill); color: var(--on-blue); }
 .speech[data-snapped] .bubble strong { color: inherit; }
+/* Whom a line casts suspicion on. It sits on the bubble's corner and takes up its own space, so it covers neither the text nor the notes above. */
+.bubble:has(.doubt) { margin-top: 0.75rem; }
+.doubt { display: flex; align-items: center; gap: 0.1875rem; width: fit-content; margin: -1.25rem -1.375rem 0 auto; padding: 0 0.5rem; border: 2px solid var(--ink); border-radius: var(--radius-pill); background: var(--sun); color: var(--ink); font-size: 0.8125rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.doubt b { font-size: 1.375rem; line-height: 0.95; }
+.doubt[data-level='2'] { background: var(--orange); }
+.doubt[data-level='3'] { background: var(--doubt); color: var(--on-blue); }
 /* Who is about to write, where their message will land */
 .typing { position: absolute; bottom: 0.75rem; display: flex; align-items: center; gap: 0.1875rem; margin-left: 3.25rem; color: var(--ink-soft); font-size: 0.9375rem; opacity: 0; animation: appear var(--motion-ui) var(--ease-out) forwards; }
 .typing i { width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--blue); animation: pulse var(--motion-hop) infinite; }
@@ -227,8 +235,6 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .moment { display: grid; justify-items: center; gap: 0.5rem; padding: 0.75rem 0; text-align: center; }
 .notice { max-width: min(30rem, 92%); padding: 0.5rem 1.25rem; border-radius: 18px; background: var(--ink); color: var(--on-blue); }
 .notice small { color: var(--on-blue-soft); }
-.pair { margin: 0 0.25em; }
-.hint { color: var(--ink-soft); font-size: 0.9375rem; }
 .last-words { margin-top: 0.25rem; }
 .last-words p::before { content: '“'; }
 .last-words p::after { content: '”'; }
@@ -262,6 +268,10 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .watch[data-night] :is(.watch-head, .wall) { background: var(--night); }
 .watch[data-night] .stack .avatar { border-color: var(--night); }
 .watch[data-night] .whisper { padding-inline: 0; }
+
+/* What each role can do */
+.powers { max-width: 34rem; margin: 0 auto; }
+.powers .role-list { margin-top: 0.5rem; }
 
 /* The web of ties */
 .web { display: grid; gap: 0.75rem; justify-items: center; max-width: 34rem; margin: 0 auto; }
@@ -300,11 +310,13 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
   .watch { grid-template: 'head head' auto 'members main' minmax(0, 1fr) 'controls controls' auto / 15rem minmax(0, 1fr); }
   .watch-head { gap: 0.5rem; padding: 0.625rem 1.25rem; }
   .watch-head .stack { display: flex; margin-right: 0.375rem; }
-  .code { display: inline; }
+  .watch-head .long { display: inline; }
+  .room { display: flex; align-items: baseline; gap: 0.75rem; }
   .members { display: block; padding: 0.75rem; overflow: hidden auto; scrollbar-width: thin; }
   .members button { grid-template-columns: 2.875rem minmax(0, 1fr) auto; column-gap: 0.75rem; align-items: center; justify-items: start; width: 100%; min-height: 60px; padding: 0.4375rem 0.5rem; text-align: left; }
   .members .avatar { grid-area: 1 / 1 / 3 / 2; width: 2.875rem; }
   .members b { grid-area: 1 / 2; align-self: end; font-size: 1rem; font-weight: 700; }
+  .members button:not(:has(small)) b { grid-row: 1 / 3; align-self: center; }
   .members small { display: block; grid-area: 2 / 2; align-self: start; max-width: 100%; }
   .members .guess { position: static; grid-area: 1 / 3 / 3 / 4; padding: 0.0625rem 0.625rem; font-size: 0.875rem; }
   .controls { gap: 0.5rem; padding: 0.625rem 0.75rem; }
@@ -315,9 +327,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 }
 @container (min-width: 67.5rem) {
   .watch { grid-template: 'head head head' auto 'members main side' minmax(0, 1fr) 'controls controls controls' auto / 16.875rem minmax(0, 1fr) 17.5rem; }
-  .watch[data-web] { grid-template-columns: 16.875rem minmax(0, 1fr) 24rem; }
+  .watch[data-panel] { grid-template-columns: 16.875rem minmax(0, 1fr) 24rem; }
   .side { grid-area: side; display: block; border-left: 1px solid var(--line); }
-  .watch[data-web] :is(.wall, .unread) { display: block; }
+  .watch[data-panel] :is(.wall, .unread) { display: block; }
   .watch .pin { display: none; }
 }
 /* The narrowest phones, where the buttons would take a second row */
@@ -331,7 +343,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 @container (max-height: 26rem) {
   .watch-head { padding-block: env(safe-area-inset-top) 0; }
   .room { display: flex; align-items: baseline; gap: 0.75rem; }
-  .room h1 { white-space: nowrap; font-size: 1.125rem; }
+  .room h1 { font-size: 1.125rem; }
   .watch-head .stack { display: none; }
   .controls { padding-block: 0.1875rem max(0.1875rem, env(safe-area-inset-bottom)); }
 }
@@ -389,6 +401,16 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .answers [data-right='false'] td:last-child { color: var(--ink-soft); }
 .clues { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
 .clues article { padding: 0.875rem 1rem; border-radius: var(--radius-l); background: var(--card); }
+.duel h3 small { display: block; color: var(--ink-soft); font-weight: 400; }
+.duel ol { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
+.duel li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.625rem; }
+.duel li small { color: var(--ink-soft); }
+.duel .avatar { margin-right: 0; }
+.move { --tone: var(--trust); display: inline-block; padding: 0 0.5rem; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tone) 16%, var(--card)); font-size: 0.875rem; font-weight: 500; }
+.move[data-move='smell'] { --tone: var(--friend); }
+.move[data-move='bite'], .move[data-move='press'] { --tone: var(--doubt); }
+.move[data-move='spring'] { --tone: var(--orange); }
+.duel .ending { margin-top: 0.75rem; padding-top: 0.625rem; border-top: 1px solid var(--line); font-weight: 500; }
 .clues ul { display: grid; gap: 0.25rem; margin-top: 0.375rem; padding-left: 1.25rem; list-style: disc; }
 .reveal .fold { border-color: var(--notice); }
 .den { margin: 0.25rem 0 0.875rem; padding: 0.875rem 1.125rem; border-radius: var(--radius-l); background: var(--night); color: var(--night-ink); }
@@ -446,8 +468,12 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
   }
   .poll-bar { transform-origin: left; transition: transform var(--motion-reveal) var(--ease-out); }
   .speech[data-snapped] .bubble { animation: shake var(--motion-shake) var(--ease-out); }
+  /* Only on the newest line. The older ones come back into view every morning, and must not all jump again. */
+  .feed > li:last-child .doubt { animation: pop var(--motion-pop) var(--ease-out) backwards; }
+  .feed > li:last-child .doubt[data-level='3'] { animation: pop var(--motion-pop) var(--ease-out) backwards, shake var(--motion-shake) var(--ease-out) var(--motion-pop); }
   @keyframes pulse { 40% { transform: translateY(-5px); } }
 }
+@keyframes pop { from { opacity: 0; scale: 0.3; } 55% { opacity: 1; scale: 1.2; } }
 @keyframes shake { 15% { translate: -6px 0; } 35% { translate: 6px 0; } 55% { translate: -4px 0; } 75% { translate: 3px 0; } }
 @media (prefers-reduced-motion: reduce) {
   .talk-roll, .fold::details-content { transition: none; }

@@ -3,7 +3,6 @@ import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
 import { moodOf, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
 import type { Notes } from './notes.ts'
-import { RoleList } from './RoleList.tsx'
 import { countRoles, type Session, type Traits } from './session.ts'
 
 const TRAIT_LABEL: Readonly<Record<keyof Traits, string>> = {
@@ -63,10 +62,6 @@ export function MemberDialog({ player: { id, name, traits }, stress, friend, dep
           </button>
         ))}
       </div>
-      <details className="fold">
-        <summary>พลังของแต่ละบท</summary>
-        <RoleList counts={roleCounts} />
-      </details>
       <label className="note">
         จดพิรุธ
         <textarea rows={2} value={notes.texts[id]} onChange={(event) => onNote(event.target.value)} />

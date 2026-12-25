@@ -2,7 +2,7 @@ import { readFacts, strikes, struckBy } from '../brain/facts.ts'
 import { isNews } from '../brain/thread.ts'
 import { TABLES, tableMoodOf } from '../brain/table.ts'
 import { stressOf } from '../brain/stress.ts'
-import { decideArgument, decideBallot, decideChat, decideDrag, decideIntroduction, decideNightTarget, decideReaction, decideRecount, decideSnap, decideSpeech, type Decision } from '../brain/decide.ts'
+import { decideArgument, decideBallot, decideChat, decideDrag, decideIntroduction, decideNightTarget, decideReaction, decideRecount, decideSnap, decideSpeech, type Decision, type Ploy } from '../brain/decide.ts'
 import { hunt } from '../brain/hunt.ts'
 import { createPersonalities, type Personality } from '../brain/personality.ts'
 import type { Suspicion } from '../brain/suspicion.ts'
@@ -31,6 +31,8 @@ export interface Thought {
   readonly text: string
   readonly suspicion: Suspicion
   readonly stress: number
+  /** What this was part of, when there was a plan behind it. */
+  readonly ploy?: Ploy
 }
 
 export interface PlayedGame {
@@ -74,7 +76,7 @@ export function playGame(
   const names = state.players.map((p) => p.name)
   const brainRng = (id: PlayerId, what: string) => createRng(seed, `brain:${id}:${state.day}:${what}`)
   const record = (kind: Thought['kind'], player: PlayerId, d: Decision<unknown>, extra: Partial<Thought> = {}) =>
-    thoughts.push({ kind, day: state.day, player, text: d.thought, suspicion: d.suspicion, stress: d.stress, ...extra })
+    thoughts.push({ kind, day: state.day, player, text: d.thought, suspicion: d.suspicion, stress: d.stress, ...(d.ploy && { ploy: d.ploy }), ...extra })
 
   const speak = (round: Round, id: PlayerId, d: Decision<SpeechIntent>) => {
     // Nobody loses the thread over a gasp, so what comes after one still follows the line before it.

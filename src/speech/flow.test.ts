@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { attackedBy } from '../brain/facts.ts'
+import { attackedBy, strikes } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { isNews, linkOf } from '../brain/thread.ts'
 import { NAMES } from '../engine/game.ts'
@@ -53,6 +53,11 @@ const REASONS: readonly Reason[] = [
 describe('pressing on after an answer', () => {
   it.each(REASONS)('takes the answer about $kind for an answer, and says what is wrong with it', (reason) => {
     for (const [, answer, press] of many([[8, { type: 'accuse', target: 0, reason }], [0, { type: 'deny', accuser: 8 }], [8, { type: 'press', target: 0, reason }]])) {
+      // A retort is none, and is held against them.
+      if (reason.kind !== 'gut' && holds(answer!, EVENINGS.earnest.quarrel.reply)) {
+        expect(waits(press!), `${answer} → ${press}`).toBe(true)
+        continue
+      }
       expect(press, `${answer} → ${press}`).not.toMatch(DODGED)
     }
   })
@@ -90,7 +95,7 @@ describe('pressing on over something else', () => {
 })
 
 describe('wit in the way people talk', () => {
-  const reason: Reason = { kind: 'hid_role' }
+  const reason: Reason = { kind: 'nervous', day: 1 }
   const fight: Parameters<typeof exchange>[1] = [[8, { type: 'accuse', target: 0, reason }], [0, { type: 'deny', accuser: 8 }], [8, { type: 'press', target: 0, reason }]]
   const slipping = (slip: 'we' | 'plan' | 'lost_track'): Parameters<typeof exchange>[1] => [
     [8, { type: 'accuse', target: 0, reason }],
@@ -332,7 +337,7 @@ describe('leaving one subject for another', () => {
   })
 
   it('tells a question from a charge when it goes back to either', () => {
-    const ASKED = /ถาม/
+    const ASKED = /^[^ ]*( ?[^ ]*)? ?ถาม/
     for (const line of starts([[8, accuse(0)], [5, accuse(3)], [0, { type: 'deny', accuser: 8 }]])) expect(line).not.toMatch(ASKED)
     for (const line of starts([[8, ask(0)], [5, accuse(3)], [0, { type: 'deny', accuser: 8 }]])) expect(line).not.toMatch(/ตะวัน(ว่า|พูด)/)
   })
@@ -408,16 +413,22 @@ describe('picking up the thread', () => {
   }
 
   it('goes along with the line before now and then, in words of its own', () => {
-    const agreed = share({ type: 'question', target: T, reason: HID! }, { type: 'question', target: T, reason: ODD! }, 'agree')
+    const agreed = share({ type: 'dispute', target: T, role: 'seer' }, { type: 'dispute', target: T, role: 'seer' }, 'agree')
     expect(agreed).toBeGreaterThan(0.2)
     expect(agreed).toBeLessThan(0.45)
   })
 
   it('objects to it now and then when it goes the other way', () => {
-    const against = share({ type: 'accept', target: T }, { type: 'question', target: T, reason: ODD! }, 'against')
+    const against = share({ type: 'defend', target: T, reason: { kind: 'gut' } }, { type: 'dispute', target: T, role: 'seer' }, 'against')
     expect(against).toBeGreaterThan(0.2)
     expect(against).toBeLessThan(0.45)
-    expect(share({ type: 'accept', target: T }, { type: 'question', target: T, reason: ODD! }, 'agree')).toBe(0)
+    expect(share({ type: 'defend', target: T, reason: { kind: 'gut' } }, { type: 'dispute', target: T, role: 'seer' }, 'agree')).toBe(0)
+  })
+
+  it('does neither when it turns to someone by name, who would seem to be meant', () => {
+    for (const mood of ['agree', 'against'] as const) for (const first of [{ type: 'question', target: T, reason: HID! }, { type: 'defend', target: T, reason: { kind: 'gut' } }] as const) {
+      expect(share(first, { type: 'question', target: T, reason: ODD! }, mood)).toBe(0)
+    }
   })
 
   it('says neither where the line agrees or objects already, or where nobody took a stand', () => {
@@ -545,15 +556,10 @@ describe('an answer without an answer', () => {
     for (const line of vague) if (taken(line)) expect(line).toContain(NAMES[3]!)
   })
 
-  it('still counts as no answer for whoever presses on', () => {
-    let seen = 0
-    for (const lines of many([[8, { type: 'accuse', target: 0, reason: { kind: 'hid_role' } }], [0, { type: 'deny', accuser: 8 }], [8, { type: 'press', target: 0, reason: { kind: 'hid_role' } }]], 2, 0.1)) {
-      if (!taken(lines[1]!)) continue
-      seen++
-      expect(holds(lines[1]!, say.FUMBLED), lines[1]).toBe(true)
-      expect(waits(lines[2]!), lines.join(' → ')).toBe(true)
+  it('is never followed by a loss for words, which would answer nothing', () => {
+    for (const [, answer] of many([[8, { type: 'accuse', target: 0, reason: { kind: 'nervous', day: 1 } }], [0, { type: 'deny', accuser: 8 }]], 2, 0.1)) {
+      if (holds(answer!, say.FUMBLED)) expect(taken(answer!), answer).toBe(false)
     }
-    expect(seen).toBeGreaterThan(5)
   })
 
   it('turns "me" around when it repeats what was said about the accuser', () => {
@@ -655,12 +661,15 @@ describe('across a whole game', () => {
   })
 
   /** Every line of a day together with the one before it, unless that was an introduction or a declared vote. */
+  /** An answer to something older does not follow from what the same person has said since. */
+  const linkBetween = (before: Speech, now: Speech) =>
+    now.intent.type === 'deny' && now.intent.accuser === before.speaker && !strikes(before.intent, now.speaker) ? 'jump' : linkOf(before, now)
   const steps = games.flatMap((g) => {
     const all = speeches(g)
     const text = (i: number) => g.lines[i]!.text
     return all.flatMap((now, i) => {
       const before = all[i - 1]
-      return before && before.day === now.day && !['introduce', 'vote'].includes(before.intent.type) && !['introduce', 'vote'].includes(now.intent.type) ? [{ all, i, before, now, last: text(i - 1), text: text(i), link: linkOf(before, now) }] : []
+      return before && before.day === now.day && !['introduce', 'vote'].includes(before.intent.type) && !['introduce', 'vote'].includes(now.intent.type) ? [{ all, i, before, now, last: text(i - 1), text: text(i), link: linkBetween(before, now) }] : []
     })
   })
 
@@ -687,7 +696,7 @@ describe('across a whole game', () => {
         if (intent.type !== 'accuse' || intent.answers === undefined) return
         seen++
         const [{ text }, asker] = [g.lines[i]!, intent.answers]
-        const asked = all.slice(0, i).some((s) => s.day === day && s.speaker === asker && s.intent.type === 'question' && s.intent.target === speaker && s.intent.reason.kind === 'gut')
+        const asked = all.slice(0, i).some((s) => s.day === day && s.speaker === asker && s.intent.type === 'question' && s.intent.target === speaker && (s.intent.reason.kind === 'gut' || s.intent.reason.kind === 'withheld'))
         expect(asked, text).toBe(true)
         const T = callsThem(speaker, intent.target, NAMES[intent.target]!)
         expect(text, text).toContain(T)
@@ -739,7 +748,7 @@ describe('across a whole game', () => {
         if (phrase === undefined) continue
         seen[how]++
         const who = NAMES.findIndex((name, id) => id !== now.speaker && text.startsWith(phrase.slice(0, phrase.indexOf('{')) + callsThem(now.speaker, id, name)))
-        const attack = all.slice(0, i).findLast((s) => s.day === now.day && s.speaker === who && attackedBy(s.intent) === now.speaker)?.intent.type
+        const attack = all.slice(0, i).findLast((s) => s.day === now.day && s.speaker === who && strikes(s.intent, now.speaker))?.intent.type
         expect(attack, text).toBeDefined()
         expect(how === 'asked' ? attack === 'question' : how === 'pressed' ? attack === 'press' : attack !== 'question' && attack !== 'press', `${text} (${attack})`).toBe(true)
       }
