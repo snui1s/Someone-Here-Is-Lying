@@ -12,7 +12,7 @@ export interface Lure {
   readonly about: PlayerId | null
 }
 
-export function lureOn(facts: Facts, day: number): Lure | null {
+export function lureOn(facts: Pick<Facts, 'said'>, day: number): Lure | null {
   const at = facts.said.findIndex((s) => s.day === day && (s.intent.type === 'withhold' || s.intent.type === 'float'))
   if (at < 0) return null
   const { speaker, intent } = facts.said[at]!

@@ -1,5 +1,6 @@
 import { attackedBy, claimedIn, heldRoles, isMild, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
 import type { Personality } from '../brain/personality.ts'
+import { clashesBetween, type Clash } from '../brain/rival.ts'
 import type { TableMood } from '../brain/table.ts'
 import { linkOf, peopleIn } from '../brain/thread.ts'
 import { createRng, pick, type Rng } from '../engine/rng.ts'
@@ -179,6 +180,8 @@ const CATCHING = 0.45
 const SHARE = 1 / 3
 /** How often someone brings up yesterday when there is reason to, and how many lines later the next one may. */
 const RECALLING = 0.6
+/** The same for whoever has an old score to settle. */
+const RESENTING = 0.85
 const PAUSE = 4
 /** A bank this small is used whole. Of a larger one about half belongs to an evening, and no more than so many phrases. */
 const SMALL_BANK = 3
@@ -474,17 +477,21 @@ class Scene {
   readonly bridging: boolean
   /** The speaker is in the mood to bring up yesterday, and has not done so today. */
   readonly recalling: boolean
+  /** The same, over a clash with whoever the line is for. */
+  readonly resenting: boolean
   /** Stress has got the better of the speaker for this line. */
   readonly heated: boolean
   readonly evening: Evening
   private readonly manners: ReadonlyMap<number, Manner>
   private readonly sounds: ReadonlyMap<number, Sound>
   private readonly waved: ReadonlySet<string>
+  private readonly recalled: ReadonlySet<number>
 
   constructor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated: boolean, { manners, sounds, bridged, recalled, waved }: Minutes, evening: Evening) {
     this.manners = manners
     this.sounds = sounds
     this.waved = waved
+    this.recalled = recalled
     this.evening = evening
     this.heated = heated
     this.context = context
@@ -501,7 +508,9 @@ class Scene {
     const again = bridged.has(context.heard.findLastIndex((h) => h.speaker === context.speaker))
     this.bridging = jumps && !again && rng() < BRIDGING[heated ? 'heated' : 'calm']
     const justNow = context.heard.length - PAUSE
-    this.recalling = !heated && !context.heard.some((h, at) => h.day === context.day && recalled.has(at) && (h.speaker === context.speaker || at >= justNow)) && rng() < RECALLING
+    const isFresh = !heated && !context.heard.some((h, at) => h.day === context.day && recalled.has(at) && (h.speaker === context.speaker || at >= justNow))
+    this.recalling = isFresh && rng() < RECALLING
+    this.resenting = isFresh && isSharp(context.personality.wit) && rng() < RESENTING
   }
 
   name(id: PlayerId): string {
@@ -587,6 +596,7 @@ class Scene {
       case 'seer_said':
         return named(reason.by)
       case 'false_claim':
+      case 'false_alarm':
         return named(reason.about)
       case 'voted_seer':
       case 'doubted_seer':
@@ -842,6 +852,15 @@ class Scene {
     const wentAt = (by: PlayerId, on: PlayerId) => said(by, (intent) => intent.type !== 'vote' && intent.type !== 'question' && strikes(intent, on))
     const answered = (by: PlayerId, to: PlayerId) => said(by, (intent) => intent.type === 'deny' && answers(intent, to))
     return [[speaker, other] as const, [other, speaker] as const].some(([one, two]) => wentAt(one, two) && (wentAt(two, one) || answered(two, one)))
+  }
+
+  /** The latest clash between the speaker and this player on an earlier day, for those who keep such things in mind. Once either has brought up the past today, that is enough. */
+  oldScoreWith(other: PlayerId): Clash | null {
+    const { speaker, day, heard } = this.context
+    const isPair = ({ speaker: by, intent }: Heard) => (by === speaker && addresseeOf(intent) === other) || (by === other && addresseeOf(intent) === speaker)
+    if (!this.resenting || heard.some((h, at) => h.day === day && this.recalled.has(at) && isPair(h))) return null
+    const clashes = clashesBetween(heard, speaker, other, day)
+    return clashes.find((clash) => clash.day === clashes.at(-1)!.day) ?? null
   }
 
   /** Whether the last line asked for someone to begin. */
@@ -1560,9 +1579,28 @@ function waysToSomeone(intent: AboutSomeone, scene: Scene, fresh: say.Phrases, o
   }
 }
 
+/** What someone may say about an old score with whoever a line is for: before they start on them once more, or because that one has just done so. */
+function oldScores(intent: SpeechIntent, scene: Scene): Bridge[] {
+  const other = intent.type === 'deny' ? (intent.also?.length || intent.slip || intent.clearedBy !== undefined ? null : intent.accuser) : (intent.type === 'accuse' && intent.answers === undefined && !intent.betrays) || intent.type === 'question' ? intent.target : null
+  const clash = other === null ? null : scene.oldScoreWith(other)
+  if (other === null || clash === null) return []
+  // An inspection is news, whatever lies between them.
+  if ('reason' in intent && intent.reason.kind === 'seer_said') return []
+  const { speaker, day, heard } = scene.context
+  const wasHit = heard.some((h) => h.day === clash.day && h.speaker === other && strikes(h.intent, speaker) && !isMild(h.intent))
+  const when = clash.day === day - 1 ? 'yesterday' : 'again'
+  if (scene.provokedBy(other)) return wasHit ? [{ options: say.OLD_SCORES.back[when], calls: true, recalls: true }] : []
+  // Whoever takes up what somebody has just said is not going back to anything older.
+  if ((intent.type !== 'accuse' && intent.type !== 'question') || scene.trodden(intent) === 'point') return []
+  if (scene.today.some((h) => (h.speaker === speaker && strikes(h.intent, other)) || (h.speaker === other && strikes(h.intent, speaker)))) return []
+  const what = clash.how === 'caught' ? say.OLD_SCORES[clash.by === speaker ? 'caughtThem' : 'caughtMe'] : clash.how === 'seen_through' ? [] : say.OLD_SCORES[clash.how]
+  return [{ options: [...(when === 'yesterday' ? say.OLD_SCORES.yesterday : []), ...say.OLD_SCORES.again, ...what], vars: { T: scene.name(other), on: dayWord(clash.day, day, scene.rng) }, recalls: true }]
+}
+
 /** What someone may say about yesterday before a line that has reason to bring it up. */
 function recallsFor(intent: SpeechIntent, scene: Scene): Bridge[] {
-  if (!scene.recalling) return []
+  const old = oldScores(intent, scene)
+  if (old.length > 0 || !scene.recalling) return old
   const recall = (options: say.Phrases, vars: Vars = {}): Bridge[] => [{ options, vars, recalls: true }]
   if (intent.type === 'side' || (intent.type === 'defend' && intent.reason.kind === 'gut')) return scene.fellOutWith(intent.type === 'side' ? intent.with : intent.target) ? recall(say.YESTERDAY.quarrelled, { T: scene.name(intent.type === 'side' ? intent.with : intent.target) }) : []
   if (intent.type !== 'accuse' && intent.type !== 'vote') return []
@@ -1609,7 +1647,8 @@ function earFor(intent: SpeechIntent, scene: Scene): 'agree' | 'against' | null 
 
 function plansFor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated: boolean, minutes: Minutes, evening: Evening): Plan[] {
   const scene = new Scene(intent, context, rng, heated, minutes, evening)
-  const bridges = bridgesTo(intent, scene)
+  const old = oldScores(intent, scene)
+  const bridges = old.length > 0 ? old : bridgesTo(intent, scene)
   const plans = wordingsOf(intent, scene).filter((plan) => !plan.unnamed || bridges.length > 0)
   if (bridges.length > 0) return plans.map((plan) => (plan.tied ? plan : { ...plan, bridges }))
   const memories = recallsFor(intent, scene)

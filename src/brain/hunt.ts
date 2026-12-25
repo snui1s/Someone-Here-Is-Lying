@@ -1,7 +1,8 @@
 import type { Rng } from '../engine/rng.ts'
 import type { PlayerId, PlayerView } from '../engine/types.ts'
-import { accusersOf, clearedByProven, freshSeer, guardIsGone, namedSave, readFacts, seerWorth, targetsOf, type Facts } from './facts.ts'
+import { accusersOf, clearedByProven, freshSeer, guardIsGone, namedSave, pointsAt, readFacts, seerWorth, targetsOf, type Facts } from './facts.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
+import { rivalOf } from './rival.ts'
 import { stressOf } from './stress.ts'
 import { ranked, suspicionOf, type Suspicion } from './suspicion.ts'
 
@@ -55,7 +56,8 @@ const WHIM = 0.8
 function worthOf(facts: Facts, { view, personality, rng }: Hunter, score: Suspicion, id: PlayerId): number {
   const pack = [view.self, ...(view.pack ?? [])]
   const yesterday = view.day - 1
-  const hunts = pack.filter((wolf) => accusersOf(facts, wolf, yesterday).includes(id) || facts.votes.some((v) => v.day === yesterday && v.voter === id && v.target === wolf)).length
+  const rival = rivalOf(view, facts, personality)?.id === id
+  const hunts = chasedBy(facts, pack, id, yesterday).length
   const guards = facts.held.get(id)?.role === 'bodyguard' && !facts.discredited.has(id)
   const { wit } = personality
   return (
@@ -63,18 +65,42 @@ function worthOf(facts: Facts, { view, personality, rng }: Hunter, score: Suspic
     // Whoever the table trusts is worth killing. Whoever it doubts may yet be voted out.
     score[id]! +
     (countsAloud(facts, id) ? THINKER * wit : 0) +
-    (view.mode !== 'easy' && seerWorth(facts, id) === 0 && facts.said.some((s) => s.day === yesterday && s.speaker === id && s.intent.type === 'withhold') ? KNOWING * Math.max(0, 1.05 - wit) : 0) +
+    (view.mode !== 'easy' && seerWorth(facts, id) === 0 && !(rival && wit >= CUNNING) && facts.said.some((s) => s.day === yesterday && s.speaker === id && s.intent.type === 'withhold') ? KNOWING * Math.max(0, 1.05 - wit) : 0) +
     (gaveAway(facts, view, id) ? GAVE_AWAY * wit : 0) +
     (id === view.lastAttack ? UNFINISHED * wit * 2 : 0) +
     (guards ? SHIELD.claimed + (namedSave(facts, id) ? SHIELD.proven : 0) : 0) +
     (facts.votes.some((v) => v.voter === id && facts.caught.get(v.target) === v.day) ? RIGHT_BEFORE : 0) +
     (clearedByProven(facts, id) !== null ? CLEARED : 0) +
-    hunts * (ON_OUR_TRAIL - wit * TOO_OBVIOUS) +
+    Math.max(hunts, rival ? 1 : 0) * (ON_OUR_TRAIL - (view.mode === 'easy' || wit < SHARP ? wit : wordsFail(facts, pack, id, yesterday) ? 0 : 1) * TOO_OBVIOUS) +
     (hunts === 0 && marks(facts, view, id) !== null ? FRAMES * Math.max(0, wit - 0.5) * 2 : 0) -
     (id === facts.friendOf.get(view.self) ? FRIEND : 0) -
     (targetsOf(facts, view.self, yesterday).includes(id) ? POINTED_AT * wit * 2 : 0) +
     rng() * WHIM * (1.5 - wit)
   )
+}
+
+/** The wolves this one went after on that day, in words or with a vote. */
+export const chasedBy = (facts: Facts, pack: readonly PlayerId[], id: PlayerId, day: number): PlayerId[] =>
+  pack.filter((wolf) => accusersOf(facts, wolf, day).includes(id) || facts.votes.some((v) => v.day === day && v.voter === id && v.target === wolf))
+
+/** With this many others behind it, a charge is no longer one person's word. */
+const BELIEVED = 2
+/**
+ * Whether it is too late to talk the table out of listening to whoever is after the pack: they were right
+ * about a wolf before, or on that day others took up their charge, or voted along with them more than the
+ * day before. Until then a sharp wolf takes their word apart by day, for their death would point straight back at it.
+ */
+export function wordsFail(facts: Facts, pack: readonly PlayerId[], id: PlayerId, day: number): { readonly wolf: PlayerId; readonly why: 'right' | 'believed' } | null {
+  const right = [...facts.caught].find(([wolf, out]) => facts.said.some((s) => s.speaker === id && s.day <= out && s.intent.type !== 'vote' && (pointsAt(s.intent, wolf) || ((s.intent.type === 'spring' || s.intent.type === 'unmask') && s.intent.target === wolf))))
+  if (right) return { wolf: right[0], why: 'right' }
+  const others = (ids: readonly PlayerId[]) => new Set(ids.filter((other) => other !== id && !pack.includes(other))).size
+  const against = (wolf: PlayerId, when: number) => others(facts.votes.flatMap((v) => (v.day === when && v.target === wolf ? [v.voter] : [])))
+  const wolf = chasedBy(facts, pack, id, day).find((one) => {
+    const raised = facts.said.findIndex((s) => s.day === day && s.speaker === id && pointsAt(s.intent, one))
+    const joined = raised < 0 ? [] : facts.said.slice(raised).flatMap((s) => (s.day === day && s.intent.type !== 'vote' && pointsAt(s.intent, one) ? [s.speaker] : []))
+    return others(joined) >= BELIEVED || (against(one, day) >= BELIEVED && against(one, day) > against(one, day - 1))
+  })
+  return wolf === undefined ? null : { wolf, why: 'believed' }
 }
 
 const countsAloud = (facts: Facts, id: PlayerId): boolean => facts.said.some((s) => s.speaker === id && s.intent.type === 'remark' && s.intent.note !== undefined)
@@ -125,7 +151,7 @@ export function hunt(hunters: readonly Hunter[]): Hunt {
   return {
     target,
     wishes: minds.map(({ by, worth }) => ({ by, choices: ranked(worth, prey) })),
-    thought: spared === null || spared === target ? reasonFor(facts, first, target) : waitingFor(facts, first.view, spared, target),
+    thought: spared === null || spared === target ? reasonFor(facts, first, target, minds[0]!.worth) : waitingFor(facts, first.view, spared, target),
     suspicion: minds[0]!.score,
     stress: stressOf(first.view, first.view.self, first.personality),
   }
@@ -139,7 +165,21 @@ function waitingFor(facts: Facts, { players, self, pack }: PlayerView, seer: Pla
   return `เว้น ${spared} ไว้คืนนึง คืนนี้ต้องมีคนไปกันแน่ พรุ่งนี้กันซ้ำไม่ได้แล้ว ระหว่างนี้เก็บ ${name} ก่อน`
 }
 
-function reasonFor(facts: Facts, { view, personality }: Hunter, target: PlayerId): string {
+/** Whether this one is after the pack, in the eyes of a wolf that plays with a plan. */
+const isFoe = (facts: Facts, { view, personality }: Hunter, id: PlayerId): boolean =>
+  view.mode !== 'easy' && personality.wit >= SHARP && (chasedBy(facts, [view.self, ...(view.pack ?? [])], id, view.day - 1).length > 0 || rivalOf(view, facts, personality)?.id === id)
+
+/** Why the one after the pack has to die after all, now that talking has done what it can. */
+function tooLateFor(facts: Facts, hunter: Hunter, id: PlayerId): string | null {
+  const { view } = hunter
+  const failed = isFoe(facts, hunter, id) ? wordsFail(facts, [view.self, ...(view.pack ?? [])], id, view.day - 1) : null
+  if (failed === null) return null
+  const [name, wolf] = [view.players[id]!.name, failed.wolf === view.self ? 'เรา ' : ` ${view.players[failed.wolf]!.name} `]
+  return failed.why === 'right' ? `${name} เคยชี้${wolf}ถูกมาแล้ว ใครๆ ก็เชื่อ ใส่ร้ายยังไงก็ไม่ขึ้น ต้องเก็บ` : `เมื่อวาน ${name} จี้${wolf}แล้วคนเริ่มเอาด้วย พูดแก้ไม่ทันแล้ว ต้องเก็บคืนนี้`
+}
+
+function reasonFor(facts: Facts, hunter: Hunter, target: PlayerId, worth: Suspicion): string {
+  const { view, personality } = hunter
   const name = view.players[target]!.name
   const framed = marks(facts, view, target)
   if (target === facts.provenSeer) return `${name} คือผู้หยั่งรู้ตัวจริง ปล่อยไว้ไม่ได้`
@@ -149,8 +189,13 @@ function reasonFor(facts: Facts, { view, personality }: Hunter, target: PlayerId
   if (gaveAway(facts, view, target)) return `เมื่อคืนเราตี ${view.players[view.lastAttack!]!.name} แล้วไม่ตาย ${name} ก็ออกมาพูดให้ทันที คนนี้แหละบอดี้การ์ด`
   if (personality.wit < CUNNING && facts.said.some((s) => s.day === view.day - 1 && s.speaker === target && s.intent.type === 'withhold')) return `${name} บอกว่ารู้แล้วว่าใคร อาจเป็นผู้หยั่งรู้ ปล่อยไว้ไม่ได้`
   if (target === facts.friendOf.get(view.self)) return `${name} เป็นเพื่อนเรา แต่คนนี้อันตรายที่สุดแล้ว ต้องตัดใจ`
+  const late = tooLateFor(facts, hunter, target)
+  if (late !== null) return late
   if (accusersOf(facts, view.self, view.day - 1).includes(target)) return `${name} จ้องเราอยู่ ปล่อยไว้ไม่ได้`
   if (countsAloud(facts, target) && personality.wit > 0.6) return `${name} นับเกมเป็น ปล่อยไว้เดี๋ยวก็ไล่มาถึงเรา`
+  // Someone they would have gone for tonight, had it not been so plain who was behind it.
+  const foe = ranked(worth, facts.alive.filter((id) => id !== target && id in worth && isFoe(facts, hunter, id))).find((id) => worth[id]! + TOO_OBVIOUS > worth[target]!)
+  if (foe !== undefined && !wordsFail(facts, [view.self, ...(view.pack ?? [])], foe, view.day - 1)) return `${view.players[foe]!.name} ไล่พวกเราอยู่ แต่ถ้าตายคืนนี้คนจะหันมามองเราทันที พรุ่งนี้ทำให้คนเลิกเชื่อก่อน คืนนี้เก็บ ${name}`
   if (framed !== null && personality.wit > 0.6) return `เมื่อวาน ${name} จี้ ${view.players[framed]!.name} อยู่ ถ้า ${name} ตาย คนจะมอง ${view.players[framed]!.name} ไม่ใช่เรา`
   return `คนในวงไว้ใจ ${name} เก็บคนนี้แล้วหมู่บ้านอ่อนลงที่สุด`
 }

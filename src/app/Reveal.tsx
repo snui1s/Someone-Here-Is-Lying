@@ -1,6 +1,6 @@
 import { useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
-import type { Beat, Duel } from './duel.ts'
+import type { Beat, Duel, Feud } from './duel.ts'
 import { DIFFICULTY_LABEL, moodOf, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
 import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
 
@@ -80,11 +80,12 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
         </table>
       </section>
 
-      {reveal.duels.length > 0 && (
+      {(reveal.duels.length > 0 || reveal.feud) && (
         <section>
           <h2>ศึกอ่านใจ</h2>
           <p>ใครวางกับดัก ใครอ่านออก และใครหลุด</p>
           <div className="clues">
+            {reveal.feud && <Rivals feud={reveal.feud} name={name} role={(id) => ROLE_LABEL[reveal.roles[id]!]} />}
             {reveal.duels.map((duel, index) => (
               <article key={index} className="duel">
                 <h3>
@@ -194,6 +195,31 @@ function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => stri
     case 'rescued':
       return ending.out ? `วันนั้น ${name(about!)} ก็ยังโดนโหวตออก` : `วันนั้น ${name(about!)} รอดจากการโหวต`
   }
+}
+
+function Rivals({ feud, name, role }: { feud: Feud; name: (id: number) => string; role: (id: number) => string }) {
+  const [a, b] = feud.pair
+  return (
+    <article className="duel">
+      <h3>
+        <small>คู่ปรับประจำเกม</small> {name(a)} ({role(a)}) กับ {name(b)} ({role(b)})
+      </h3>
+      <ol>
+        {feud.clashes.map(({ day, by, on, how }, at) => (
+          <li key={at}>
+            <small>วันที่ {day}</small> <span>{CLASHED[how](name(by), name(on))}</span>
+          </li>
+        ))}
+      </ol>
+    </article>
+  )
+}
+
+const CLASHED: Readonly<Record<Feud['clashes'][number]['how'], (by: string, on: string) => string>> = {
+  caught: (by, on) => `${by} จับ ${on} ตกหลุมต่อหน้าทั้งวง`,
+  seen_through: (by, on) => `${on} หยั่งเชิงวง แต่ ${by} รู้ทัน`,
+  quarrelled: (by, on) => `${by} เปิดก่อน แล้วเถียงกับ ${on} ไม่จบ`,
+  voted: (by, on) => `${by} กับ ${on} โหวตใส่กันเอง`,
 }
 
 function describe(entry: TimelineEntry, name: (id: number) => string): string {

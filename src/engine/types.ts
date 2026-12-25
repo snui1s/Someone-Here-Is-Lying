@@ -73,6 +73,8 @@ export type Reason =
   | { readonly kind: 'odd_save'; readonly day: number; readonly whom: PlayerId }
   /** Gave themself away over something `by` said on purpose, or so `by` says. */
   | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
+  /** Told everyone that `about` had walked into a trap of theirs, and that one was no wolf. */
+  | { readonly kind: 'false_alarm'; readonly day: number; readonly about: PlayerId }
   /** `seer` says an inspection found them to be no wolf. */
   | { readonly kind: 'cleared'; readonly seer: PlayerId }
   /** The speaker is their friend, and goes by that alone. */

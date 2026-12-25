@@ -1,5 +1,7 @@
 import { readFacts } from '../brain/facts.ts'
 import { bitesOn, doubtersOfSave } from '../brain/lures.ts'
+import { SHARP } from '../brain/personality.ts'
+import { clashesBetween, STING, type Clash } from '../brain/rival.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
 import type { PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
 import type { PlayedGame } from '../sim/play.ts'
@@ -74,4 +76,27 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
       spring && 'target' in spring ? { how: 'sprung', target: spring.target, wolf: wolf(spring.target), out: wasVotedOut(spring.target, day) } : { how: jumped.size > 0 ? 'missed' : 'nobody' }
     return [{ day, kind, by, about, beats: [beat(set, 'set'), ...beats], ending }]
   })
+}
+
+/** Two people who would not let go of each other, and what they did, day by day. */
+export interface Feud {
+  readonly pair: readonly [PlayerId, PlayerId]
+  readonly clashes: readonly Clash[]
+}
+
+/** The longest rivalry of the game, and the bitterest of those. It takes a sharp mind to keep one up, and a second day to call it one. */
+export function feudOf({ state, personalities }: PlayedGame): Feud | null {
+  if (state.mode === 'easy') return null
+  const { said } = readFacts(publicGame(state))
+  const daysOf = (clashes: readonly Clash[]) => new Set(clashes.map((clash) => clash.day)).size
+  const pain = (clashes: readonly Clash[]) => clashes.reduce((sum, { how }) => sum + STING[how], 0)
+  const feuds = state.players.flatMap(({ id: a, role }) =>
+    state.players.flatMap(({ id: b, role: other }): Feud[] => {
+      // Two wolves at each other's throats are only putting on a show.
+      if (b <= a || (isWolf(role) && isWolf(other)) || Math.max(personalities[a]!.wit, personalities[b]!.wit) < SHARP) return []
+      const clashes = clashesBetween(said, a, b, state.day + 1)
+      return daysOf(clashes) > 1 ? [{ pair: [a, b], clashes }] : []
+    }),
+  )
+  return feuds.sort((a, b) => daysOf(b.clashes) - daysOf(a.clashes) || pain(b.clashes) - pain(a.clashes))[0] ?? null
 }
