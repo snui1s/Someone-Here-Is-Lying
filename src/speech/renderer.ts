@@ -541,7 +541,7 @@ class Scene {
   /** The same, or about losing the one who claimed to see. */
   clock(): Plan[] {
     const { died, heard } = this.context
-    const lost = died !== null && heard.some((h) => h.speaker === died && h.intent.type === 'claim_result')
+    const lost = died !== null && this.stillClaims(died, 'seer') && heard.some((h) => h.speaker === died && h.intent.type === 'claim_result')
     const held = heldRoles(heard)
     const replaced = this.today.some((h) => held.get(h.speaker)?.role === 'seer')
     return [
@@ -743,7 +743,7 @@ class Scene {
   /** Whoever went after `target` in one of the last few lines, unless the speaker has something to answer for first. */
   allyOn(target: PlayerId): { readonly id: PlayerId; readonly atOnce: boolean; readonly reason: Reason | null } | null {
     if (this.isUnderFire()) return null
-    const place = this.today.findLastIndex(({ speaker, intent }, at) => speaker !== this.context.speaker && (intent.type === 'accuse' || intent.type === 'press' || (intent.type === 'claim_result' && intent.isWolf)) && intent.target === target && this.soundOf(at).names.has(target))
+    const place = this.today.findLastIndex(({ speaker, intent }, at) => speaker !== this.context.speaker && (intent.type === 'accuse' || intent.type === 'press' || (intent.type === 'claim_result' && intent.isWolf && this.stillClaims(speaker, 'seer'))) && intent.target === target && this.soundOf(at).names.has(target))
     if (place < this.today.length - IN_THE_AIR || place < 0) return null
     const { speaker, intent } = this.today[place]!
     // Whatever they have said since is what an ally would seem to agree with.
@@ -772,7 +772,7 @@ class Scene {
   /** Whether the speaker takes this player at their word: the votes have proven them right, or the speaker has backed them. */
   hasFaithIn(id: PlayerId): boolean {
     const { heard, caught } = this.context
-    return this.hasTrusted(id) || heard.some(({ speaker, intent }) => speaker === id && intent.type === 'claim_result' && intent.isWolf && caught.includes(intent.target))
+    return this.hasTrusted(id) || heard.some(({ speaker, intent }) => speaker === id && intent.type === 'claim_result' && this.stillClaims(id, 'seer') && intent.isWolf && caught.includes(intent.target))
   }
 
   /** Whether the speaker has ever stood up for this player. */
@@ -818,7 +818,12 @@ class Scene {
 
   /** The latest thing `by` said against `on`. */
   attack(by: PlayerId, on: PlayerId): Heard | undefined {
-    return this.context.heard.findLast(({ speaker, intent }) => speaker === by && strikes(intent, on))
+    return this.context.heard.findLast(({ speaker, intent }) => speaker === by && strikes(intent, on) && (intent.type !== 'claim_result' || this.stillClaims(by, 'seer')))
+  }
+
+  /** Whether this player still says they are what they spoke as. What they saw or saved goes when the claim does. */
+  stillClaims(id: PlayerId, role: 'seer' | 'bodyguard'): boolean {
+    return heldRoles(this.context.heard).get(id)?.role === role
   }
 
   /** Whether `target` went after the speaker recently enough to have it thrown back. Someone who has just fallen apart accused nobody. */
@@ -996,7 +1001,7 @@ class Scene {
   /** Who vouches for `target` with an inspection or a night on guard, in case the speaker has not dealt with it yet. */
   clearedBy(target: PlayerId, reason: Reason): { readonly by: PlayerId; readonly how: 'checked' | 'guarded' } | null {
     const { speaker, heard } = this.context
-    const last = heard.findLast(({ speaker: by, intent }) => by !== speaker && by !== target && ((intent.type === 'claim_result' && !intent.isWolf) || intent.type === 'claim_guard') && intent.target === target && !this.context.caught.includes(by) && !Object.entries(reason).some(([key, value]) => key !== 'day' && value === by))
+    const last = heard.findLast(({ speaker: by, intent }) => by !== speaker && by !== target && ((intent.type === 'claim_result' && !intent.isWolf && this.stillClaims(by, 'seer')) || (intent.type === 'claim_guard' && this.stillClaims(by, 'bodyguard'))) && intent.target === target && !this.context.caught.includes(by) && !Object.entries(reason).some(([key, value]) => key !== 'day' && value === by))
     return last === undefined || this.waved.has(`${speaker}:${target}`) || this.waved.has(`${this.context.day}:${target}`) ? null : { by: last.speaker, how: last.intent.type === 'claim_guard' ? 'guarded' : 'checked' }
   }
 
@@ -1337,7 +1342,7 @@ function defending(target: PlayerId, reason: Reason, scene: Scene): Plan[] {
   // Being asked something, or being cleared by an inspection, leaves nothing to object to.
   const accuser = scene.today.findLast(
     ({ speaker, intent }) =>
-      speaker !== scene.context.speaker && (intent.type === 'accuse' || (intent.type === 'claim_result' && intent.isWolf)) && intent.target === target,
+      speaker !== scene.context.speaker && (intent.type === 'accuse' || (intent.type === 'claim_result' && intent.isWolf && scene.stillClaims(speaker, 'seer'))) && intent.target === target,
   )?.speaker
   /** Whoever has moved on to someone else needs no answer. */
   const isAfterThem = accuser !== undefined && scene.isAfter(accuser, target)
@@ -1544,7 +1549,7 @@ function remarking({ note }: Extract<SpeechIntent, { type: 'remark' }>, scene: S
   // Nor does anyone muse about the weather while the table is still reeling.
   if (last && isNews(last.intent) && reaction.length > 0 && !scene.heated) return [...reaction, ...reaction, ...reaction, { parts: [scene.evening.comment], vars: scene.vars(scene.cast(last)), mood: null, tied: true }]
   /** A vote has shown whose inspections were right, so nobody wonders who the real seer is. */
-  const settled = scene.context.heard.some(({ intent }) => intent.type === 'claim_result' && intent.isWolf && scene.context.caught.includes(intent.target))
+  const settled = scene.context.heard.some(({ speaker: by, intent }) => intent.type === 'claim_result' && scene.stillClaims(by, 'seer') && intent.isWolf && scene.context.caught.includes(intent.target))
   const fight = scene.today.findLast((h) => h.intent.type === 'contest' && !(h.intent.role === 'seer' && settled))
   if (fight?.intent.type === 'contest' && fight.speaker !== speaker && fight.intent.target !== speaker) {
     const role = scene.sharedRole(fight.speaker, fight.intent.target)

@@ -95,7 +95,7 @@ function findTopics(facts: Facts, day: number): Topic[] {
 
   const start = facts.said.findIndex((s) => s.day === day)
   const today = start < 0 ? facts.said.length : start
-  for (const c of facts.claims) {
+  for (const c of facts.standing) {
     if (c.day >= day || !c.isWolf) continue
     if (facts.notWolf.has(c.target)) raise('false_claim', c.speaker, c.target, EXPOSED, today)
     else if (mayBeSeer(facts, c.speaker)) raise('wolf_claim', c.target, c.speaker, UNSETTLED, today)
@@ -103,7 +103,7 @@ function findTopics(facts: Facts, day: number): Topic[] {
   const { provenSeer } = facts
   const fakes = fakeSeers(facts)
   if (provenSeer !== null) {
-    const hit = facts.claims.find((c) => c.speaker === provenSeer && c.isWolf && facts.caught.get(c.target) === day - 1)
+    const hit = facts.standing.find((c) => c.speaker === provenSeer && c.isWolf && facts.caught.get(c.target) === day - 1)
     const said = facts.said.slice(today).some((s) => s.intent.type === 'credit')
     if (hit) raise('seer_proved', provenSeer, hit.target, said ? PROVED.said : PROVED.unsaid, today)
     for (const id of fakes) if (facts.held.get(id)!.since < today) raise('fake_seer', id, provenSeer, CONTESTED, today)

@@ -244,7 +244,7 @@ const mayQuote = (m: Mind, seer: PlayerId) => {
 /** A seer nobody has caught lying who found me to be no wolf. Worth a word once a day, though not to that very seer. */
 function witnessFor(m: Mind, accuser: PlayerId): PlayerId | null {
   if (doneToday(m, (i) => i.type === 'deny' && i.clearedBy !== undefined) > 0 || m.facts.held.get(accuser)?.role === 'seer') return null
-  const witness = m.facts.claims.findLast((c) => c.target === m.me && !c.isWolf && c.speaker !== m.me && mayBeSeer(m.facts, c.speaker))?.speaker
+  const witness = m.facts.standing.findLast((c) => c.target === m.me && !c.isWolf && c.speaker !== m.me && mayBeSeer(m.facts, c.speaker))?.speaker
   return witness !== undefined && mayQuote(m, witness) && !stoodAgainst(m, witness) && chance(m, 0.6) ? witness : null
 }
 
@@ -329,7 +329,7 @@ function seerTalk(m: Mind): Line {
   const wolf = results.find((r) => r.isWolf && isAlive(m, r.target))
   const claimed = myClaims(m).length > 0 || metAsSeer(m)
   // Some seers answer a pretender at once. Others let the lie run and wait for a better moment.
-  const pretenders = m.facts.claims.filter((c) => c.speaker !== m.me)
+  const pretenders = m.facts.standing.filter((c) => c.speaker !== m.me)
   const mustObject = pretenders.some((c) => (c.target === m.me && c.isWolf) || results.some((r) => r.target === c.target && r.isWolf !== c.isWolf))
   const rival = mustObject || (m.p.boldness > 0.45 && [...m.facts.seerClaimers].some((id) => id !== m.me))
   // The one they found may be the cub, who would drag them down. Then the village needs somebody innocent to go by.
@@ -387,7 +387,7 @@ const seerSpent = (m: Mind) =>
 /** A wolf lies about being the seer only when there is something to gain. */
 function wolfPose(m: Mind): Line | null {
   if (hasClaimed(m) || m.facts.provenSeer !== null || friendHolds(m, 'seer') || (isSharp(m) && friendHolds(m, 'bodyguard'))) return null
-  const namedFriend = m.facts.claims.find((c) => c.isWolf && isAlive(m, c.speaker) && isAlive(m, c.target) && m.view.pack?.includes(c.target))
+  const namedFriend = m.facts.standing.find((c) => c.isWolf && isAlive(m, c.speaker) && isAlive(m, c.target) && m.view.pack?.includes(c.target))
   // It hardly ever saves the friend and gives this one away as well, so only a reckless wolf tries.
   if (namedFriend && !hasBacked(m, namedFriend.speaker) && !contradictsMe(m) && m.p.deceit > 0.5 && m.p.boldness > 0.6 && chance(m, 0.15)) {
     return fakeResult(m, namedFriend.speaker, true, `${nameOf(m, namedFriend.speaker)} จับเพื่อนเราได้ อ้างเป็นผู้หยั่งรู้สวนเพื่อช่วยเพื่อน`)
@@ -422,7 +422,7 @@ const contradictsMe = (m: Mind) => isSharp(m) && [...m.facts.seerClaimers].some(
 function takeCredit(m: Mind): Line | null {
   const { lastAttack, day, mode } = m.view
   // Nobody believes a story told by whoever has just been named, and two big roles in one pack fall together.
-  if (friendHolds(m, 'seer') || m.facts.claims.some((c) => c.target === m.me && c.isWolf && mayBeSeer(m.facts, c.speaker))) return null
+  if (friendHolds(m, 'seer') || m.facts.standing.some((c) => c.target === m.me && c.isWolf && mayBeSeer(m.facts, c.speaker))) return null
   if (mode === 'easy' || !isSharp(m) || day === 0 || hasClaimed(m) || lastAttack === null || lastAttack === undefined || !m.prey.includes(lastAttack)) return null
   if (m.facts.victims.some((v) => v.day === day) || holdersOf(m.facts, 'bodyguard').length > 0 || !chance(m, CREDIT.least + m.p.deceit * CREDIT.deceit)) return null
   return [{ type: 'claim_guard', night: day, target: lastAttack }, `เมื่อคืนเราตี ${nameOf(m, lastAttack)} แล้วโดนกัน ชิงอ้างว่าเราเป็นคนกันเอง ตัวจริงจะได้เผยตัวหรือไม่ก็ต้องเงียบ`]
@@ -562,7 +562,7 @@ const partnerOf = (m: Mind) => m.view.pack?.find((id) => isAlive(m, id))
 /** Whether one more wrong vote wins the game for the pack. From then on nobody in it can afford to lose the other one. */
 const isNearlyWon = (m: Mind) => partnerOf(m) !== undefined && m.facts.alive.length - 1 <= 2 * (1 + (m.view.pack ?? []).filter((id) => isAlive(m, id)).length)
 /** Whether a seer everyone knows to be real has named the other wolf. Nothing can be done for it then. */
-const isGivenAway = (m: Mind, id: PlayerId) => m.facts.claims.some((c) => c.speaker === m.facts.provenSeer && c.isWolf && c.target === id)
+const isGivenAway = (m: Mind, id: PlayerId) => m.facts.standing.some((c) => c.speaker === m.facts.provenSeer && c.isWolf && c.target === id)
 /** The last word on any line a wolf has in mind: with the game in reach, it is never the one to point at its partner. */
 function faithful(m: Mind, line: Line): Line {
   const partner = partnerOf(m)
@@ -581,7 +581,7 @@ const isBait = (m: Mind) => m.view.role === 'cub' && isSharp(m) && m.facts.dragg
 function drawFire(m: Mind): Line | null {
   const partner = partnerOf(m)
   if (partner === undefined || !isBait(m)) return null
-  const seer = m.facts.claims.findLast((c) => c.isWolf && c.target === partner && m.prey.includes(c.speaker))?.speaker
+  const seer = m.facts.standing.findLast((c) => c.isWolf && c.target === partner && m.prey.includes(c.speaker))?.speaker
   if (seer === undefined || stoodAgainst(m, seer)) return null
   const why = `${nameOf(m, seer)} จับ ${nameOf(m, partner)} ได้แล้ว เราเป็นลูกหมาป่า ออกหน้าแทน ถ้าโดนโหวตก็ลาก ${nameOf(m, seer)} ไปด้วย`
   return !hasClaimed(m) && !friendHolds(m, 'seer') && !hasBacked(m, seer) && !contradictsMe(m) && chance(m, 0.6) ? fakeResult(m, seer, true, why) : accuse(m, seer, why)
@@ -610,7 +610,7 @@ function keepDistance(m: Mind): Line | null {
 }
 
 function wolfTalk(m: Mind): Line {
-  const exposer = m.facts.claims.findLast((c) => c.target === m.me && c.isWolf && isAlive(m, c.speaker))
+  const exposer = m.facts.standing.findLast((c) => c.target === m.me && c.isWolf && isAlive(m, c.speaker))
   if (exposer && exposer.speaker === m.facts.provenSeer) {
     // Nobody will take a wolf's word over a proven seer's, so only a bluff or somebody else's name can help.
     const bluff = bluffRole(m)
@@ -813,7 +813,7 @@ function nerveToThreaten(m: Mind, exposed: boolean): number {
 function threaten(m: Mind): Line | null {
   // Everyone has seen the cub go, so the threat is empty from then on.
   if (m.view.mode !== 'hard' || m.facts.threats.has(m.me) || m.facts.dragged.size > 0) return null
-  const exposer = m.facts.claims.findLast((c) => c.target === m.me && c.isWolf && isAlive(m, c.speaker))
+  const exposer = m.facts.standing.findLast((c) => c.target === m.me && c.isWolf && isAlive(m, c.speaker))
   const against = new Set(accusedToday(m))
   // A jester who knows the game wants to look like a cub with nothing to lose.
   if (!exposer && against.size < (m.view.role === 'jester' && isSharp(m) ? 2 : 3)) return null
@@ -1320,7 +1320,7 @@ function remind(m: Mind): Line | null {
 
 /** Someone the table is after who says they are the jester, unless a seer has named them. Two reminders are enough. */
 function lureToday(m: Mind): PlayerId | null {
-  const { said, claims, held } = m.facts
+  const { said, standing, held } = m.facts
   // Whoever claims the role themself has nothing to warn about.
   if (m.view.role === 'jester' || held.get(m.me)?.role === 'jester') return null
   const tally = tallyOf(m)
@@ -1328,7 +1328,7 @@ function lureToday(m: Mind): PlayerId | null {
   const found = m.others.find(
     (id) =>
       held.get(id)?.role === 'jester' && (voicesAgainst(m.facts, id, m.view.day) >= 2 || (tally.get(id) ?? 0) >= 2) &&
-      !claims.some((c) => c.isWolf && c.target === id && mayBeSeer(m.facts, c.speaker)) &&
+      !standing.some((c) => c.isWolf && c.target === id && mayBeSeer(m.facts, c.speaker)) &&
       reminded(id).length < 2 && !reminded(id).some((s) => s.speaker === m.me),
   )
   return found ?? null
@@ -1353,7 +1353,7 @@ function onWolfClaim(m: Mind, { subject, by }: Topic): Line | null {
   const reason: Reason = { kind: 'seer_said', by }
   // Standing by one seer rules out taking a rival's word against them.
   const backed = (id: PlayerId) => stanceOn(m.facts, m.me, id, m.view.day) === 'for'
-  const doubted = m.facts.claims.some((c) => c.speaker === by && c.target === m.me && c.isWolf) || stanceOn(m.facts, m.me, by, m.view.day) === 'against' || backed(subject) || [...m.facts.seerClaimers].some((id) => id !== by && backed(id))
+  const doubted = m.facts.standing.some((c) => c.speaker === by && c.target === m.me && c.isWolf) || stanceOn(m.facts, m.me, by, m.view.day) === 'against' || backed(subject) || [...m.facts.seerClaimers].some((id) => id !== by && backed(id))
   const believes = by === m.trusted || (!doubted && ((m.facts.notWolf.has(by) && chance(m, 0.85)) || m.score[subject]! + 0.4 > m.score[by]!))
   if (believes && m.score[subject]! > -50) {
     if (areQuarrelling(m, by, subject) && chance(m, 0.4)) return [{ type: 'side', with: by, against: subject }, `เชื่อผลตรวจของ ${claimant} มากกว่าคำแก้ตัวของ ${named}`]
@@ -1539,7 +1539,7 @@ function seeThrough(m: Mind, seer: PlayerId): Line | null {
   if (explained.length * 2 >= today.length || explained.some((s) => s.speaker === m.me) || !mayBeSeer(m.facts, seer)) return null
   if (charge.speaker === m.me || stoodAgainst(m, seer) || liesToMe(m, seer) || isFakeToMe(m, seer) || stanceAgainstSeer(m.facts, m.me, seer) !== null) return null
   // Without a bodyguard the pack had no reason to wait, and another seer's word weighs more than a guess.
-  if (guardIsGone(m.facts) || m.facts.claims.some((c) => c.target === seer && c.isWolf && mayBeSeer(m.facts, c.speaker)) || !chance(m, EXPLAINS)) return null
+  if (guardIsGone(m.facts) || m.facts.standing.some((c) => c.target === seer && c.isWolf && mayBeSeer(m.facts, c.speaker)) || !chance(m, EXPLAINS)) return null
   return [{ type: 'defend', target: seer, reason: charge.intent.reason }, `หมาป่าอาจจงใจเว้น ${nameOf(m, seer)} ไว้ ให้เราไล่ออกเอง ไม่หลงกลหรอก`]
 }
 
@@ -1627,13 +1627,14 @@ const isBound = (m: Mind, id: PlayerId) => loyalty(m, id) > 1
 function myPointAgainst(m: Mind, target: PlayerId): Reason | null {
   const last = m.facts.said.findLast((s) => s.day === m.view.day && s.speaker === m.me && attackedBy(s.intent) === target)?.intent
   if (last === undefined || letGo(m, target)) return null
-  if (last.type === 'claim_result') return { kind: 'seer_said', by: m.me }
+  if (last.type === 'claim_result') return mayBeSeer(m.facts, m.me) ? { kind: 'seer_said', by: m.me } : null
   if (!('reason' in last)) return null
   // Nor in blaming someone for a side I have taken myself since.
   const side = sideTaken(last.reason)
   if (side !== null && believesIn(m.facts, m.me, side, m.view.day)) return null
   // No point in pressing on with the word of a seer they have since turned against.
-  return last.reason.kind === 'seer_said' && stanceOn(m.facts, m.me, last.reason.by, m.view.day) === 'against' ? null : last.reason
+  const isDropped = last.reason.kind === 'seer_said' && (m.facts.held.get(last.reason.by)?.role !== 'seer' || stanceOn(m.facts, m.me, last.reason.by, m.view.day) === 'against')
+  return isDropped || (last.reason.kind === 'cleared' && m.facts.held.get(last.reason.seer)?.role !== 'seer') ? null : last.reason
 }
 
 function judgeAnswer(m: Mind, reply: Said): Line | null {
@@ -1729,11 +1730,11 @@ function jesterRisk(m: Mind, id: PlayerId): number {
   const antics = m.facts.said.filter(
     (s) => s.speaker === id && ((s.intent.type === 'deny' && s.intent.accuser === null && !wasStung(m.facts, s)) || (s.day > 1 && s.intent.type === 'accuse' && s.intent.reason.kind === 'gut')),
   ).length
-  const { jesterClaimers, claims } = m.facts
+  const { jesterClaimers, standing } = m.facts
   const claimed = jesterClaimers.has(id) ? 1.25 - (isWolf(m.view.role) ? 0 : m.p.paranoia * 0.8) + warnings(m, id) * 0.1 : 0
   // Only one of several can mean it, and a wolf caught by a seer has every reason to say it.
   const shared = [...jesterClaimers].filter((other) => isAlive(m, other)).length
-  const named = !isWolf(m.view.role) && claims.some((c) => c.isWolf && c.target === id && mayBeSeer(m.facts, c.speaker) && m.score[c.speaker]! < 0.8)
+  const named = !isWolf(m.view.role) && standing.some((c) => c.isWolf && c.target === id && mayBeSeer(m.facts, c.speaker) && m.score[c.speaker]! < 0.8)
   const worried = m.facts.said.some((s) => s.speaker === m.me && ((s.intent.type === 'warn' && s.intent.target === id) || (s.intent.type === 'vote' && s.intent.from === id && jesterClaimers.has(id))))
   const claim = (claimed / Math.max(1, shared * 0.7)) * (named ? 0.3 : 1) + (worried ? 0.5 : 0) + (hasWarnedToday(m, id) ? OWN_WARNING : 0)
   // Nobody gains from claiming what everyone knows to be false, unless they want the votes.
@@ -1861,7 +1862,7 @@ function chooseVote(mind: Mind): readonly [PlayerId, string] {
   }
   // Whoever stood by a seer today does not vote for them, and goes after the one they named.
   const backed = [...m.facts.seerClaimers].filter((id) => stanceOn(m.facts, m.me, id, view.day) === 'for')
-  const byStance = (id: PlayerId) => (backed.includes(id) ? -6 : m.facts.claims.some((c) => c.isWolf && c.target === id && backed.includes(c.speaker) && mayBeSeer(m.facts, c.speaker)) ? 1.8 : 0)
+  const byStance = (id: PlayerId) => (backed.includes(id) ? -6 : m.facts.standing.some((c) => c.isWolf && c.target === id && backed.includes(c.speaker) && mayBeSeer(m.facts, c.speaker)) ? 1.8 : 0)
   const target = best(m, m.others, (id) => m.score[id]! - shield(m, id) - reluctance(m, id) + byStance(id) + (mine.includes(id) ? 1.4 : -loyalty(m, id)) + (m.facts.jesterClaimers.has(id) ? 0 : heatOn(m, id) * herdOf(m) * 0.25) + rng() * whimOf(m))
   return [target, `รวมทุกอย่างแล้ว ${nameOf(m, target)} น่าสงสัยที่สุด`]
 }
@@ -1923,7 +1924,7 @@ function betterVote(mind: Mind, current: PlayerId): readonly [PlayerId, string] 
 export function decideDrag(view: PlayerView, p: Personality, rng: Rng): Decision<PlayerId> {
   const m = think(view, p, rng)
   const promised = m.facts.threats.get(m.me)
-  const named = new Set(m.facts.claims.filter((c) => c.isWolf && (c.target === m.me || view.pack?.includes(c.target))).map((c) => c.speaker))
+  const named = new Set(m.facts.standing.filter((c) => c.isWolf && (c.target === m.me || view.pack?.includes(c.target))).map((c) => c.speaker))
   const target = best(
     m,
     m.prey,
@@ -1944,7 +1945,7 @@ function toLeaveOpen(m: Mind): PlayerId | null {
   if (view.mode === 'easy' || !isSharp(m) || view.bodyguard!.save) return null
   const seer = freshSeer(m.facts, view.day)
   // The pack cannot afford to wait for someone who names wolves or is known to be real, and nobody gambles with a friend.
-  if (seer === null || seer === m.facts.provenSeer || seer === m.friend || m.facts.claims.some((c) => c.speaker === seer && c.isWolf)) return null
+  if (seer === null || seer === m.facts.provenSeer || seer === m.friend || m.facts.standing.some((c) => c.speaker === seer && c.isWolf)) return null
   return chance(m, m.p.wit < CUNNING ? CALLS_BLUFF.sharp : CALLS_BLUFF.cunning) ? seer : null
 }
 

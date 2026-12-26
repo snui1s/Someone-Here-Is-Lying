@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { decideSpeech } from '../brain/decide.ts'
-import { attackedBy, isMild, readFacts, reasonsAgainst, speaksFor, strikes, struckBy, turnsOn } from '../brain/facts.ts'
+import { attackedBy, claimedIn, heldRoles, isMild, readFacts, reasonsAgainst, speaksFor, strikes, struckBy, turnsOn } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, resolveVote, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
+import { ROLE_NAME } from '../speech/phrases.ts'
+import { TemplateRenderer } from '../speech/renderer.ts'
 import type { Difficulty, FriendPair, GameState, PlayerId, PublicEvent, Reason, Role, SpeechIntent } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
 
@@ -169,4 +171,83 @@ describe('an old story', () => {
     expect(kindsAgainst(s, B, A)).toContain('retracted')
     expect(kindsAgainst(s, B, A)).not.toContain('changed_story')
   })
+})
+
+const MANY = 200
+const big = new Map<Difficulty, PlayedGame[]>()
+const manyGames = (level: Difficulty) => {
+  const known = big.get(level) ?? Array.from({ length: MANY }, (_, i) => playGame(`mend${i}`, level))
+  big.set(level, known)
+  return known
+}
+/** Every line of a game with its words, and whether the day's vote had begun. */
+const worded = ({ state, lines }: PlayedGame) => {
+  let at = 0
+  let balloting = false
+  return state.events.flatMap((e) => {
+    if (e.type === 'dawn') balloting = false
+    if (e.type !== 'speech') return []
+    balloting ||= e.round === 'ballot'
+    return [{ ...e, text: lines[at++]!.text, balloting }]
+  })
+}
+const nameIn = (g: PlayedGame, id: PlayerId) => g.state.players[id]!.name
+const render = (s: GameState, speaker: PlayerId, intent: SpeechIntent, n = 200): string[] => {
+  const view = playerView(s, speaker)
+  return Array.from({ length: n }, (_, i) =>
+    new TemplateRenderer(createRng(`w${i}`, 'speech')).render(intent, {
+      speaker,
+      personality: createPersonalities(`w${i}`, 'normal')[speaker]!,
+      names: view.players.map((p) => p.name),
+      day: view.day,
+      heard: view.events.flatMap((e) => (e.type === 'speech' && e.intent.type !== 'react' ? [e] : [])),
+      stress: 0.2,
+      living: view.players.filter((p) => p.alive).length,
+      wolves: 2,
+      died: VICTIM,
+      gone: view.players.filter((p) => !p.alive).map((p) => p.id),
+      caught: [],
+    }))
+}
+const names = (s: GameState, id: PlayerId) => s.players[id]!.name
+const result = (target: PlayerId, isWolf = false): SpeechIntent => ({ type: 'claim_result', night: 1, target, isWolf })
+const claimRole = (role: 'villager' | 'bodyguard'): SpeechIntent => ({ type: 'claim_role', role })
+const vote = (target: PlayerId, reason: Reason): SpeechIntent => ({ type: 'vote', target, reason, from: null })
+
+describe('a result that was taken back', () => {
+  // Chat 6: ขุนเขา owned up to being a plain villager, and the table went on arguing with what he had "seen".
+  const s = talk(morning(), [A, result(B)], [C, accuse(B)], [A, claimRole('villager')])
+
+  it('is no longer on the table', () => {
+    expect(readFacts(playerView(s, D)).standing).toEqual([])
+  })
+
+  it('is not argued against in words', () => {
+    for (const intent of [accuse(B), vote(B, { kind: 'gut' })]) {
+      for (const line of render(s, D, intent)) expect(line.includes(names(s, A)) && line.includes('ตรวจ'), line).toBe(false)
+    }
+  })
+
+  it.each(['normal', 'hard'] as const)('is relied on by nobody in whole games, in %s', (level) => {
+    const wrong: string[] = []
+    for (const g of manyGames(level)) {
+      const claimed = new Set<PlayerId>()
+      const dropped = new Set<PlayerId>()
+      for (const { speaker, intent, text } of worded(g)) {
+        for (const id of dropped) {
+          const reason = 'reason' in intent ? intent.reason : null
+          const relies = (reason?.kind === 'seer_said' && reason.by === id) || (reason?.kind === 'cleared' && reason.seer === id)
+          const name = nameIn(g, id)
+          const quotes = speaker !== id && new RegExp(`${name}(บอกว่า|จะ)?ตรวจ|ผล(ตรวจ)?(ของ)?${name}(?! ?(ไม่|เป็น))`).test(text) && !/โกหก|ปลอม|หลอก|อ้าง|ถอน|สารภาพ|มั่ว/.test(text)
+          if (relies || quotes) wrong.push(`${g.state.players[0]!.name} ${text}`)
+        }
+        if (intent.type === 'claim_result') claimed.add(speaker)
+        const role = intent.type === 'react' ? null : claimedIn(intent)
+        if (role === 'seer') dropped.delete(speaker)
+        else if (role !== null && intent.type !== 'introduce' && claimed.has(speaker)) dropped.add(speaker)
+      }
+    }
+    console.log(`taken back, ${level}: ${wrong.length} lines in ${MANY} games`)
+    expect(wrong.slice(0, 5)).toEqual([])
+  }, 60_000)
 })
