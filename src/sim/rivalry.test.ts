@@ -182,6 +182,9 @@ describe('a wolf and whoever is after it', () => {
     expect(thoughts(right(), true).some((t) => /ใส่ร้ายยังไงก็ไม่ขึ้น/.test(t))).toBe(true)
     expect(thoughts(believed(), true).some((t) => /คนเริ่มเอาด้วย/.test(t))).toBe(true)
     expect(thoughts(alone(), false).some((t) => /พรุ่งนี้ทำให้คนเลิกเชื่อก่อน/.test(t))).toBe(true)
+    // Nobody has been after anyone before the first night.
+    const met = say(createGameWithRoles('normal', rolesFor('normal')), A, 'chat', { type: 'dispute', target: WOLF, role: 'villager' })
+    for (const h of nights(endIntro(met), SMART)) expect(h.thought).not.toMatch(/ไล่พวกเราอยู่/)
     for (const t of thoughts(alone(), true)) expect(t).not.toMatch(/ใส่ร้ายยังไงก็ไม่ขึ้น|คนเริ่มเอาด้วย/)
   })
 

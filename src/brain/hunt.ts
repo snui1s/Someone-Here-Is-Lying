@@ -165,9 +165,9 @@ function waitingFor(facts: Facts, { players, self, pack }: PlayerView, seer: Pla
   return `เว้น ${spared} ไว้คืนนึง คืนนี้ต้องมีคนไปกันแน่ พรุ่งนี้กันซ้ำไม่ได้แล้ว ระหว่างนี้เก็บ ${name} ก่อน`
 }
 
-/** Whether this one is after the pack, in the eyes of a wolf that plays with a plan. */
+/** Whether this one is after the pack, in the eyes of a wolf that plays with a plan. Small talk before the first night puts nobody on its trail. */
 const isFoe = (facts: Facts, { view, personality }: Hunter, id: PlayerId): boolean =>
-  view.mode !== 'easy' && personality.wit >= SHARP && (chasedBy(facts, [view.self, ...(view.pack ?? [])], id, view.day - 1).length > 0 || rivalOf(view, facts, personality)?.id === id)
+  view.mode !== 'easy' && view.day > 1 && personality.wit >= SHARP && (chasedBy(facts, [view.self, ...(view.pack ?? [])], id, view.day - 1).length > 0 || rivalOf(view, facts, personality)?.id === id)
 
 /** Why the one after the pack has to die after all, now that talking has done what it can. */
 function tooLateFor(facts: Facts, hunter: Hunter, id: PlayerId): string | null {
