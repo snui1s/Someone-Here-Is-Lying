@@ -204,6 +204,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .face { position: relative; align-self: start; padding: 0; border: 0; border-radius: 50%; background: none; transition: scale var(--motion-press) var(--ease-out); }
 /* A little more to hit than the picture itself */
 .face::after { content: ''; position: absolute; inset: -0.125rem; }
+/* Pulled up, so the name and the words sit around the middle of the face. */
+.speech > div { margin-top: -0.5rem; }
+.speech + .speech { margin-top: 0.25rem; }
 .by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; color: var(--ink-soft); font-size: 0.875rem; line-height: 1.5; }
 .by b { font-weight: 400; }
 .by small { font-weight: 700; font-variant-numeric: tabular-nums; }
