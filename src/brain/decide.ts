@@ -1373,7 +1373,9 @@ function onThreat(m: Mind, { subject, by }: Topic): Line | null {
   if (!hasDisputed(m, subject, 'cub') && chance(m, 0.35 + m.p.boldness * 0.25)) {
     return [{ type: 'dispute', target: subject, role: 'cub' }, `${name} ขู่ให้กลัวมากกว่า ไม่น่าใช่ลูกหมาป่าจริง`]
   }
-  return [{ type: 'accuse', target: subject, reason: { kind: 'claimed_cub' } }, `${name} บอกเองว่าเป็นหมาป่า จะขู่ลาก ${nameOf(m, by)} ก็ช่าง`]
+  // A seer who has reported them already goes by that, whatever they say about themselves now.
+  const reason: Reason = sawWolf(m, subject) ? { kind: 'seer_said', by: m.me } : { kind: 'claimed_cub' }
+  return [{ type: 'accuse', target: subject, reason }, `${name} บอกเองว่าเป็นหมาป่า จะขู่ลาก ${nameOf(m, by)} ก็ช่าง`]
 }
 
 /** How much worse it looks to claim a role after someone else has than to be the first. */
