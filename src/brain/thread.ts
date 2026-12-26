@@ -12,6 +12,7 @@ export function spokenOf(intent: SpeechIntent): PlayerId[] {
     ...(intent.type === 'side' ? [intent.with, intent.against] : []),
     ...(intent.type === 'deny' ? [intent.accuser, ...(intent.also ?? [])] : []),
     intent.type === 'claim_result' ? (intent.rival ?? null) : null,
+    intent.type === 'debunk' ? intent.whom : null,
     'reason' in intent && 'seer' in intent.reason ? intent.reason.seer : null,
   ]
   return named.filter((id) => id !== null)

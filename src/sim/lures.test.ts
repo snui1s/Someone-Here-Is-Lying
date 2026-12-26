@@ -184,7 +184,9 @@ describe('traps in real games', () => {
   })
 
   it('go wrong often enough to prove nothing, and catch wolves often enough to matter', () => {
-    const hits = [...games('normal'), ...games('hard')].flatMap((g) =>
+    // A rate over few cases swings a lot, so this looks at more games than the rest.
+    const more = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 300 }, (_, i) => playGame(`lure${200 + i}`, level)))
+    const hits = [...games('normal'), ...games('hard'), ...more].flatMap((g) =>
       speechesOf(g).flatMap((e) => (e.intent.type === 'spring' && !isWolf(g.state.players[e.speaker]!.role) ? [isWolf(g.state.players[e.intent.target]!.role)] : [])))
     const rate = hits.filter(Boolean).length / hits.length
     expect(rate).toBeGreaterThan(0.28)

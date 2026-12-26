@@ -102,10 +102,10 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     (view.role === 'seer' && claim.speaker !== me)
   const liars = new Set(facts.claims.filter(isLie).map((c) => c.speaker))
   const trusted = trustedSeer(view, facts)
-  const accuses = (id: PlayerId) => facts.claims.some((c) => c.speaker === id && c.isWolf)
+  const accuses = (id: PlayerId) => facts.standing.some((c) => c.speaker === id && c.isWolf)
   const rivalsOfSeer = (id: PlayerId) => contendersFor(facts, id, 'seer')
   /** Whoever clears a rival is not fighting over the role. */
-  const spared = (id: PlayerId, rival: PlayerId) => facts.claims.some((c) => c.speaker === id && c.target === rival && !c.isWolf)
+  const spared = (id: PlayerId, rival: PlayerId) => facts.standing.some((c) => c.speaker === id && c.target === rival && !c.isWolf)
   const isLate = (id: PlayerId) => rivalsOfSeer(id).some((rival) => cameAfter(facts, id, rival) && !spared(id, rival))
   const credibility = (speaker: PlayerId) => {
     if (liars.has(speaker) || !mayBeSeer(facts, speaker)) return 0
@@ -123,7 +123,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     for (const v of facts.votes) if (v.target === trusted) add(v.voter, CROSSED.voted)
     for (const p of view.players) if (stanceAgainstSeer(facts, p.id, trusted) !== null) add(p.id, CROSSED.doubted)
   }
-  for (const c of facts.claims) if (c.isWolf && facts.caught.has(c.speaker) && c.day <= facts.caught.get(c.speaker)!) add(c.target, -FRAMED)
+  for (const c of facts.standing) if (c.isWolf && facts.caught.has(c.speaker) && c.day <= facts.caught.get(c.speaker)!) add(c.target, -FRAMED)
   if (trusted === null) for (const [id, h] of facts.held) {
     if (h.role !== 'seer' || id === me || liars.has(id) || !mayBeSeer(facts, id)) continue
     if (rivalsOfSeer(id).every((rival) => spared(id, rival))) add(id, -LONE_SEER[view.mode])
@@ -141,7 +141,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   // Wolves drop a story that has fallen through. Whoever clings to it wants something else.
   for (const liar of liars) add(liar, isShameless(facts, liar) ? 1 : 4)
   // Claims repeat across rounds, so only the latest word per speaker and target counts.
-  const latest = new Map(facts.claims.map((c) => [`${c.speaker}:${c.target}`, c]))
+  const latest = new Map(facts.standing.map((c) => [`${c.speaker}:${c.target}`, c]))
   for (const c of latest.values()) add(c.target, (c.isWolf ? 2 : -1.6) * credibility(c.speaker) * (1 - personality.paranoia * 0.4))
 
   if (!isWolf(view.role)) for (const c of latest.values()) if (c.target === me && !c.isWolf && mayBeSeer(facts, c.speaker)) add(c.speaker, -RIGHT_ABOUT_ME)

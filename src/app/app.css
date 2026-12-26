@@ -204,6 +204,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .face { position: relative; align-self: start; padding: 0; border: 0; border-radius: 50%; background: none; transition: scale var(--motion-press) var(--ease-out); }
 /* A little more to hit than the picture itself */
 .face::after { content: ''; position: absolute; inset: -0.125rem; }
+/* Pulled up, so the name and the words sit around the middle of the face. */
+.speech > div { margin-top: -0.5rem; }
+.speech + .speech { margin-top: 0.25rem; }
 .by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; color: var(--ink-soft); font-size: 0.875rem; line-height: 1.5; }
 .by b { font-weight: 400; }
 .by small { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -219,9 +222,10 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .speech[data-snapped] .bubble { background: var(--red-fill); color: var(--on-blue); }
 .speech[data-snapped] .bubble strong { color: inherit; }
 /* Whom a line casts suspicion on. It sits on the bubble's corner and takes up its own space, so it covers neither the text nor the notes above. */
-.bubble:has(.doubt) { margin-top: 0.75rem; }
-.doubt { display: flex; align-items: center; gap: 0.1875rem; width: fit-content; margin: -1.25rem -1.375rem 0 auto; padding: 0 0.5rem; border: 2px solid var(--ink); border-radius: var(--radius-pill); background: var(--sun); color: var(--ink); font-size: 0.8125rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
-.doubt b { font-size: 1.375rem; line-height: 0.95; }
+/* Hangs off the corner, so the bubble stays level with the face whether it is there or not. */
+.bubble:has(.doubt) { position: relative; max-width: min(34rem, 100% - 3.75rem); }
+.doubt { position: absolute; top: -0.625rem; left: calc(100% - 0.75rem); display: flex; align-items: center; gap: 0.1875rem; padding: 0.0625rem 0.4375rem 0.0625rem 0.0625rem; border: 2px solid var(--ink); border-radius: var(--radius-pill); background: var(--sun); color: var(--ink); font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
+.doubt .avatar { width: 1.5rem; }
 .doubt[data-level='2'] { background: var(--orange); }
 .doubt[data-level='3'] { background: var(--doubt); color: var(--on-blue); }
 /* Who is about to write, where their message will land */

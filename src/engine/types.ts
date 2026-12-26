@@ -17,7 +17,8 @@ export interface Vote {
 export type Reason =
   | { readonly kind: 'gut' }
   | { readonly kind: 'quiet' }
-  | { readonly kind: 'voted_for'; readonly day: number; readonly against: PlayerId }
+  /** `ousted` when that very vote put them out. Somebody who only voted for them had no part in how they left. */
+  | { readonly kind: 'voted_for'; readonly day: number; readonly against: PlayerId; readonly ousted?: boolean }
   | { readonly kind: 'voted_me'; readonly day: number }
   | { readonly kind: 'accused_me'; readonly day: number }
   | { readonly kind: 'victim_suspected'; readonly day: number; readonly victim: PlayerId }
@@ -159,6 +160,8 @@ export type SpeechIntent =
   | { readonly type: 'refuse'; readonly target: PlayerId }
   /** Speaks of a friend who has left the game since everyone last met. */
   | { readonly type: 'mourn'; readonly target: PlayerId; readonly how: Loss }
+  /** `by`, who has been voted out, had sworn to take `whom` along, and `whom` is still here. */
+  | { readonly type: 'debunk'; readonly by: PlayerId; readonly whom: PlayerId }
   /** A word or two on top of anyone's turn. It takes no side and nobody takes it up. `to` is whoever it is said to, if anyone. */
   | { readonly type: 'react'; readonly what: Reaction; readonly to: PlayerId | null }
   /** A vote declared out loud. `from` is the earlier choice when it is a change of mind. */

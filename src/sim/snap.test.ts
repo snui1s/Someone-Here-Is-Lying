@@ -43,7 +43,8 @@ describe('breaking down', () => {
 
   it.each(LEVELS)('is something to look out for, not an everyday thing, in %s', (level) => {
     const rate = share(games(level).map((g) => g.state.events.some(isSnap)))
-    expect(rate).toBeGreaterThan(level === 'easy' ? 0.1 : 0.35)
+    // A point rests once two people have made it, so fewer are hounded until they break.
+    expect(rate).toBeGreaterThan(level === 'easy' ? 0.1 : 0.28)
     expect(rate).toBeLessThan(0.8)
   })
 

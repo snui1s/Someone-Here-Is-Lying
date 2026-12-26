@@ -90,9 +90,12 @@ describe('arguing', () => {
   it('is mostly people answering each other, not remarks into the air', () => {
     const talk = games('normal').flatMap(speeches).filter((s) => s.round === 'clash' || s.round === 'rebuttal')
     const share = (types: readonly string[]) => talk.filter((s) => types.includes(s.intent.type)).length / talk.length
-    expect(share(['remark'])).toBeLessThan(0.03)
+    // Now and then someone has nothing to add once a point has been made twice.
+    expect(share(['remark'])).toBeLessThan(0.04)
     expect(share(['deny', 'press', 'side', 'dispute', 'accept', 'accuse'])).toBeGreaterThan(0.75)
-    for (const type of ['deny', 'press', 'side', 'dispute', 'accept', 'accuse']) expect(share([type]), type).toBeGreaterThan(0.01)
+    for (const type of ['deny', 'press', 'side', 'dispute', 'accuse']) expect(share([type]), type).toBeGreaterThan(0.01)
+    // Rarer, since nobody lets go of whoever has their vote.
+    expect(share(['accept'])).toBeGreaterThan(0.004)
   })
 
   it('reacts only to things that were really said that day', () => {
@@ -106,10 +109,12 @@ describe('arguing', () => {
             (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || i.type === 'contest' || i.type === 'snap' || i.type === 'float' || i.type === 'spring' || i.type === 'unmask' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
               (i.type === 'claim_result' && i.rival === on) ||
               (i.type === 'side' && i.against === on)))
+        // A friend who would not help is told what one thinks of that.
+        const turnedDown = today.some((s) => 'accuser' in intent && s.speaker === intent.accuser && s.intent.type === 'refuse' && s.intent.target === speaker)
         if (intent.type === 'deny' && intent.accuser !== null) {
           // A false inspection from an earlier day still hangs over its target.
           const exposed = all.slice(0, index).some((s) => s.speaker === intent.accuser && s.intent.type === 'claim_result' && s.intent.isWolf && s.intent.target === speaker)
-          expect(attacked(intent.accuser, speaker) || exposed).toBe(true)
+          expect(attacked(intent.accuser, speaker) || exposed || turnedDown).toBe(true)
         }
         if (intent.type === 'press') expect(attacked(speaker, intent.target)).toBe(true)
         if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && ((s.intent.type === 'deny' && (s.intent.accuser === speaker || s.intent.also?.includes(speaker))) || (s.intent.type === 'accuse' && s.intent.answers === speaker)))).toBe(true)

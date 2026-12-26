@@ -136,7 +136,13 @@ describe('words thrown in', () => {
         expect([...rest[intent.what], ...EVENINGS[mood].react[intent.what]], text).toContain(phrases[0])
         continue
       }
-      const shock = shockIn(context.heard.at(-1)!.intent)
+      // Whoever hears that they were the one guarded speaks of their own life, in words kept for that.
+      const last = context.heard.at(-1)!.intent
+      if (last.type === 'claim_guard' && last.target === context.speaker) {
+        expect(say.SAVED_ME, text).toContain(phrases[0])
+        continue
+      }
+      const shock = shockIn(last)
       if (news[shock].includes(phrases[0]!)) kinds.add(shock)
       expect([...news[shock], ...gasp, ...EVENINGS[mood].react.news], text).toContain(phrases[0])
     }

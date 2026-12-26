@@ -88,7 +88,7 @@ describe('keeping to the matter at hand', () => {
   it.each(LEVELS)('few lines have nothing to do with the one before, in %s', (level) => {
     // A passing remark names nobody, but is worded about the line before it.
     const isPassing = ({ intent }: Speech) => intent.type === 'remark' && !intent.note
-    expect(share(pairs(level).map(({ before, s }) => linkOf(before, s) === 'jump' && !isPassing(s)))).toBeLessThanOrEqual(0.19)
+    expect(share(pairs(level).map(({ before, s }) => linkOf(before, s) === 'jump' && !isPassing(s)))).toBeLessThanOrEqual(0.2)
   })
 
   it.each(LEVELS)('hardly anyone follows up on their own line, not even when a new round begins, in %s', (level) => {

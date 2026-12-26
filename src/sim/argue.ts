@@ -1,6 +1,7 @@
 import { answersTo, freshLoss, peopleAtHand, pendingQuestion, pleaTo, readFacts, unanswered, type Facts } from '../brain/facts.ts'
 import { bitesOn, lureOn, sprungOn } from '../brain/lures.ts'
 import type { Personality } from '../brain/personality.ts'
+import { jiltedBy } from '../brain/record.ts'
 import { isUnheeded, topicsOf, URGENT, weighedIn, type Topic } from '../brain/topic.ts'
 import type { Rng } from '../engine/rng.ts'
 import type { PlayerId, PublicGame } from '../engine/types.ts'
@@ -16,6 +17,8 @@ const NAMED = 60
 const ROBBED = 25
 /** A friend has just begged them to say something. */
 const BEGGED = 20
+/** Their own friend has just turned on them. */
+const JILTED = 40
 /** Someone has just walked into what they said on purpose. */
 const POUNCES = 11
 /** Something big was just said, and nobody but the two people in it has answered yet. */
@@ -50,6 +53,7 @@ function urgeOf(facts: Facts, id: PlayerId, day: number, topics: readonly Topic[
   // Nobody listens quietly while someone else takes their role.
   if (topics.some((t) => t.kind === 'same_role' && (t.subject === id || t.by === id) && !weighedIn(facts, id, t))) return ROBBED
   if (pleaTo(facts, id, day) !== null) return BEGGED
+  if (jiltedBy(facts, id) !== null) return JILTED
   if (lureOn(facts, day)?.by === id && sprungOn(facts, day) === null && bitesOn(facts, day).length > 0) return POUNCES
   const near = peopleAtHand(facts, day)
   if (waiting.length > 0) {

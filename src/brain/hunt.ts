@@ -101,7 +101,7 @@ function toSpare(facts: Facts, hunters: readonly Hunter[]): PlayerId | null {
   const seer = freshSeer(facts, view.day, pack)
   if (seer === null || seer === view.lastAttack) return null
   // Someone who has one of the pack has to go at once.
-  if (facts.claims.some((c) => c.speaker === seer && c.isWolf && pack.includes(c.target) && facts.alive.includes(c.target))) return null
+  if (facts.standing.some((c) => c.speaker === seer && c.isWolf && pack.includes(c.target) && facts.alive.includes(c.target))) return null
   // After a night without a death the next save costs the bodyguard their life, so a blow that is blocked is not wasted.
   if (view.events.some((e) => e.type === 'dawn' && e.died === null)) return null
   if (guardIsGone(facts)) return null

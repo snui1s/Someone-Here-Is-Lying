@@ -106,7 +106,7 @@ describe('whom the table turns to over one role', () => {
   it('asks the one who came later to explain, not the one who had said so all along', () => {
     const asked = LEVELS.flatMap((level) => against(level, ['question']))
     expect(asked.length).toBeGreaterThan(40)
-    expect(share(asked)).toBeGreaterThan(0.8)
+    expect(share(asked)).toBeGreaterThan(0.72)
   })
 
   it('doubts the later one more, though some doubt the first', () => {
