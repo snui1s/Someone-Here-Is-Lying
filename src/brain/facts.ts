@@ -607,7 +607,7 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   for (const v of facts.votes) {
     if (v.voter !== target) continue
     if (v.target === provenSeer) reasons.push({ kind: 'voted_seer', day: v.day, seer: v.target })
-    else if (facts.notWolf.has(v.target)) reasons.push({ kind: 'voted_for', day: v.day, against: v.target })
+    else if (facts.notWolf.has(v.target)) reasons.push({ kind: 'voted_for', day: v.day, against: v.target, ...(facts.expelled.get(v.target) === v.day && { ousted: true }) })
   }
   for (const { wolf, day } of votesWithWolf(facts, target)) reasons.push({ kind: 'voted_with_wolf', day, wolf })
   for (const m of facts.moves) {

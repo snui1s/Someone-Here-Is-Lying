@@ -251,3 +251,30 @@ describe('a result that was taken back', () => {
     expect(wrong.slice(0, 5)).toEqual([])
   }, 60_000)
 })
+
+describe('a vote for someone who left some other way', () => {
+  // Chat 4: ภูผา was told he had helped to vote out สายลม, who died at night.
+  const s = nextMorning(morning(), JESTER, { [A]: JESTER })
+  const OUT = /ทำให้.*ออก|ช่วยโหวต.*ออก|โหวต[^ ]*ออก/
+
+  it('is not said to have voted them out', () => {
+    const reason = reasonsAgainst(readFacts(playerView(s, B)), B, A).find((r) => r.kind === 'voted_for' && r.against === JESTER)!
+    expect(reason).toBeDefined()
+    for (const intent of [accuse(A, reason), ask(A, reason), vote(A, reason)]) {
+      for (const line of render(s, B, intent)) expect(line).not.toMatch(OUT)
+    }
+  })
+
+  it.each(['normal', 'hard'] as const)('claims only what happened in whole games, in %s', (level) => {
+    const wrong: string[] = []
+    for (const g of manyGames(level)) {
+      const out = new Set(g.state.events.flatMap((e) => (e.type === 'vote' && e.eliminated !== null ? [`${e.day}:${e.eliminated}`] : [])))
+      for (const { intent, text } of worded(g)) {
+        if ('reason' in intent && intent.reason.kind === 'voted_for' && !out.has(`${intent.reason.day}:${intent.reason.against}`) && OUT.test(text)) wrong.push(`${g.state.players[0]!.name} ${text}`)
+      }
+    }
+    console.log(`not voted out, ${level}: ${wrong.length} lines in ${MANY} games`)
+    expect(wrong.slice(0, 5)).toEqual([])
+  }, 60_000)
+})
+

@@ -564,6 +564,7 @@ class Scene {
   /** Words for this very case: who took a shared role first, or what exactly slipped out. */
   inParticular(reason: Reason, about: PlayerId, kind: 'noticed' | 'topic' | 'point' | 'answer'): say.Phrases {
     if (reason.kind === 'slipped') return kind === 'answer' ? [] : say.SLIPS[reason.what][kind]
+    if (reason.kind === 'voted_for') return reason.ousted && (kind === 'noticed' || kind === 'point') ? say.OUSTED[kind] : []
     if (reason.kind === 'accused_me') return kind === 'noticed' && this.startedIt(about) ? say.STARTED_IT : []
     const order = reason.kind === 'same_role' ? this.order(about, reason.with) : null
     return order === null ? [] : say.SAME_ROLE[order][kind]

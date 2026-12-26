@@ -54,7 +54,7 @@ export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
   ],
   voted_for: [
     '{on}{t}โหวต{x} สรุป{x}ไม่ใช่หมาป่า', '{on}{t}ไปลง{x} แล้ว{x}ก็ไม่ใช่หมาป่า', '{on}{t}ลง{x}ไปเต็มๆ สุดท้ายผิดตัว', '{on}{t}ก็โหวต{x}ด้วย ผิดตัวเต็มๆ',
-    '{on}{t}โหวต{x} พลาดหรือตั้งใจก็ไม่รู้', '{on}{t}ช่วยโหวต{x}ออก สรุปไม่ใช่หมาป่า',
+    '{on}{t}โหวต{x} พลาดหรือตั้งใจก็ไม่รู้',
   ],
   voted_me: ['{on}{t}โหวตใส่{me}', '{on}{t}จะเอา{me}ออก {me}ยังไม่ลืม', '{on}{me}โดน{t}โหวต ยังจำได้อยู่เลย', '{on}{t}ลงชื่อ{me}เฉยเลย', '{on}{t}อยากให้{me}ออกจังเลย', '{on}{t}ก็ลง{me}ด้วย'],
   accused_me: [
@@ -173,6 +173,11 @@ export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
 export const FED_UP: Phrases = ['{t}ทำ{me}ฟิวส์ขาด', '{me}เบื่อ{t}เต็มทีแล้ว', '{t}จี้จน{me}ไม่ไหวแล้ว']
 /** About someone who went after {me} before {me} ever said a word against them. */
 export const STARTED_IT: Phrases = ['{on}{t}หาเรื่อง{me}ก่อน', '{on}{t}เล่นงาน{me}ก่อน', '{on}{t}มาว่า{me}ก่อนเอง']
+/** Only for a vote that did put them out. */
+export const OUSTED = {
+  noticed: ['{on}{t}ช่วยโหวต{x}ออก สรุปไม่ใช่หมาป่า'],
+  point: ['{t}ก็มีส่วนทำให้{x}ออก'],
+} as const satisfies Record<string, Phrases>
 export const SEER_SAID: Phrases = ['{x}ตรวจแล้วว่า{t}เป็นหมาป่า', '{x}บอกผลมาแล้วว่า{t}เป็นหมาป่า', 'ถ้าเชื่อ{x} {t}ก็หมาป่าแน่', '{t}โดน{x}ตรวจเจอว่าเป็นหมาป่า', '{t}เป็นหมาป่า {x}ตรวจมาแล้ว', '{x}ยืนยันว่า{t}เป็นหมาป่า']
 export const I_CHECKED: Phrases = ['{me}ตรวจ{t}มากับมือ เป็นหมาป่า', '{me}ส่อง{t}มาแล้ว หมาป่าชัดๆ', '{me}ตรวจเจอว่า{t}เป็นหมาป่า']
 
@@ -183,7 +188,7 @@ export const I_CHECKED: Phrases = ['{me}ตรวจ{t}มากับมือ 
 export const POINT: Readonly<Record<Kind, Phrases>> = {
   gut: ['{t}ยังดูแปลกอยู่ดี', '{t}ยังทะแม่งๆ อยู่', '{me}ยังไม่ไว้ใจ{t}อยู่ดี'],
   quiet: ['{t}ยังไม่กล้าชี้ใครสักคน', '{t}พูดกลางๆ มาทั้งวัน'],
-  voted_for: ['{t}โหวต{x}แล้วก็ผิดตัว', '{t}ก็มีส่วนทำให้{x}ออก', '{t}ลง{x}ไป สรุปไม่ใช่หมาป่า'],
+  voted_for: ['{t}โหวต{x}แล้วก็ผิดตัว', '{t}ลง{x}ไป สรุปไม่ใช่หมาป่า'],
   voted_me: ['{t}เคยโหวต{me}', '{t}ลง{me}ไปแล้วทีนึง'],
   accused_me: ['{t}มาว่า{me}', '{t}เล็ง{me}อยู่', '{t}จะเอา{me}ให้ได้'],
   victim_suspected: ['{x}ชี้{t}แล้วก็ตาย', 'คนที่ชี้{t}ตายไปแล้ว', '{x}สงสัย{t}ไว้ แล้วก็ไม่รอด', '{t}โดน{x}ชี้ แล้ว{x}ก็ตาย'],

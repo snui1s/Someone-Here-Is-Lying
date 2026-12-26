@@ -17,7 +17,8 @@ export interface Vote {
 export type Reason =
   | { readonly kind: 'gut' }
   | { readonly kind: 'quiet' }
-  | { readonly kind: 'voted_for'; readonly day: number; readonly against: PlayerId }
+  /** `ousted` when that very vote put them out. Somebody who only voted for them had no part in how they left. */
+  | { readonly kind: 'voted_for'; readonly day: number; readonly against: PlayerId; readonly ousted?: boolean }
   | { readonly kind: 'voted_me'; readonly day: number }
   | { readonly kind: 'accused_me'; readonly day: number }
   | { readonly kind: 'victim_suspected'; readonly day: number; readonly victim: PlayerId }
