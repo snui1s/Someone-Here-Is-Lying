@@ -106,10 +106,12 @@ describe('arguing', () => {
             (((i.type === 'accuse' || i.type === 'question' || i.type === 'press' || i.type === 'vote' || i.type === 'dispute' || i.type === 'contest' || i.type === 'snap' || i.type === 'float' || i.type === 'spring' || i.type === 'unmask' || (i.type === 'claim_result' && i.isWolf)) && i.target === on) ||
               (i.type === 'claim_result' && i.rival === on) ||
               (i.type === 'side' && i.against === on)))
+        // A friend who would not help is told what one thinks of that.
+        const turnedDown = today.some((s) => 'accuser' in intent && s.speaker === intent.accuser && s.intent.type === 'refuse' && s.intent.target === speaker)
         if (intent.type === 'deny' && intent.accuser !== null) {
           // A false inspection from an earlier day still hangs over its target.
           const exposed = all.slice(0, index).some((s) => s.speaker === intent.accuser && s.intent.type === 'claim_result' && s.intent.isWolf && s.intent.target === speaker)
-          expect(attacked(intent.accuser, speaker) || exposed).toBe(true)
+          expect(attacked(intent.accuser, speaker) || exposed || turnedDown).toBe(true)
         }
         if (intent.type === 'press') expect(attacked(speaker, intent.target)).toBe(true)
         if (intent.type === 'accept') expect(today.some((s) => s.speaker === intent.target && ((s.intent.type === 'deny' && (s.intent.accuser === speaker || s.intent.also?.includes(speaker))) || (s.intent.type === 'accuse' && s.intent.answers === speaker)))).toBe(true)

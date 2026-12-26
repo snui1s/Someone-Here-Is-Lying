@@ -1,5 +1,6 @@
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import { claimedIn, fakeSeers, heldRoles, holdersOf, mayBeSeer, struckBy, strikes, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { hasConfessed } from './record.ts'
 import { spokenOf } from './thread.ts'
 
 /** What the whole table is talking about. */
@@ -87,7 +88,8 @@ function findTopics(facts: Facts, day: number): Topic[] {
     const key = kind === 'same_role' ? `role:${subject}` : String(subject)
     const old = topics.get(key)
     // The heaviest thing said about someone decides what the talk is about. The rest only feeds it.
-    const lead = !old || weight > old.peak ? { kind, subject, by, since, peak: weight } : old
+    // Whoever says they are the cub is talked about for that and nothing else, whatever an inspection said before or says next.
+    const lead = !old || weight > old.peak || kind === 'threat' ? { kind, subject, by, since, peak: kind === 'threat' ? Infinity : weight } : old
     topics.set(key, { ...lead, heat: (old?.heat ?? 0) + weight })
   }
 
@@ -114,6 +116,8 @@ function findTopics(facts: Facts, day: number): Topic[] {
     const [first, ...later] = holdersOf(facts, role).filter((id) => facts.held.get(id)!.since < today && !facts.discredited.has(id))
     if (first !== undefined && later.length > 0) raise('same_role', later.at(-1)!, first, CONTESTED, today)
   }
+  // Whoever swore to take someone along and is still here has not been forgotten overnight.
+  for (const [id, whom] of facts.threats) if (hasConfessed(facts, id) && (facts.held.get(id)?.since ?? Infinity) < today) raise('threat', id, whom, CONTESTED, today)
   const held = heldRoles(facts.said.slice(0, today))
   const attackers = new Map<PlayerId, Set<PlayerId>>()
   const underFire = (id: PlayerId) => (attackers.get(id)?.size ?? 0) >= UNDER_FIRE
@@ -158,7 +162,7 @@ const isAboutRole = (intent: SpeechIntent): boolean =>
 const touches = (intent: SpeechIntent, ids: readonly PlayerId[]): boolean => spokenOf(intent).some((id) => ids.includes(id))
 
 /** Matters where `by` is only the background. Bringing that person up over something else is no say on them. */
-const ONE_SIDED: readonly Topic['kind'][] = ['seer_proved', 'fake_seer', 'wolf_vote', 'wolf_friend', 'false_claim']
+const ONE_SIDED: readonly Topic['kind'][] = ['threat', 'seer_proved', 'fake_seer', 'wolf_vote', 'wolf_friend', 'false_claim']
 
 /** Whether `id` has had a say on the topic since it came up. A declared vote is not a say. */
 export function weighedIn(facts: Facts, id: PlayerId, { kind, subject, by, since }: Topic): boolean {
