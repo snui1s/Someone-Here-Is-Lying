@@ -23,8 +23,7 @@ export function Speech({ text, players }: { text: string; players: readonly { re
 /** Whom a line casts suspicion on. It has more question marks the more of the table doubts them. */
 const DoubtMark = ({ name, level }: { name: string; level: Doubt['level'] }) => (
   <span className="doubt" data-level={level} role="img" aria-label={`สงสัย${name} ระดับ ${level} จาก 3`}>
-    {name}
-    <b aria-hidden="true">{'?'.repeat(level)}</b>
+    {'?'.repeat(level)}
   </span>
 )
 

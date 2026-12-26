@@ -254,7 +254,7 @@ describe('small screens', () => {
 })
 
 describe('a line that casts doubt', () => {
-  it('wears a mark that names the one doubted, with as many question marks as its level', async () => {
+  it('wears as many question marks as its level, and tells screen readers who is doubted', async () => {
     const { events, players } = truth().state
     const doubts = doubtsOf(events).filter((_, index) => events[index]!.type === 'speech')
     await startGame()
@@ -267,8 +267,7 @@ describe('a line that casts doubt', () => {
       if (doubt === null) return expect(mark).toBeNull()
       const { name } = players[doubt.target]!
       expect(mark!.getAttribute('aria-label')).toBe(`สงสัย${name} ระดับ ${doubt.level} จาก 3`)
-      expect(mark!.textContent).toBe(name + '?'.repeat(doubt.level))
-      expect(mark!.querySelector('[aria-hidden="true"]')!.textContent).toBe('?'.repeat(doubt.level))
+      expect(mark!.textContent).toBe('?'.repeat(doubt.level))
       expect(mark!.closest('.bubble')).not.toBeNull()
     })
   })
