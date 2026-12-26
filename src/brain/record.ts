@@ -73,7 +73,8 @@ export function jiltedBy(facts: Facts, id: PlayerId): PlayerId | null {
   const friend = facts.friendOf.get(id)
   if (friend === undefined || !facts.alive.includes(friend)) return null
   const today = facts.said.filter((s) => s.day === facts.today)
-  const blow = today.findLastIndex((s) => s.speaker === friend && turnsOn(s.intent, id))
+  // Wondering about a role is not yet turning on anybody.
+  const blow = today.findLastIndex((s) => s.speaker === friend && s.intent.type !== 'dispute' && turnsOn(s.intent, id))
   if (blow < 0 || startedOn(facts, id, friend, facts.today)) return null
   const isSettled = today.some((s, at) => s.speaker === id && s.intent.type !== 'vote' && ((at > blow && peopleIn(s.intent).includes(friend)) || ('reason' in s.intent && s.intent.reason.kind === 'betrayed_me')))
   return isSettled ? null : friend

@@ -1,4 +1,4 @@
-import { attackedBy, claimedIn, heldRoles, isMild, posedAfterBacking, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
+import { attackedBy, claimedIn, heldRoles, isMild, reliesOn, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
 import type { Personality } from '../brain/personality.ts'
 import type { TableMood } from '../brain/table.ts'
 import { isNews, linkOf, peopleIn } from '../brain/thread.ts'
@@ -1377,7 +1377,7 @@ function reporting({ night, target, isWolf, rival }: Extract<SpeechIntent, { typ
     x: rival === undefined ? '' : scene.name(rival),
   })
   const hasReported = heard.some((h) => h.speaker === speaker && h.intent.type === 'claim_result')
-  const turned = rival !== undefined && posedAfterBacking([...heard, { speaker, intent: { type: 'claim_result', night, target, isWolf } }], speaker) === rival
+  const turned = rival !== undefined && !scene.hasClaimed('seer') && heard.some((h) => h.speaker === speaker && reliesOn(h.intent, rival))
   const intro = turned ? (gone.includes(rival) ? say.CLAIM_OUTLIVED : say.CLAIM_TURNED) : rival !== undefined ? (gone.includes(rival) ? say.CLAIM_AFTER : say.CLAIM_RIVAL) : hasReported ? say.CLAIM_MORE : scene.hasClaimed('seer') ? say.CLAIM_FIRST : say.CLAIM_SEER
   return [{ parts: [intro, say.RESULT], vars, mood: null }]
 }

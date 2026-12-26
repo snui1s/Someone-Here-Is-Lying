@@ -48,7 +48,7 @@ import {
   type Said,
 } from './facts.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
-import { isNews } from './thread.ts'
+import { isNews, linkOf } from './thread.ts'
 import { isUnheeded, topicsOf, URGENT, voicesAgainst, weighedIn, type Topic } from './topic.ts'
 import { emptyThreat, hasConfessed, jiltedBy, keepsName } from './record.ts'
 import { stressOf } from './stress.ts'
@@ -279,8 +279,8 @@ function suspectAmong(m: Mind, ids: readonly PlayerId[]): PlayerId | undefined {
 /** Whether they have said today whom they are after. */
 const hasNamedAnyone = (m: Mind, id: PlayerId) => m.facts.said.some((s) => s.day === m.view.day && s.speaker === id && attackedBy(s.intent) !== null && !isMild(s.intent))
 /** Passes the word to one of those the talk is about, more often than not, if nobody has asked them yet today what they think. */
-function askInTurn(m: Mind): Line | null {
-  if (!chance(m, 0.6)) return null
+function askInTurn(m: Mind, eagerness = 0.6): Line | null {
+  if (!chance(m, eagerness)) return null
   const unasked = peopleAtHand(m.facts, m.view.day).filter(
     (id) => m.others.includes(id) && !hasNamedAnyone(m, id) && !m.facts.said.some((s) => s.day === m.view.day && s.intent.type === 'question' && s.intent.target === id && s.intent.reason.kind === 'gut'),
   )
@@ -299,7 +299,7 @@ function villagerTalk(m: Mind): Line {
   }
 
   // Jumpy people do this too, so an unprompted denial never proves a jester.
-  if (accusers.length === 0 && chance(m, 0.01 + m.p.paranoia * 0.02 + m.stress * 0.02)) {
+  if (accusers.length === 0 && isUnasked(m) && chance(m, 0.01 + m.p.paranoia * 0.02 + m.stress * 0.02)) {
     return [{ type: 'deny', accuser: null }, 'กลัวโดนเพ่งเล็ง เลยรีบออกตัวไว้ก่อน']
   }
 
@@ -703,7 +703,7 @@ function jesterTalk(m: Mind): Line {
   if (more) return more
   const roll = m.rng()
   const someone = pick(m.rng, m.others)
-  if (roll < 0.12 && accusedToday(m).length === 0) return [{ type: 'deny', accuser: null }, 'ร้อนตัวทั้งที่ยังไม่มีใครว่า ให้คนเอะใจ']
+  if (roll < 0.12 && accusedToday(m).length === 0 && isUnasked(m)) return [{ type: 'deny', accuser: null }, 'ร้อนตัวทั้งที่ยังไม่มีใครว่า ให้คนเอะใจ']
   // Whoever plays the seer is killed at night, and a jester has to live to be voted out.
   if (roll < 0.14 && !hasClaimed(m) && !isSharp(m)) {
     return fakeResult(m, someone, stoodAgainst(m, someone) || (!hasBacked(m, someone) && chance(m, 0.5)), 'อ้างเป็นผู้หยั่งรู้แบบมีพิรุธ ล่อให้คนโหวตเรา')
@@ -968,7 +968,7 @@ function steady(m: Mind, line: Line): Line {
     if (elsewhere) return [{ type: 'remark' }, `ไม่เชื่อทั้ง ${nameOf(m, intent.with)} และ ${nameOf(m, intent.against)} ไม่เข้าข้างใคร`]
   }
   const vote = m.facts.said.findLast((s) => s.day === m.view.day && s.speaker === m.me && s.intent.type === 'vote')?.intent
-  if (vote?.type === 'vote' && (speaksFor(intent, vote.target) || (intent.type === 'accept' && intent.target === vote.target))) return keepTo(m, `เพิ่งโหวต ${nameOf(m, vote.target)} ไป จะมาพูดให้ก็แปลก`)
+  if (vote?.type === 'vote' && speaksFor(intent, vote.target)) return keepTo(m, `เพิ่งโหวต ${nameOf(m, vote.target)} ไป จะมาพูดให้ก็แปลก`)
   // There is no asking for a name that has been given.
   if (intent.type === 'question' && intent.reason.kind === 'gut' && hasNamedAnyone(m, intent.target)) return keepTo(m, `${nameOf(m, intent.target)} บอกไปแล้วว่าสงสัยใคร ไม่ต้องถามซ้ำ`)
   const newsOf = (id: PlayerId, from: number) =>
@@ -1025,7 +1025,7 @@ function standByFriend(m: Mind): Line | null {
   const pressed = hot !== undefined && hot.heat >= URGENT && hot.subject !== friend && hot.subject !== m.me && !weighedIn(m.facts, m.me, hot)
   // The longer ago it was, the less there is to be gained from bringing it back.
   const isFresh = peopleAtHand(m.facts, m.view.day).some((id) => id === friend || id === attacker)
-  if (!chance(m, pressed ? 0.15 : isFresh ? 0.8 : 0.45)) return null
+  if (!chance(m, pressed ? 0.15 : isFresh ? 0.8 : 0.25)) return null
   const why = `${nameOf(m, attacker)} มาเล่นงาน ${nameOf(m, friend)} เพื่อนเรา อยู่เฉยไม่ได้`
   if (areQuarrelling(m, attacker, friend) && chance(m, 0.4)) return [{ type: 'side', with: friend, against: attacker }, why]
   return [{ type: 'defend', target: friend, reason: { kind: 'friend' } }, why]
@@ -1135,7 +1135,7 @@ function drawnBy(m: Mind, { kind, heat, subject }: Topic, isAtHand: boolean): nu
 }
 
 /** How often someone takes up what was only just said before turning to anything of their own. */
-const HEEDS_NEWS = 0.9
+const HEEDS_NEWS = 0.95
 
 /** Someone has just laid a role bare, slipped or fallen apart, and it was not aimed at me. Nobody talks past that. */
 function react(m: Mind): Line | null {
@@ -1147,7 +1147,7 @@ function react(m: Mind): Line | null {
     const word = takeUp(m, topic)
     if (word) return word
   }
-  return followUp(m, news) ?? takeIn(m, news)
+  return followUp(m, news)
 }
 
 /** Takes someone at their word for an inspection, or not, and asks whoever has just come out with a role why they said otherwise before. */
@@ -1640,7 +1640,9 @@ function judgeAnswer(m: Mind, reply: Said): Line | null {
   // Whoever gave the name they were asked for owes nothing more.
   const point = reply.intent.type === 'deny' ? myPointAgainst(m, other) : null
   const lying = m.facts.discredited.has(other) || fakeSeers(m.facts).includes(other)
-  const convinced = !isWolf(m.view.role) && !lying && m.score[other]! < 1.4 && chance(m, 0.55 - m.p.paranoia * 0.25 - m.stress * 0.3)
+  // Nobody lets go of whoever has their vote.
+  const hasMyVote = m.facts.said.findLast((s) => s.day === m.view.day && s.speaker === m.me && s.intent.type === 'vote' && s.intent.target === other) !== undefined
+  const convinced = !isWolf(m.view.role) && !lying && !hasMyVote && m.score[other]! < 1.4 && chance(m, 0.55 - m.p.paranoia * 0.25 - m.stress * 0.3)
   if (convinced && doneToday(m, (i) => i.type === 'accept' && i.target === other) === 0) {
     return [{ type: 'accept', target: other }, `${name} อธิบายแล้วฟังขึ้น ลดความสงสัยลงหน่อย`]
   }
@@ -1993,7 +1995,12 @@ const SINCE_THEN: readonly Reason['kind'][] = ['claimed_cub', 'snapped', 'blurte
 /** Nobody goes on as if the threat had not been made: neither whoever made it, nor the others. */
 function heed(m: Mind, line: Line): Line {
   const [intent] = line
-  if (hasConfessed(m.facts, m.me)) return FITS_A_CUB.includes(intent.type) ? line : keepTo(m, 'บอกไปแล้วว่าเป็นลูกหมาป่า จะมาทำเหมือนไม่ได้พูดก็ไม่ได้แล้ว')
+  if (hasConfessed(m.facts, m.me)) {
+    if (FITS_A_CUB.includes(intent.type) && intent.type !== 'remark') return line
+    const accuser = tormentors(m).findLast((id) => [id, m.me].some((one) => peopleAtHand(m.facts, m.view.day).includes(one)))
+    const why = 'บอกไปแล้วว่าเป็นลูกหมาป่า จะมาทำเหมือนไม่ได้พูดก็ไม่ได้แล้ว'
+    return accuser === undefined || unanswered(m.facts, m.me, m.view.day).length > 0 ? keepTo(m, why) : [{ type: 'deny', accuser }, why]
+  }
   const cub = m.others.find((id) => hasConfessed(m.facts, id) && (speaksFor(intent, id) || ('target' in intent && intent.target === id)))
   if (cub === undefined) return line
   if (speaksFor(intent, cub)) return callItABluff(m, cub) ?? keepTo(m, `${nameOf(m, cub)} บอกเองว่าเป็นลูกหมาป่า จะช่วยพูดให้ก็พูดไม่ออก`)
@@ -2003,7 +2010,7 @@ function heed(m: Mind, line: Line): Line {
 }
 
 /** How often a threat that came to nothing is brought up: by whoever was meant to die, and by anyone else. */
-const DEBUNKS = { mine: 0.95, theirs: 0.55 }
+const DEBUNKS = { mine: 0.95, theirs: 0.7 }
 /** The morning after, someone who should be dead is still here. */
 function debunk(m: Mind): Line | null {
   const threat = emptyThreat(m.facts)
@@ -2030,15 +2037,6 @@ function faceFriend(m: Mind): Line | null {
 /** Whether a reason takes the part of a friend who has turned on me today. */
 const isForSomeoneWhoDroppedMe = (m: Mind, reason: Reason): boolean =>
   m.facts.forsaken.get(m.me) === m.view.day && 'against' in reason && reason.against === m.facts.friendOf.get(m.me)
-
-/** How often someone with nothing to say to a claim says at least that. */
-const TAKES_IN = 0.75
-/** A role or an inspection has just been told. Whoever has nothing to add and nothing to answer for does not talk past it all the same. */
-function takeIn(m: Mind, { intent }: Said): Line | null {
-  const isClaim = intent.type === 'claim_result' || intent.type === 'claim_guard' || (intent.type === 'claim_role' && intent.role !== 'villager')
-  if (!isClaim || unanswered(m.facts, m.me, m.view.day).length > 0 || !chance(m, TAKES_IN)) return null
-  return [{ type: 'remark' }, 'เพิ่งได้ยินเรื่องใหญ่ ยังไม่รู้จะเชื่อดีไหม ขอคิดก่อน']
-}
 
 /*
  * Two people make a point. A third may put in a short word for it or let the accused speak, and
@@ -2070,37 +2068,46 @@ function pointOf(intent: SpeechIntent): string | null {
 const voicesFor = (m: Mind, point: string): PlayerId[] => [...new Set(m.facts.said.flatMap((s) => (s.day === m.view.day && s.speaker !== m.me && pointOf(s.intent) === point ? [s.speaker] : [])))]
 /** After this many voices a point needs no more of them. */
 const ENOUGH = 2
-/** Never too often said to be the reason for a vote: an inspection, and a confession of whatever sort. */
-const DECISIVE: readonly Reason['kind'][] = ['seer_said', 'claimed_cub', 'blurted_wolf']
+/** Never too often said to be the reason for a vote: an inspection, a confession of whatever sort, and one role too many. */
+const DECISIVE: readonly Reason['kind'][] = ['seer_said', 'claimed_cub', 'blurted_wolf', 'same_role', 'late_claim']
 /** Leaves out what several people have held against `target` today, unless that is all there is. */
 function unworn(m: Mind, target: PlayerId, reasons: readonly Reason[]): readonly Reason[] {
-  const left = reasons.filter((reason) => DECISIVE.includes(reason.kind) || voicesFor(m, pointOf({ type: 'accuse', target, reason }) ?? '').length < ENOUGH)
+  const left = reasons.filter((reason) => !isThin(m, target, reason) && (DECISIVE.includes(reason.kind) || voicesFor(m, pointOf({ type: 'accuse', target, reason }) ?? '').length < ENOUGH))
   return left.length > 0 ? left : reasons
 }
 
-/** How often the third one to make a point says so, rather than leave it at that. */
-const CHIMES_IN = 0.5
 function varied(m: Mind, line: Line): Line {
   const [intent] = line
   const point = pointOf(intent)
   const voices = point === null ? [] : voicesFor(m, point)
   // Whoever saw it with their own eyes may say so as often as they like.
   if (voices.length < ENOUGH || ('target' in intent && sawWolf(m, intent.target))) return line
+  // Nor is anything worn that has just come up again with news.
+  const last = m.facts.said.at(-1)
+  if (last?.day === m.view.day && isNews(last.intent) && linkOf(last, { speaker: m.me, intent }) !== 'jump') return line
   const isAnswer = unanswered(m.facts, m.me, m.view.day).some((s) => settles(intent, s.speaker))
-  if (intent.type === 'accuse' || intent.type === 'question') {
+  // Going back to it from something else is the last thing the table needs.
+  const isFar = last?.day === m.view.day && linkOf(last, { speaker: m.me, intent }) === 'jump'
+  const asked = isFar && !isAnswer ? askInTurn(m, 1) : null
+  if (asked) return asked
+  if ((intent.type === 'accuse' || intent.type === 'question') && (!isFar || isAnswer || chance(m, CHANGES_SUBJECT))) {
     const { target } = intent
     const reason = somethingNew(m, target)
     if (reason !== null) return [{ ...intent, type: 'accuse', reason }, `เรื่องนั้นพูดกันไปหลายคนแล้ว แต่ ${nameOf(m, target)} ยังมีอีกเรื่อง`]
   }
   if (isAnswer) return line
   const isMine = m.facts.said.some((s) => s.day === m.view.day && s.speaker === m.me && pointOf(s.intent) === point)
-  if (voices.length === ENOUGH && !isMine && intent.type !== 'defend' && chance(m, CHIMES_IN)) return letThemSpeak(m, voices, line)
+  if (voices.length === ENOUGH && !isMine && intent.type !== 'defend') return letThemSpeak(m, voices, line)
   return elsewhere(m, 'target' in intent ? intent.target : null)
 }
 
-/** Something true about them that nobody has made much of today. */
+/** Hardly worth a change of subject: a role kept to oneself, or one that somebody else has copied. */
+const isThin = (m: Mind, target: PlayerId, reason: Reason): boolean => reason.kind === 'hid_role' || (reason.kind === 'same_role' && saidFirst(m.facts, target, reason.with))
+/** Something true about them that nobody has made much of today. Old stories can wait when they have just fallen apart. */
 function somethingNew(m: Mind, target: PlayerId): Reason | null {
-  const reasons = reasonsAgainst(m.facts, m.me, target).filter((r) => r.kind !== 'hid_role' && !(r.kind === 'accused_me' && r.day === m.view.day) && voicesFor(m, pointOf({ type: 'accuse', target, reason: r }) ?? '').length < ENOUGH)
+  const isBeside = snappedOn(m.facts, target, m.view.day)
+  const isCub = hasConfessed(m.facts, target)
+  const reasons = reasonsAgainst(m.facts, m.me, target).filter((r) => !isThin(m, target, r) && (!isBeside || OF_AN_OUTBURST.includes(r.kind)) && (!isCub || SINCE_THEN.includes(r.kind)) && !(r.kind === 'accused_me' && r.day === m.view.day) && voicesFor(m, pointOf({ type: 'accuse', target, reason: r }) ?? '').length < ENOUGH)
   const told = m.facts.said.flatMap((s) => (s.speaker === m.me && 'reason' in s.intent && s.intent.target === target ? [JSON.stringify(s.intent.reason)] : []))
   const left = reasons.filter((r) => !told.includes(JSON.stringify(r)))
   return left.length > 0 ? reasonFrom(m, left, target) : null
@@ -2109,7 +2116,7 @@ function somethingNew(m: Mind, target: PlayerId): Reason | null {
 /** With a point made twice and no answer yet, it is their turn. */
 function letThemSpeak(m: Mind, voices: readonly PlayerId[], line: Line): Line {
   const [intent] = line
-  if (intent.type !== 'accuse' || intent.betrays) return line
+  if (intent.type !== 'accuse' || intent.betrays || isThin(m, intent.target, intent.reason)) return line
   const { target } = intent
   const raised = m.facts.said.findIndex((s) => s.day === m.view.day && voices.includes(s.speaker) && pointOf(s.intent) === pointOf(intent))
   const hasAnswered = m.facts.said.slice(raised).some((s) => s.speaker === target && s.intent.type === 'deny')
@@ -2118,15 +2125,18 @@ function letThemSpeak(m: Mind, voices: readonly PlayerId[], line: Line): Line {
 
 /** Leaves someone alone and turns to whoever else there is something to say about, or to nobody. */
 function elsewhere(m: Mind, target: PlayerId | null): Line {
-  const asked = askInTurn(m)
+  const asked = askInTurn(m, 1)
   if (asked) return asked
   const other = suspectAmong(m, m.prey.filter((id) => id !== target && id !== m.friend && !hasBacked(m, id) && !believesIn(m.facts, m.me, id, m.view.day)))
-  const reason = other === undefined || m.score[other]! < ELSEWHERE - m.p.boldness ? null : somethingNew(m, other)
+  const isFar = other !== undefined && !peopleAtHand(m.facts, m.view.day).includes(other)
+  const reason = other === undefined || m.score[other]! < ELSEWHERE - m.p.boldness || (isFar && !chance(m, CHANGES_SUBJECT)) ? null : somethingNew(m, other)
   if (reason === null) return [{ type: 'remark' }, 'เรื่องนี้พูดกันไปหลายคนแล้ว ไม่ต้องย้ำอีก']
   return [{ type: 'accuse', target: other!, reason }, `เรื่องนั้นพูดกันไปหลายคนแล้ว ยังมี ${nameOf(m, other!)} ที่ไม่มีใครพูดถึง`]
 }
 /** How suspicious someone must look before a bold or a timid player changes the subject to them. */
 const ELSEWHERE = 1.6
+/** How often anyone does so when the last line had nothing to do with it. */
+const CHANGES_SUBJECT = 0.3
 
 /*
  * Answers that answer, and sides that are not swapped without a word. What someone said earlier today
@@ -2138,6 +2148,8 @@ const isBesideThePoint = (reply: SpeechIntent, question: SpeechIntent): boolean 
 
 /** Whoever told the others not to fall for a jester does not do so themself the same day. */
 const OWN_WARNING = 1.5
+/** Whether nobody has turned to me today, not even with a friendly question. There is nothing unprompted about an answer. */
+const isUnasked = (m: Mind): boolean => !m.facts.said.some((s) => s.day === m.view.day && s.intent.type !== 'vote' && attackedBy(s.intent) === m.me)
 const hasWarnedToday = (m: Mind, id: PlayerId): boolean => doneToday(m, (i) => i.type === 'warn' && i.target === id) > 0
 
 /** What keeps someone from voting for a person whose answer they accepted a while ago. It is less than having stood up for them. */
