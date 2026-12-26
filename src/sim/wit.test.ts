@@ -53,7 +53,9 @@ describe('wit', () => {
   it('finds the wolves more often in the very same talk', () => {
     const wits = [0.1, 0.5, 0.9]
     const hits = wits.map(() => [] as boolean[])
-    for (const { state, personalities } of games('normal').slice(0, 200)) {
+    // The three lie close together, so it takes this many games to tell them apart.
+    const more = Array.from({ length: 400 }, (_, i) => playGame(`wit${300 + i}`, 'normal'))
+    for (const { state, personalities } of [...games('normal'), ...more]) {
       const villagers = state.players.filter((p) => p.role === 'villager')
       state.events.forEach((e, at) => {
         if (e.type !== 'vote') return

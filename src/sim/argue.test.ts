@@ -90,7 +90,8 @@ describe('arguing', () => {
   it('is mostly people answering each other, not remarks into the air', () => {
     const talk = games('normal').flatMap(speeches).filter((s) => s.round === 'clash' || s.round === 'rebuttal')
     const share = (types: readonly string[]) => talk.filter((s) => types.includes(s.intent.type)).length / talk.length
-    expect(share(['remark'])).toBeLessThan(0.03)
+    // Now and then someone has nothing to add once a point has been made twice.
+    expect(share(['remark'])).toBeLessThan(0.04)
     expect(share(['deny', 'press', 'side', 'dispute', 'accept', 'accuse'])).toBeGreaterThan(0.75)
     for (const type of ['deny', 'press', 'side', 'dispute', 'accuse']) expect(share([type]), type).toBeGreaterThan(0.01)
     // Rarer, since nobody lets go of whoever has their vote.

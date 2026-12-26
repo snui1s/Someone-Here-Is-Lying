@@ -249,7 +249,6 @@ describe('a result that was taken back', () => {
         else if (role !== null && intent.type !== 'introduce' && claimed.has(speaker)) dropped.add(speaker)
       }
     }
-    console.log(`taken back, ${level}: ${wrong.length} lines in ${MANY} games`)
     expect(wrong.slice(0, 5)).toEqual([])
   }, 60_000)
 })
@@ -275,7 +274,6 @@ describe('a vote for someone who left some other way', () => {
         if ('reason' in intent && intent.reason.kind === 'voted_for' && !gone.has(`${intent.reason.day}:${intent.reason.against}`) && out(nameIn(g, intent.reason.against)).test(text)) wrong.push(`${g.state.players[0]!.name} ${text}`)
       }
     }
-    console.log(`not voted out, ${level}: ${wrong.length} lines in ${MANY} games`)
     expect(wrong.slice(0, 5)).toEqual([])
   }, 60_000)
 })
