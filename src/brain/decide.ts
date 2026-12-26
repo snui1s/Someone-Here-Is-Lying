@@ -2094,11 +2094,10 @@ function varied(m: Mind, line: Line): Line {
   const voices = point === null || claimsIt(m, m.me, point) ? [] : voicesFor(m, point)
   // Whoever saw it with their own eyes may say so as often as they like.
   if (voices.length < ENOUGH || ('target' in intent && sawWolf(m, intent.target))) return line
-  // Two bystanders are enough to say that one of two claims is false, news or no news.
-  if (point?.startsWith('role:')) return pastRoles(m, line)
   // Nor is anything worn that has just come up again with news.
   const last = m.facts.said.at(-1)
   if (last?.day === m.view.day && isNews(last.intent) && linkOf(last, { speaker: m.me, intent }) !== 'jump') return line
+  if (point?.startsWith('role:')) return pastRoles(m, line)
   const isAnswer = unanswered(m.facts, m.me, m.view.day).some((s) => settles(intent, s.speaker))
   // Going back to it from something else is the last thing the table needs.
   const isFar = last?.day === m.view.day && linkOf(last, { speaker: m.me, intent }) === 'jump'
@@ -2125,7 +2124,14 @@ function pastRoles(m: Mind, line: Line): Line {
     // Whoever owes them an answer still gives one.
     if (unanswered(m.facts, m.me, m.view.day).some((s) => settles(intent, s.speaker))) return [{ ...intent, type: 'accuse', reason: { kind: 'gut' } }, `เรื่องบทซ้ำพูดกันแล้ว ${nameOf(m, target)} ยังน่าสงสัยอยู่ดี`]
   }
-  return elsewhere(m, 'target' in intent ? intent.target : intent.type === 'side' ? intent.against : null)
+  // Either of the two may have something else to answer for, which stays closer to the talk than a third name.
+  const target = 'target' in intent ? intent.target : intent.type === 'side' ? intent.against : null
+  const role = rolePoint(m.facts.held, intent)
+  for (const id of ranked(m.score, m.prey.filter((other) => other !== target && other !== m.friend && m.facts.held.get(other)?.role === role && !hasBacked(m, other) && !believesIn(m.facts, m.me, other, m.view.day)))) {
+    const reason = somethingNew(m, id)
+    if (reason !== null) return [{ type: 'accuse', target: id, reason }, `เรื่องบทซ้ำพูดกันแล้ว แต่ ${nameOf(m, id)} ยังมีอีกเรื่องที่ไม่มีใครพูด`]
+  }
+  return elsewhere(m, target)
 }
 
 /** Hardly worth a change of subject: a role kept to oneself, or one that somebody else has copied. */

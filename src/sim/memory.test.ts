@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decideSpeech } from '../brain/decide.ts'
+import { isNews } from '../brain/thread.ts'
 import { attackedBy, claimedIn, heldRoles, isMild, readFacts, reasonsAgainst, speaksFor, strikes, struckBy, turnsOn } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, resolveVote, say } from '../engine/game.ts'
@@ -314,7 +315,9 @@ describe('one role claimed by two', () => {
         // Taking a side between two says nothing about the role once one of them has dropped it.
         const others = new Set(earlier.filter((v) => v.intent.type !== 'side' || (holders.includes(v.intent.with) && holders.includes(v.intent.against))).map((v) => v.speaker))
         const worn = [...others].filter((id) => id !== speaker && !holders.includes(id)).length >= 2
-        if (worn && !balloting && round !== 'rebuttal' && (isPoint || (intent.type === 'remark' && text.includes(ROLE_NAME[role]) && !text.includes('ตาย')))) talked.push(`${g.state.players[0]!.name} ${text}`)
+        // Whoever speaks right after news may still say what it makes of the two.
+        const isFresh = isNews(said.at(-2)?.intent ?? { type: 'remark' })
+        if (worn && !isFresh && !balloting && round !== 'rebuttal' && (isPoint || (intent.type === 'remark' && text.includes(ROLE_NAME[role]) && !text.includes('ตาย')))) talked.push(`${g.state.players[0]!.name} ${text}`)
         if (worn && balloting && intent.type === 'vote' && isPoint && text.includes(ROLE_NAME[role])) spelled.push(`${g.state.players[0]!.name} ${text}`)
         if (isPoint) voices.set(role, [...earlier, { speaker, intent }])
       }
@@ -325,7 +328,6 @@ describe('one role claimed by two', () => {
   it.each(['normal', 'hard'] as const)('is not gone over by everyone in whole games, in %s', (level) => {
     const all = manyGames(level).map(repeats)
     const [talked, spelled] = [all.flatMap((r) => r.talked), all.flatMap((r) => r.spelled)]
-    console.log(`one role, ${level}: ${talked.length} lines of talk, ${spelled.length} votes in full, in ${MANY} games`)
     expect(talked.slice(0, 5)).toEqual([])
     expect(spelled.slice(0, 5)).toEqual([])
   }, 60_000)
