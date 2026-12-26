@@ -1594,7 +1594,9 @@ function waysTo(intent: SpeechIntent, scene: Scene, leaves: boolean): Bridge[] {
       if (accuser === null) return []
       if (also.length > 0) return [{ options: also.length > 1 ? say.LATE_ANSWER.all : say.LATE_ANSWER.two, calls: true, needed: true }]
       const attack = scene.attack(accuser, speaker)?.intent
-      const how = attack === undefined || attack.type === 'snap' ? [] : say.LATE_ANSWER[attack.type === 'question' ? 'asked' : attack.type === 'press' ? 'pressed' : 'said']
+      // "What you asked just now" is only true of something put to the speaker today.
+      const isToday = scene.today.some((h) => h.speaker === accuser && strikes(h.intent, speaker))
+      const how = !isToday || attack === undefined || attack.type === 'snap' ? [] : say.LATE_ANSWER[attack.type === 'question' ? 'asked' : attack.type === 'press' ? 'pressed' : 'said']
       // By now nobody remembers what it was about.
       const charge = attack && 'reason' in attack && attack.type !== 'question' ? scene.charge(attack.reason) : null
       return [...(charge ? [{ options: say.LATE_ANSWER.charge, vars: charge, calls: true, needed: true }] : []), { options: [...say.LATE_ANSWER.any, ...how], calls: true, needed: true }]
