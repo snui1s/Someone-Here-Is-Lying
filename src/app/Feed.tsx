@@ -21,8 +21,9 @@ export function Speech({ text, players }: { text: string; players: readonly { re
 }
 
 /** Whom a line casts suspicion on. It has more question marks the more of the table doubts them. */
-const DoubtMark = ({ name, level }: { name: string; level: Doubt['level'] }) => (
+const DoubtMark = ({ id, name, level }: { id: PlayerId; name: string; level: Doubt['level'] }) => (
   <span className="doubt" data-level={level} role="img" aria-label={`สงสัย${name} ระดับ ${level} จาก 3`}>
+    <Avatar id={id} />
     {'?'.repeat(level)}
   </span>
 )
@@ -113,7 +114,7 @@ export function Feed({ items, from, players, onOpen }: Props) {
                     {item.rise >= SHARP_RISE && <small className="rise">เครียดขึ้น {item.rise}</small>}
                   </div>
                   <div className="bubble">
-                    {item.doubts && <DoubtMark name={name(item.doubts.target)} level={item.doubts.level} />}
+                    {item.doubts && <DoubtMark id={item.doubts.target} name={name(item.doubts.target)} level={item.doubts.level} />}
                     {item.answers && (
                       <blockquote>
                         {name(item.answers.speaker)}: {item.answers.text}

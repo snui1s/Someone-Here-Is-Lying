@@ -223,8 +223,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .speech[data-snapped] .bubble strong { color: inherit; }
 /* Whom a line casts suspicion on. It sits on the bubble's corner and takes up its own space, so it covers neither the text nor the notes above. */
 /* Hangs off the corner, so the bubble stays level with the face whether it is there or not. */
-.bubble:has(.doubt) { position: relative; max-width: min(34rem, 100% - 2.25rem); }
-.doubt { position: absolute; top: -0.5rem; left: calc(100% - 0.75rem); padding: 0 0.4375rem; border: 2px solid var(--ink); border-radius: var(--radius-pill); background: var(--sun); color: var(--ink); font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
+.bubble:has(.doubt) { position: relative; max-width: min(34rem, 100% - 3.75rem); }
+.doubt { position: absolute; top: -0.625rem; left: calc(100% - 0.75rem); display: flex; align-items: center; gap: 0.1875rem; padding: 0.0625rem 0.4375rem 0.0625rem 0.0625rem; border: 2px solid var(--ink); border-radius: var(--radius-pill); background: var(--sun); color: var(--ink); font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
+.doubt .avatar { width: 1.5rem; }
 .doubt[data-level='2'] { background: var(--orange); }
 .doubt[data-level='3'] { background: var(--doubt); color: var(--on-blue); }
 /* Who is about to write, where their message will land */
