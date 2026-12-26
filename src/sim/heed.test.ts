@@ -120,6 +120,8 @@ describe('a threat that came to nothing', () => {
         const words = events.slice(0, at).findLast((x) => x.type === 'speech' && x.speaker === e.eliminated && x.intent.type === 'threaten')
         if (words?.type !== 'speech' || words.intent.type !== 'threaten') return
         const { target } = words.intent
+        // Whoever was gone before the vote could not be taken along any more.
+        if (events.slice(0, at).some((x) => (x.type === 'dawn' && x.died === target) || (x.type === 'vote' && x.eliminated === target) || (x.type === 'drag' && x.victim === target))) return
         const rest = events.slice(at + 1)
         if (rest.some((x) => (x.type === 'drag' && x.victim === target) || (x.type === 'dawn' && x.day === e.day + 1 && x.died === target)) || !rest.some((x) => x.type === 'speech')) return
         told.push(rest.some((x) => x.type === 'speech' && x.intent.type === 'debunk' && x.intent.whom === target))

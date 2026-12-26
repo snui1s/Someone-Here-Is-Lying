@@ -92,7 +92,9 @@ describe('arguing', () => {
     const share = (types: readonly string[]) => talk.filter((s) => types.includes(s.intent.type)).length / talk.length
     expect(share(['remark'])).toBeLessThan(0.03)
     expect(share(['deny', 'press', 'side', 'dispute', 'accept', 'accuse'])).toBeGreaterThan(0.75)
-    for (const type of ['deny', 'press', 'side', 'dispute', 'accept', 'accuse']) expect(share([type]), type).toBeGreaterThan(0.01)
+    for (const type of ['deny', 'press', 'side', 'dispute', 'accuse']) expect(share([type]), type).toBeGreaterThan(0.01)
+    // Rarer, since nobody lets go of whoever has their vote.
+    expect(share(['accept'])).toBeGreaterThan(0.004)
   })
 
   it('reacts only to things that were really said that day', () => {
