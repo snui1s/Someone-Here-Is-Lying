@@ -239,7 +239,8 @@ describe('a result that was taken back', () => {
           const relies = (reason?.kind === 'seer_said' && reason.by === id) || (reason?.kind === 'cleared' && reason.seer === id)
           const name = nameIn(g, id)
           const quotes = speaker !== id && new RegExp(`${name}(บอกว่า|จะ)?ตรวจ|ผล(ตรวจ)?(ของ)?${name}(?! ?(ไม่|เป็น))`).test(text) && !/โกหก|ปลอม|หลอก|อ้าง|ถอน|สารภาพ|มั่ว/.test(text)
-          if (relies || quotes) wrong.push(`${g.state.players[0]!.name} ${text}`)
+          // Charging them with a result that proved wrong is about the lie itself.
+          if (relies || (quotes && reason?.kind !== 'false_claim')) wrong.push(`${g.state.players[0]!.name} ${text}`)
         }
         if (intent.type === 'claim_result') claimed.add(speaker)
         const role = intent.type === 'react' ? null : claimedIn(intent)
@@ -255,22 +256,22 @@ describe('a result that was taken back', () => {
 describe('a vote for someone who left some other way', () => {
   // Chat 4: ภูผา was told he had helped to vote out สายลม, who died at night.
   const s = nextMorning(morning(), JESTER, { [A]: JESTER })
-  const OUT = /ทำให้.*ออก|ช่วยโหวต.*ออก|โหวต[^ ]*ออก/
+  const out = (name: string) => new RegExp(`ทำให้${name}ออก|ช่วยโหวต${name}|โหวต${name}[^ ]*ออก`)
 
   it('is not said to have voted them out', () => {
     const reason = reasonsAgainst(readFacts(playerView(s, B)), B, A).find((r) => r.kind === 'voted_for' && r.against === JESTER)!
     expect(reason).toBeDefined()
     for (const intent of [accuse(A, reason), ask(A, reason), vote(A, reason)]) {
-      for (const line of render(s, B, intent)) expect(line).not.toMatch(OUT)
+      for (const line of render(s, B, intent)) expect(line).not.toMatch(out(names(s, JESTER)))
     }
   })
 
   it.each(['normal', 'hard'] as const)('claims only what happened in whole games, in %s', (level) => {
     const wrong: string[] = []
     for (const g of manyGames(level)) {
-      const out = new Set(g.state.events.flatMap((e) => (e.type === 'vote' && e.eliminated !== null ? [`${e.day}:${e.eliminated}`] : [])))
+      const gone = new Set(g.state.events.flatMap((e) => (e.type === 'vote' && e.eliminated !== null ? [`${e.day}:${e.eliminated}`] : [])))
       for (const { intent, text } of worded(g)) {
-        if ('reason' in intent && intent.reason.kind === 'voted_for' && !out.has(`${intent.reason.day}:${intent.reason.against}`) && OUT.test(text)) wrong.push(`${g.state.players[0]!.name} ${text}`)
+        if ('reason' in intent && intent.reason.kind === 'voted_for' && !gone.has(`${intent.reason.day}:${intent.reason.against}`) && out(nameIn(g, intent.reason.against)).test(text)) wrong.push(`${g.state.players[0]!.name} ${text}`)
       }
     }
     console.log(`not voted out, ${level}: ${wrong.length} lines in ${MANY} games`)
@@ -278,3 +279,54 @@ describe('a vote for someone who left some other way', () => {
   }, 60_000)
 })
 
+
+describe('one role claimed by two', () => {
+  const ONE_ROLE: readonly Reason['kind'][] = ['same_role', 'late_claim', 'fake_seer']
+  // Chat 1: after ฟ้าใส and ต้นกล้า both claimed to be the bodyguard, the whole table said so one by one.
+  const s = talk(morning(), [A, claimRole('bodyguard')], [B, claimRole('bodyguard')],
+    [C, ask(B, { kind: 'same_role', role: 'bodyguard', with: A })], [D, ask(A, { kind: 'same_role', role: 'bodyguard', with: B })])
+  const makesIt = (intent: SpeechIntent) => 'reason' in intent && ONE_ROLE.includes(intent.reason.kind)
+
+  it('is left alone once two others have said so', () => {
+    expect(lines(s, SEER).filter(makesIt)).toEqual([])
+  })
+
+  /** Lines in the talk that say it again after two bystanders have, and votes that still spell it out. */
+  const repeats = (g: PlayedGame) => {
+    const talked: string[] = []
+    const spelled: string[] = []
+    const said: { speaker: PlayerId; intent: SpeechIntent }[] = []
+    let today = 0
+    const voices = new Map<string, { speaker: PlayerId; intent: SpeechIntent }[]>()
+    for (const { day, speaker, intent, text, balloting, round } of worded(g)) {
+      if (day !== today) voices.clear()
+      today = day
+      if (intent.type !== 'react') said.push({ speaker, intent })
+      const held = heldRoles(said)
+      for (const role of ['seer', 'bodyguard'] as const) {
+        const holders = [...held].filter(([, h]) => h.role === role).map(([id]) => id)
+        if (holders.length < 2 || holders.includes(speaker)) continue
+        const reason = 'reason' in intent ? intent.reason : null
+        const isPoint =
+          (reason !== null && (((reason.kind === 'same_role' || reason.kind === 'late_claim') && reason.role === role) || (reason.kind === 'fake_seer' && role === 'seer') || (reason.kind === 'changed_story' && reason.now === role))) ||
+          (intent.type === 'dispute' && intent.role === role) || (intent.type === 'side' && holders.includes(intent.against) && holders.includes(intent.with))
+        const earlier = voices.get(role) ?? []
+        // Taking a side between two says nothing about the role once one of them has dropped it.
+        const others = new Set(earlier.filter((v) => v.intent.type !== 'side' || (holders.includes(v.intent.with) && holders.includes(v.intent.against))).map((v) => v.speaker))
+        const worn = [...others].filter((id) => id !== speaker && !holders.includes(id)).length >= 2
+        if (worn && !balloting && round !== 'rebuttal' && (isPoint || (intent.type === 'remark' && text.includes(ROLE_NAME[role]) && !text.includes('ตาย')))) talked.push(`${g.state.players[0]!.name} ${text}`)
+        if (worn && balloting && intent.type === 'vote' && isPoint && text.includes(ROLE_NAME[role])) spelled.push(`${g.state.players[0]!.name} ${text}`)
+        if (isPoint) voices.set(role, [...earlier, { speaker, intent }])
+      }
+    }
+    return { talked, spelled }
+  }
+
+  it.each(['normal', 'hard'] as const)('is not gone over by everyone in whole games, in %s', (level) => {
+    const all = manyGames(level).map(repeats)
+    const [talked, spelled] = [all.flatMap((r) => r.talked), all.flatMap((r) => r.spelled)]
+    console.log(`one role, ${level}: ${talked.length} lines of talk, ${spelled.length} votes in full, in ${MANY} games`)
+    expect(talked.slice(0, 5)).toEqual([])
+    expect(spelled.slice(0, 5)).toEqual([])
+  }, 60_000)
+})

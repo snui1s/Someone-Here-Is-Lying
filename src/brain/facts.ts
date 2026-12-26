@@ -344,6 +344,22 @@ export function heldRoles(said: readonly { readonly speaker: PlayerId; readonly 
   return held
 }
 
+/**
+ * The one-of-a-kind role that two people stand by, when that is what this line is about: whichever
+ * of the two it names, and however it puts it, it makes the same point.
+ */
+export function rolePoint(held: ReadonlyMap<PlayerId, Held>, intent: SpeechIntent): ClaimedRole | null {
+  const reason = 'reason' in intent && intent.type !== 'defend' ? intent.reason : null
+  const role =
+    reason?.kind === 'same_role' || reason?.kind === 'late_claim' ? reason.role
+    : reason?.kind === 'fake_seer' ? 'seer'
+    : reason?.kind === 'changed_story' ? reason.now
+    : intent.type === 'dispute' ? intent.role
+    : intent.type === 'side' && held.get(intent.with)?.role === held.get(intent.against)?.role ? held.get(intent.against)?.role
+    : undefined
+  return role && UNIQUE_ROLES.includes(role) && [...held.values()].filter((h) => h.role === role).length > 1 ? role : null
+}
+
 /** Living players who stand by `role`, whoever took it first in front. */
 export const holdersOf = (facts: Facts, role: ClaimedRole): PlayerId[] =>
   [...facts.held]

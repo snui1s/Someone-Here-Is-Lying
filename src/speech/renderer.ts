@@ -1,4 +1,4 @@
-import { attackedBy, claimedIn, heldRoles, isMild, reliesOn, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
+import { attackedBy, claimedIn, heldRoles, isMild, reliesOn, rolePoint, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
 import type { Personality } from '../brain/personality.ts'
 import type { TableMood } from '../brain/table.ts'
 import { isNews, linkOf, peopleIn } from '../brain/thread.ts'
@@ -805,6 +805,12 @@ class Scene {
     return this.today.some((h) => h.speaker === id && h.intent.type === 'snap')
   }
 
+  /** Who of those not claiming that role have already made something of two people claiming it today, apart from the speaker. */
+  roleVoices(role: ClaimedRole): PlayerId[] {
+    const held = heldRoles(this.context.heard)
+    return [...new Set(this.today.flatMap((h) => (h.speaker !== this.context.speaker && held.get(h.speaker)?.role !== role && rolePoint(held, h.intent) === role ? [h.speaker] : [])))]
+  }
+
   /** The one-of-a-kind role both of them stand by, if any. */
   sharedRole(a: PlayerId, b: PlayerId): string | null {
     const held = heldRoles(this.context.heard)
@@ -1379,6 +1385,15 @@ function voting({ target, reason, from, betrays }: Extract<SpeechIntent, { type:
   const mood = scene.heated ? 'point' : null
   if (cleared) return [{ parts: [say.DESPITE[cleared.how][scene.hasFaithIn(cleared.by) ? 'still' : 'doubting'], say.VOTE_ANYWAY], extra: [], vars: { ...vars, other: scene.name(cleared.by) }, mood: null, vague: true, waves: target }]
 
+  // Once others have spelled out that one of two claims must be false, a vote need only nod to it.
+  const held = heldRoles(scene.context.heard)
+  const point = rolePoint(held, { type: 'accuse', target, reason })
+  if (point && held.get(speaker)?.role !== point && scene.roleVoices(point).length >= 2) {
+    const ally = scene.alliesOver(reason, target).findLast((id) => id !== from && !(change && 'other' in change && change.other === id))
+    const along: Plan = { parts: [heads, say.VOTE_TALKED_OUT], extra: [], vars, mood, vague: true, sided: change !== null }
+    return ally === undefined ? [along] : [{ parts: [heads, say.VOTE_ALLY], extra: [], vars: { ...vars, ally: scene.name(ally) }, mood: null, sided: true, vague: true }, along]
+  }
+
   const chance = BALLOTS[!isPlain && !betrays ? 'forced' : said.length > 0 ? 'old' : 'news']
   const roll = rng()
   const ballot: Ballot = roll < chance.brief ? 'brief' : roll < chance.brief + chance.face ? 'face' : 'told'
@@ -1557,7 +1572,8 @@ function remarking({ note }: Extract<SpeechIntent, { type: 'remark' }>, scene: S
     // Whoever has picked one of them no longer wonders.
     const rivals = [fight.speaker, fight.intent.target]
     const hasPicked = scene.today.some(({ speaker: by, intent }) => by === speaker && ((intent.type === 'side' && rivals.includes(intent.with)) || ((intent.type === 'side' || intent.type === 'dispute') && rivals.some((id) => strikes(intent, id)))))
-    if (role && !hasPicked) return [...reaction, { parts: [say.REMARK_ROLES], vars: scene.vars({ role }), mood: 'muse' }]
+    const held = heldRoles(scene.context.heard).get(fight.speaker)?.role
+    if (role && !hasPicked && held && scene.roleVoices(held).length < 2) return [...reaction, { parts: [say.REMARK_ROLES], vars: scene.vars({ role }), mood: 'muse' }]
   }
   const { evening } = scene
   // What the evening adds is about whoever spoke last too, though not about anything they said.

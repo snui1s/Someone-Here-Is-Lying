@@ -30,6 +30,7 @@ import {
   reasonsAgainst,
   reliesOn,
   rightAbout,
+  rolePoint,
   rivalsOf,
   seerWorth,
   saidFirst,
@@ -754,7 +755,11 @@ export function decideIntroduction(view: PlayerView, p: Personality, rng: Rng): 
 /** Small talk before the first night. Nothing has happened yet, so nobody is accused. */
 export function decideChat(view: PlayerView, p: Personality, rng: Rng): Decision<SpeechIntent> {
   const m = think(view, p, rng)
-  return decided(m, chat(m))
+  const line = chat(m)
+  const point = pointOf(m.facts, line[0])
+  // Nobody is out to be voted for yet, so a clash that two have already remarked on is simply left to those in it.
+  const isWorn = point?.startsWith('role:') && !claimsIt(m, m.me, point) && voicesFor(m, point).length >= ENOUGH
+  return decided(m, isWorn ? [{ type: 'remark' }, 'เรื่องบทซ้ำพูดกันแล้ว ปล่อยให้สองคนนั้นเคลียร์กันเอง'] : line)
 }
 
 function chat(m: Mind): Line {
@@ -2049,7 +2054,9 @@ const isForSomeoneWhoDroppedMe = (m: Mind, reason: Reason): boolean =>
 /** Stories that come down to the same thing, however they are told. */
 const SAME_STORY: Partial<Record<Reason['kind'], string>> = { same_role: 'role', late_claim: 'role', fake_seer: 'role', changed_story: 'story', retracted: 'story' }
 /** What a line comes down to: whom it is about, and over what. Everything about who holds a role is one point. */
-function pointOf(intent: SpeechIntent): string | null {
+function pointOf(facts: Facts, intent: SpeechIntent): string | null {
+  const role = intent.type === 'vote' ? null : rolePoint(facts.held, intent)
+  if (role !== null) return `role:${role}`
   switch (intent.type) {
     case 'side':
       return `${intent.against}:role`
@@ -2067,24 +2074,28 @@ function pointOf(intent: SpeechIntent): string | null {
   }
 }
 
-/** Everyone else who has made this point today. */
-const voicesFor = (m: Mind, point: string): PlayerId[] => [...new Set(m.facts.said.flatMap((s) => (s.day === m.view.day && s.speaker !== m.me && pointOf(s.intent) === point ? [s.speaker] : [])))]
+/** Whether a point about a contested role is this player's own fight. Theirs they may argue as long as they like. */
+const claimsIt = (m: Mind, id: PlayerId, point: string): boolean => point === `role:${m.facts.held.get(id)?.role}`
+/** Everyone else who has made this point today, leaving out those it is about. */
+const voicesFor = (m: Mind, point: string): PlayerId[] => [...new Set(m.facts.said.flatMap((s) => (s.day === m.view.day && s.speaker !== m.me && pointOf(m.facts, s.intent) === point && !claimsIt(m, s.speaker, point) ? [s.speaker] : [])))]
 /** After this many voices a point needs no more of them. */
 const ENOUGH = 2
 /** Never too often said to be the reason for a vote: an inspection, a confession of whatever sort, and one role too many. */
 const DECISIVE: readonly Reason['kind'][] = ['seer_said', 'claimed_cub', 'blurted_wolf', 'same_role', 'late_claim']
 /** Leaves out what several people have held against `target` today, unless that is all there is. */
 function unworn(m: Mind, target: PlayerId, reasons: readonly Reason[]): readonly Reason[] {
-  const left = reasons.filter((reason) => !isThin(m, target, reason) && (DECISIVE.includes(reason.kind) || voicesFor(m, pointOf({ type: 'accuse', target, reason }) ?? '').length < ENOUGH))
+  const left = reasons.filter((reason) => !isThin(m, target, reason) && (DECISIVE.includes(reason.kind) || voicesFor(m, pointOf(m.facts, { type: 'accuse', target, reason }) ?? '').length < ENOUGH))
   return left.length > 0 ? left : reasons
 }
 
 function varied(m: Mind, line: Line): Line {
   const [intent] = line
-  const point = pointOf(intent)
-  const voices = point === null ? [] : voicesFor(m, point)
+  const point = pointOf(m.facts, intent)
+  const voices = point === null || claimsIt(m, m.me, point) ? [] : voicesFor(m, point)
   // Whoever saw it with their own eyes may say so as often as they like.
   if (voices.length < ENOUGH || ('target' in intent && sawWolf(m, intent.target))) return line
+  // Two bystanders are enough to say that one of two claims is false, news or no news.
+  if (point?.startsWith('role:')) return pastRoles(m, line)
   // Nor is anything worn that has just come up again with news.
   const last = m.facts.said.at(-1)
   if (last?.day === m.view.day && isNews(last.intent) && linkOf(last, { speaker: m.me, intent }) !== 'jump') return line
@@ -2099,9 +2110,22 @@ function varied(m: Mind, line: Line): Line {
     if (reason !== null) return [{ ...intent, type: 'accuse', reason }, `เรื่องนั้นพูดกันไปหลายคนแล้ว แต่ ${nameOf(m, target)} ยังมีอีกเรื่อง`]
   }
   if (isAnswer) return line
-  const isMine = m.facts.said.some((s) => s.day === m.view.day && s.speaker === m.me && pointOf(s.intent) === point)
+  const isMine = m.facts.said.some((s) => s.day === m.view.day && s.speaker === m.me && pointOf(m.facts, s.intent) === point)
   if (voices.length === ENOUGH && !isMine && intent.type !== 'defend') return letThemSpeak(m, voices, line)
   return elsewhere(m, 'target' in intent ? intent.target : null)
+}
+
+/** Leaves the question of who holds a role to the two who claim it: something else about the same person, or another matter. */
+function pastRoles(m: Mind, line: Line): Line {
+  const [intent] = line
+  if (intent.type === 'accuse' || intent.type === 'question') {
+    const { target } = intent
+    const reason = somethingNew(m, target)
+    if (reason !== null) return [{ ...intent, type: 'accuse', reason }, `เรื่องบทซ้ำพูดกันแล้ว แต่ ${nameOf(m, target)} ยังมีอีกเรื่อง`]
+    // Whoever owes them an answer still gives one.
+    if (unanswered(m.facts, m.me, m.view.day).some((s) => settles(intent, s.speaker))) return [{ ...intent, type: 'accuse', reason: { kind: 'gut' } }, `เรื่องบทซ้ำพูดกันแล้ว ${nameOf(m, target)} ยังน่าสงสัยอยู่ดี`]
+  }
+  return elsewhere(m, 'target' in intent ? intent.target : intent.type === 'side' ? intent.against : null)
 }
 
 /** Hardly worth a change of subject: a role kept to oneself, or one that somebody else has copied. */
@@ -2110,7 +2134,7 @@ const isThin = (m: Mind, target: PlayerId, reason: Reason): boolean => reason.ki
 function somethingNew(m: Mind, target: PlayerId): Reason | null {
   const isBeside = snappedOn(m.facts, target, m.view.day)
   const isCub = hasConfessed(m.facts, target)
-  const reasons = reasonsAgainst(m.facts, m.me, target).filter((r) => !isThin(m, target, r) && (!isBeside || OF_AN_OUTBURST.includes(r.kind)) && (!isCub || SINCE_THEN.includes(r.kind)) && !(r.kind === 'accused_me' && r.day === m.view.day) && voicesFor(m, pointOf({ type: 'accuse', target, reason: r }) ?? '').length < ENOUGH)
+  const reasons = reasonsAgainst(m.facts, m.me, target).filter((r) => !isThin(m, target, r) && (!isBeside || OF_AN_OUTBURST.includes(r.kind)) && (!isCub || SINCE_THEN.includes(r.kind)) && !(r.kind === 'accused_me' && r.day === m.view.day) && voicesFor(m, pointOf(m.facts, { type: 'accuse', target, reason: r }) ?? '').length < ENOUGH)
   const told = m.facts.said.flatMap((s) => (s.speaker === m.me && 'reason' in s.intent && s.intent.target === target ? [JSON.stringify(s.intent.reason)] : []))
   const left = reasons.filter((r) => !told.includes(JSON.stringify(r)))
   return left.length > 0 ? reasonFrom(m, left, target) : null
@@ -2121,7 +2145,7 @@ function letThemSpeak(m: Mind, voices: readonly PlayerId[], line: Line): Line {
   const [intent] = line
   if (intent.type !== 'accuse' || intent.betrays || isThin(m, intent.target, intent.reason)) return line
   const { target } = intent
-  const raised = m.facts.said.findIndex((s) => s.day === m.view.day && voices.includes(s.speaker) && pointOf(s.intent) === pointOf(intent))
+  const raised = m.facts.said.findIndex((s) => s.day === m.view.day && voices.includes(s.speaker) && pointOf(m.facts, s.intent) === pointOf(m.facts, intent))
   const hasAnswered = m.facts.said.slice(raised).some((s) => s.speaker === target && s.intent.type === 'deny')
   return hasAnswered ? line : [{ type: 'question', target, reason: intent.reason }, `พูดเรื่องเดียวกันหลายคนแล้ว ให้ ${nameOf(m, target)} ตอบก่อนดีกว่า`]
 }
