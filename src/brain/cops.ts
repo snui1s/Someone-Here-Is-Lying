@@ -25,6 +25,8 @@ export function doubleActs(facts: Facts): readonly DoubleAct[] {
 function actsOn(facts: Facts, day: number): DoubleAct[] {
   const today = facts.said.filter((s) => s.day === day)
   const votes = new Map(today.flatMap((s) => (s.intent.type === 'vote' ? [[s.speaker, s.intent.target] as const] : [])))
+  // Nobody has voted as one yet.
+  if (votes.size < 2) return []
   const talk = today.filter((s) => s.intent.type !== 'vote')
   const wentAt = (a: PlayerId, b: PlayerId) => talk.some((s) => s.speaker === a && attackedBy(s.intent) === b && !isMild(s.intent))
   const areFriends = (a: PlayerId, b: PlayerId) => facts.friendOf.get(a) === b

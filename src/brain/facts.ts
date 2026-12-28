@@ -605,7 +605,9 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   for (const s of facts.said) {
     if (s.intent.type !== 'accuse' || s.intent.target !== target) continue
     const death = facts.victims.find((d) => d.victim === s.speaker)
-    if (death && !madeUpWith(facts, s.speaker, target)) reasons.push({ kind: 'victim_suspected', day: death.day, victim: death.victim })
+    // A seer who went on to clear them had thought better of it.
+    const hasCleared = facts.standing.some((c) => c.speaker === s.speaker && c.target === target && !c.isWolf && facts.said.findLastIndex((x) => x.speaker === c.speaker && x.intent.type === 'claim_result' && x.intent.target === target) > facts.said.indexOf(s))
+    if (death && !hasCleared && !madeUpWith(facts, s.speaker, target)) reasons.push({ kind: 'victim_suspected', day: death.day, victim: death.victim })
   }
   for (const s of facts.said) if (s.intent.type === 'bequeath' && s.intent.target === target && facts.victims.some((v) => v.victim === s.speaker && v.day === s.day + 1)) reasons.push({ kind: 'left_word', day: s.day, by: s.speaker })
   for (const s of facts.said) if (s.intent.type === 'spring' && s.intent.target === target && !wasWolf(s.speaker)) {

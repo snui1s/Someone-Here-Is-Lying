@@ -519,7 +519,7 @@ const COLLECTS = { first: 0.95, after: 0.35, patience: 1 }
 /** The same reason as anybody would give, with the plan behind it. */
 function collectBlame(m: Mind): Line | null {
   const frame = isSharp(m) ? frameLaid(m.facts, m.view) : null
-  if (frame === null || frame.onto === m.friend || hasBacked(m, frame.onto) || doneToday(m, (i) => 'reason' in i && isBlameFor(i.reason, frame.victim)) > 0) return null
+  if (frame === null || frame.onto === m.friend || hasBacked(m, frame.onto) || sawWolf(m, frame.onto) || doneToday(m, (i) => 'reason' in i && isBlameFor(i.reason, frame.victim)) > 0) return null
   const push = pushOn(m.facts, m.view.day, frame.onto)
   const isCunning = m.p.wit >= CUNNING
   const hasWaited = doneToday(m, (i) => i.type !== 'vote') >= COLLECTS.patience
