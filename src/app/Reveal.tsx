@@ -166,7 +166,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   )
 }
 
-const MOVE_LABEL: Readonly<Record<Beat['move'], string>> = { set: 'วางหมาก', smell: 'อ่านออก', bite: 'หลุด', spring: 'เฉลย', press: 'ตำรวจร้าย', spark: 'ต้นเรื่อง', push: 'โยนความผิด', follow: 'เชื่อตาม', collect: 'ทวงคำพูด', counter: 'ย้อนถาม' }
+const MOVE_LABEL: Readonly<Record<Beat['move'], string>> = { set: 'วางหมาก', smell: 'อ่านออก', bite: 'หลุด', spring: 'เฉลย', press: 'ตำรวจร้าย', spark: 'ต้นเรื่อง', push: 'โยนความผิด', follow: 'เชื่อตาม', collect: 'ทวงคำพูด', counter: 'ย้อนถาม', turn: 'ดันคนอื่น', see: 'จับทางได้' }
 
 function titleOf({ kind, by, about, beats, ending }: Duel, name: (id: number) => string): string {
   switch (kind) {
@@ -189,7 +189,12 @@ function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => stri
   switch (ending.how) {
     case 'sprung': {
       const fate = ending.out ? 'และโดนโหวตออกวันนั้นเลย' : 'แต่วงยังไม่โหวตออก'
-      return ending.wolf ? `${name(by)} จับถูกตัว ${name(ending.target)} เป็น${role(ending.target)}จริง ${fate}` : `ผิดตัว ${name(ending.target)} เป็น${role(ending.target)} ${fate}`
+      const verdict = ending.wolf ? `${name(by)} จับถูกตัว ${name(ending.target)} เป็น${role(ending.target)}จริง ${fate}` : `ผิดตัว ${name(ending.target)} เป็น${role(ending.target)} ${fate}`
+      return ending.pushedBy === null ? verdict : `${verdict} คนที่ดันให้หลุดคือ ${name(ending.pushedBy)} ที่เป็น${role(ending.pushedBy)}`
+    }
+    case 'turned': {
+      const fate = ending.out ? 'และโดนโหวตออกวันนั้นเลย' : 'แต่วงยังไม่โหวตออก'
+      return `${name(by)} ปล่อย ${name(ending.spared)} แล้วหันไปหาคนที่ดัน ${ending.wolf ? 'อ่านถูก' : 'แต่ผิดตัว'} ${name(ending.target)} เป็น${role(ending.target)} ${fate}`
     }
     case 'missed':
       return 'มีคนหลุดแล้ว แต่ไม่ได้เฉลยให้วงรู้'

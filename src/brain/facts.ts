@@ -1,4 +1,6 @@
 import { habitsOf, involves } from './habits.ts'
+import { actsOf } from './cops.ts'
+import { pusherOf } from './lures.ts'
 import { isWolf } from '../engine/game.ts'
 import type { ClaimedRole, Loss, PlayerId, PlayerView, PublicGame, Reason, SpeechIntent, Vote } from '../engine/types.ts'
 import { cameToTheRescue, gaveReason, isOldNews, keepsName, madeUpWith, openedOn, startedOn, tookPart } from './record.ts'
@@ -381,8 +383,9 @@ export const targetsOf = (facts: Facts, speaker: PlayerId, day: number): PlayerI
       : [],
   )
 
-/** Asking what someone thinks, or teasing a friend, holds nothing against anybody. */
-export const isMild = (intent: SpeechIntent): boolean => intent.type === 'question' && (intent.reason.kind === 'gut' || intent.reason.kind === 'friend')
+/** Asking what someone thinks, of others or of a name thrown out, or teasing a friend, holds nothing against anybody. */
+export const isMild = (intent: SpeechIntent): boolean =>
+  intent.type === 'question' && (intent.reason.kind === 'gut' || intent.reason.kind === 'friend' || (intent.reason.kind === 'meant_you' && intent.reason.about !== null))
 
 export const accusersOf = (facts: Facts, target: PlayerId, day: number): PlayerId[] =>
   facts.said.flatMap((s) =>
@@ -605,7 +608,14 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     if (death && !madeUpWith(facts, s.speaker, target)) reasons.push({ kind: 'victim_suspected', day: death.day, victim: death.victim })
   }
   for (const s of facts.said) if (s.intent.type === 'bequeath' && s.intent.target === target && facts.victims.some((v) => v.victim === s.speaker && v.day === s.day + 1)) reasons.push({ kind: 'left_word', day: s.day, by: s.speaker })
-  for (const s of facts.said) if (s.intent.type === 'spring' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: s.intent.about })
+  for (const s of facts.said) if (s.intent.type === 'spring' && s.intent.target === target && !wasWolf(s.speaker)) {
+    const pushedBy = pusherOf(facts.said, target, s.day)
+    reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: s.intent.about, ...(pushedBy !== null && { pushedBy }) })
+  }
+  // With an innocent partner, or over a wolf, there was nothing to it.
+  for (const act of actsOf(facts, target)) if (!facts.notWolf.has(act.with) && !wasWolf(act.over)) reasons.push({ kind: 'double_act', ...act })
+  // Whoever turned it on a wolf was right to ask.
+  for (const s of facts.said) if (s.speaker === target && s.intent.type === 'question' && s.intent.reason.kind === 'meant_you' && !wasWolf(s.intent.target)) reasons.push({ kind: 'dragged_in', day: s.day, whom: s.intent.target, by: s.intent.reason.by })
   for (const s of facts.said) if (s.intent.type === 'unmask' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: null })
   for (const s of facts.said) if (s.speaker === target && (s.intent.type === 'spring' || s.intent.type === 'unmask') && facts.notWolf.has(s.intent.target)) reasons.push({ kind: 'false_alarm', day: s.day, about: s.intent.target })
   const kept = keepsName(facts, target)
@@ -617,7 +627,9 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     const against = s.intent.target
     // An inspection told afterwards explains the hunch.
     const isExplained = facts.standing.some((c) => c.speaker === target && c.target === against && c.isWolf)
-    if (s.intent.reason.kind === 'gut' && !isExplained && !gaveReason(facts, target, against, s.day)) reasons.push({ kind: 'no_reason', day: s.day, against })
+    // Nor does it come out of nowhere from someone who was asked about that very name.
+    const isPrompted = s.intent.answers !== undefined && pusherOf(facts.said.slice(0, facts.said.indexOf(s)), target, s.day) === s.intent.answers
+    if (s.intent.reason.kind === 'gut' && !isExplained && !isPrompted && !gaveReason(facts, target, against, s.day)) reasons.push({ kind: 'no_reason', day: s.day, against })
     const joined = openedOn(facts, target, against, s.day)
     const others = new Set(facts.said.slice(0, joined).flatMap((o) => (o.day === s.day && o.intent.type === 'accuse' && o.intent.target === against ? [o.speaker] : [])))
     // Joined in only after at least two others had already spoken up.

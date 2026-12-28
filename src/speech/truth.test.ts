@@ -44,7 +44,7 @@ const isAfter = (line: Told, id: PlayerId, target: PlayerId) => {
   return last !== undefined && isAgainst(last, target) && names(last, target)
 }
 /** What spells out what there is against someone. */
-const REASONS = [say.NOTICED, say.TOOK_MINE, say.TOOK_NAME, say.TOOK_MY_NAME, say.STARTED_IT, say.SEER_SAID, say.I_CHECKED, say.SAME_ROLE, say.SLIPS, say.ASK_SHORT, say.RESULT, say.POINT, say.AGAIN_GUT, say.AGAIN_SEER, say.AGAIN_MINE, say.AGREE_GUT, say.STILL_GUT, say.STILL_SEER, say.STILL_MINE, say.NAMED_GUT, say.VOTE_AGAIN_GUT, say.VOTE_SEER, say.VOTE_CHECKED, Object.values(say.ASK_SHORT).flat().map((phrase) => phrase.replace('{T} ', ''))]
+const REASONS = [say.NOTICED, say.TOOK_MINE, say.TOOK_NAME, say.TOOK_MY_NAME, say.PUSHED, say.ACT_EXPOSED, say.STARTED_IT, say.SEER_SAID, say.I_CHECKED, say.SAME_ROLE, say.SLIPS, say.ASK_SHORT, say.RESULT, say.POINT, say.AGAIN_GUT, say.AGAIN_SEER, say.AGAIN_MINE, say.AGREE_GUT, say.STILL_GUT, say.STILL_SEER, say.STILL_MINE, say.NAMED_GUT, say.VOTE_AGAIN_GUT, say.VOTE_SEER, say.VOTE_CHECKED, Object.values(say.ASK_SHORT).flat().map((phrase) => phrase.replace('{T} ', ''))]
 const every = (check: (line: Told) => boolean, claim: (line: Told) => void, atLeast: number) => {
   const claims = LINES.filter(check)
   expect(claims.length).toBeGreaterThanOrEqual(atLeast)

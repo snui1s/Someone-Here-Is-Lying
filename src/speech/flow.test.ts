@@ -696,7 +696,7 @@ describe('across a whole game', () => {
         if (intent.type !== 'accuse' || intent.answers === undefined) return
         seen++
         const [{ text }, asker] = [g.lines[i]!, intent.answers]
-        const asked = all.slice(0, i).some((s) => s.day === day && s.speaker === asker && s.intent.type === 'question' && s.intent.target === speaker && (s.intent.reason.kind === 'gut' || s.intent.reason.kind === 'withheld'))
+        const asked = all.slice(0, i).some((s) => s.day === day && s.speaker === asker && s.intent.type === 'question' && s.intent.target === speaker && (s.intent.reason.kind === 'gut' || s.intent.reason.kind === 'withheld' || (s.intent.reason.kind === 'meant_you' && s.intent.reason.about === intent.target)))
         expect(asked, text).toBe(true)
         const T = callsThem(speaker, intent.target, NAMES[intent.target]!)
         expect(text, text).toContain(T)

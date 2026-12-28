@@ -29,7 +29,7 @@ const games = (level: Difficulty) => {
 }
 const speechesOf = ({ state }: PlayedGame) => state.events.filter((e): e is Speech => e.type === 'speech')
 const isBite = (setter: PlayerId) => (i: SpeechIntent) =>
-  (i.type === 'deny' && i.accuser === null) || (i.type === 'accuse' && i.target === setter && i.reason.kind === 'withheld')
+  (i.type === 'deny' && (i.accuser === null || i.stung === true)) || (i.type === 'accuse' && i.target === setter && i.reason.kind === 'withheld')
 
 const baited = (setter: PlayerId = A) => talk(morning(), [setter, { type: 'withhold' }])
 

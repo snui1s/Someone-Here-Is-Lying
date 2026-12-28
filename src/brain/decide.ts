@@ -48,13 +48,14 @@ import {
   type Facts,
   type Said,
 } from './facts.ts'
+import { doubleActs } from './cops.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
 import { doubtersOfPush, frameLaid, isBlameFor, isTooHandy, pushOn, wordOn, wordSince } from './plans.ts'
-import { isNews, linkOf } from './thread.ts'
+import { isNews, linkOf, peopleIn } from './thread.ts'
 import { isUnheeded, topicsOf, URGENT, voicesAgainst, weighedIn, type Topic } from './topic.ts'
 import { emptyThreat, hasConfessed, jiltedBy, keepsName } from './record.ts'
 import { stressOf } from './stress.ts'
-import { bitesOn, doubtersOfSave, lureOn, sprungOn, wasStung } from './lures.ts'
+import { bitesOn, calledOut, doubtersOfSave, lureOn, openBites, pushesIn, sprungOn, wasStung } from './lures.ts'
 import { chasedBy, wordsFail } from './hunt.ts'
 import { memoryOf, rivalOf, type Rivalry } from './rival.ts'
 import { ranked, suspicionOf, type Suspicion } from './suspicion.ts'
@@ -147,7 +148,8 @@ function trueToMyWord(m: Mind): Mind {
 }
 
 function reasonFrom(m: Mind, known: readonly Reason[], target: PlayerId): Reason {
-  const all = known.filter((r) => !isOwnWork(m, r))
+  // It takes a sharp eye to see what two people did not do.
+  const all = known.filter((r) => !isOwnWork(m, r) && (r.kind !== 'double_act' || isSharp(m)))
   // Whoever has seen it with their own eyes needs no other reason.
   if (sawWolf(m, target)) return { kind: 'seer_said', by: m.me }
   const confessed = all.find((r) => (r.kind === 'blurted_wolf' && r.day === m.view.day) || (r.kind === 'claimed_cub' && hasConfessed(m.facts, target)))
@@ -491,17 +493,18 @@ function layTrap(m: Mind): Line | null {
 /** The trap has caught someone: now everybody hears what it was. */
 function closeTrap(m: Mind): Line | null {
   const { day } = m.view
-  const mask = unmask(m)
+  const mask = unmask(m) ?? callOutPusher(m)
   if (mask) return mask
   const lure = lureOn(m.facts, day)
   if (lure?.by !== m.me || sprungOn(m.facts, day) !== null) return null
   // Nobody would listen while a wolf has just been named.
   const [hot] = topicsOf(m.facts, day)
   if (hot?.kind === 'wolf_claim' && hot.heat >= URGENT) return null
-  const caught = bitesOn(m.facts, day).map((b) => b.by).filter((id) => m.prey.includes(id) && id !== m.friend && !hasBacked(m, id) && !hasCleared(m, id) && m.score[id]! > -50)
+  const caught = openBites(m.facts, day).map((b) => b.by).filter((id) => m.prey.includes(id) && id !== m.friend && !hasBacked(m, id) && !hasCleared(m, id) && m.score[id]! > -50)
   if (caught.length === 0 || !chance(m, 0.92)) return null
   const target = rivalAmong(m, caught) ?? best(m, caught, (id) => m.score[id]!)
-  const slip = lure.about === null ? 'ทั้งที่เรายังไม่ได้พูดชื่อใครเลย' : `รีบลง ${nameOf(m, lure.about)} ทั้งที่เราไม่ได้บอกเหตุผลสักข้อ`
+  const pusher = bitesOn(m.facts, day).find((b) => b.by === target)!.pushedBy
+  const slip = pusher !== null ? `ถึง ${nameOf(m, pusher)} จะเป็นคนทัก แต่คนไม่มีอะไรไม่น่าลนขนาดนี้` : lure.about === null ? 'ทั้งที่เรายังไม่ได้พูดชื่อใครเลย' : `รีบลง ${nameOf(m, lure.about)} ทั้งที่เราไม่ได้บอกเหตุผลสักข้อ`
   const why = isWolf(m.view.role) ? `${nameOf(m, target)} งับเหยื่อ สวยเลย ชี้ให้ทั้งวงเห็น จะได้ไม่มีใครมองเรา` : `${nameOf(m, target)} งับเหยื่อ ${slip} เฉลยให้ทุกคนเห็น`
   return [{ type: 'spring', target, about: lure.about }, remembering(m, target, why), { move: 'spring', with: target }]
 }
@@ -512,7 +515,7 @@ function closeTrap(m: Mind): Line | null {
  */
 
 /** How often a sharp wolf brings up a death the pack arranged, before anyone has and after. The cunning leave the first word to others, for whoever is first looks eager, until they have spoken this often without anyone thinking of it. */
-const COLLECTS = { first: 0.85, after: 0.35, patience: 2 }
+const COLLECTS = { first: 0.95, after: 0.35, patience: 1 }
 /** The same reason as anybody would give, with the plan behind it. */
 function collectBlame(m: Mind): Line | null {
   const frame = isSharp(m) ? frameLaid(m.facts, m.view) : null
@@ -646,13 +649,12 @@ function onWithheld(m: Mind, { subject, since }: Topic): Line | null {
       ? [{ type: 'deny', accuser: null }, `${why} ต้องรีบบอกว่าไม่ใช่`, { move: 'bite', with: subject }]
       : [{ type: 'accuse', target: subject, reason: { kind: 'withheld', day } }, `${why} อย่าให้ใครเชื่อ ${name}`, { move: 'bite', with: subject }]
   // Seeing the trap is one thing. Only the coolest heads can be sure of their face as well.
-  const nerves = isWolf(role)
-    ? m.p.wit >= CUNNING ? 0 : NERVES.wolf + (SHARP - m.p.wit) * NERVES.slow + m.stress * NERVES.stress
-    : isSharp(m) ? 0 : NERVES.villager + m.p.paranoia * NERVES.paranoia + m.stress * NERVES.tense
-  if (isRattled(m, nerves)) return jump(isWolf(role) ? `${name} รู้ได้ไง หรือหมายถึงเรา` : `${name} มองมาทางเราหรือเปล่า กลัวโดนเข้าใจผิด`)
+  if (isRattled(m, nervesOver(m))) return jump(isWolf(role) ? `${name} รู้ได้ไง หรือหมายถึงเรา` : `${name} มองมาทางเราหรือเปล่า กลัวโดนเข้าใจผิด`)
   if (isSharp(m)) {
     if (role === 'jester') return isRattled(m, PLAYS_GUILTY) ? jump(`${name} กำลังรอคนร้อนตัว จัดให้เลย ยิ่งดูมีพิรุธยิ่งดี`) : null
     if (expectsTrap(m, subject)) return chance(m, isWolf(role) ? WARY.wolf : WARY.village) ? [dare, remembering(m, subject, 'วันนี้มาบอกว่ารู้แล้ว ต้องเป็นหลุมแน่ๆ ถามหาชื่อกลับไปก่อน'), { move: 'smell', with: subject }] : null
+    const push = pushSomebody(m)
+    if (push) return push
     if (!chance(m, isWolf(role) ? 0.45 : 0.25)) return null
     const why = isWolf(role)
       ? `${name} ไม่ได้รู้จริงหรอก รอดูว่าใครจะสะดุ้ง ถ้าเราแก้ตัวก็เสร็จมัน ถามหาชื่อกลับไป ให้มันเป็นฝ่ายลำบากแทน`
@@ -670,19 +672,119 @@ function onFloated(m: Mind, { subject, by, since }: Topic): Line | null {
   if (m.facts.said.length - since > STINGS || lureOn(m.facts, m.view.day)?.at !== since || m.view.pack?.includes(by) || hasBacked(m, subject) || stoodAgainst(m, subject) || m.score[subject]! < -50) return null
   const [name, setter] = [nameOf(m, subject), nameOf(m, by)]
   const isMate = m.view.pack?.includes(subject) ?? false
-  const eager = isMate || subject === m.friend ? 0
-    : isWolf(role) ? (m.p.wit >= CUNNING ? 0 : GLAD.wolf + (SHARP - m.p.wit) * GLAD.slow)
-    : isSharp(m) ? 0 : GLAD.villager + (1 - m.p.boldness) * GLAD.meek
-  if (isRattled(m, eager)) {
+  if (isRattled(m, eagerFor(m, subject))) {
     return [{ type: 'accuse', target: subject, reason: { kind: 'gut' } }, isWolf(role) ? `${setter} ยกชื่อ ${name} มาให้เอง ไม่ใช่พวกเรา รีบเอาด้วยเลย` : `${setter} ว่ามาก็คงมีเหตุผล เอาตามนั้นแหละ`, { move: 'bite', with: by }]
   }
   if (isMate) return chance(m, 0.3) ? vouch(m, subject, `${setter} ยกชื่อ ${name} พวกเราขึ้นมา ต้องเบรกไว้ก่อน แต่อย่าให้ดูรีบ`) : null
   const wary = expectsTrap(m, by)
+  const push = wary ? null : pushSomebody(m)
+  if (push) return push
   if (!isSharp(m) || !chance(m, wary ? (isWolf(role) ? WARY.wolf : WARY.village) : isWolf(role) ? 0.45 : 0.3)) return null
   const word = vouch(m, subject, '')
   if (word === null) return null
   if (wary) return [word[0], remembering(m, by, `อยู่ดีๆ มาโยนชื่อ ${name} ต้องรอดูว่าใครตามแน่ๆ ค้านไว้ก่อน`), { move: 'smell', with: by }]
   return [word[0], isWolf(role) ? `${setter} ไม่ให้เหตุผลสักข้อ รอดูว่าใครตามแน่ๆ ออกมาค้านดีกว่า ไม่ตกหลุม แถมได้ใจ ${name} ด้วย` : `${setter} ไม่ให้เหตุผลสักข้อ แปลกๆ ไม่ตามน้ำ`, { move: 'smell', with: by }]
+}
+
+/** How likely someone is to give themself away when a name is held back. */
+const nervesOver = (m: Mind) =>
+  isWolf(m.view.role)
+    ? m.p.wit >= CUNNING ? 0 : NERVES.wolf + (SHARP - m.p.wit) * NERVES.slow + m.stress * NERVES.stress
+    : isSharp(m) ? 0 : NERVES.villager + m.p.paranoia * NERVES.paranoia + m.stress * NERVES.tense
+/** How likely someone is to go along with a name that was thrown out. */
+const eagerFor = (m: Mind, name: PlayerId) =>
+  m.view.pack?.includes(name) || name === m.friend ? 0
+    : isWolf(m.view.role) ? (m.p.wit >= CUNNING ? 0 : GLAD.wolf + (SHARP - m.p.wit) * GLAD.slow)
+    : isSharp(m) ? 0 : GLAD.villager + (1 - m.p.boldness) * GLAD.meek
+
+/** How often a sharp player turns an open trap on somebody else: a wolf to have them fall for it instead, far sooner when there is someone who looks shaky, and the others because they really wonder. */
+const PUSHES = { shaky: 0.7, steady: 0.12, deceit: 0.2, village: 0.28 }
+/** How much harder it is to sit still for someone who has been singled out. */
+const SINGLED_OUT = 0.3
+/** How bad someone has to look before an honest player asks whether they are the one. */
+const LOOKS_BAD = 0.7
+
+/** What anyone could tell of a player's nerves and care, from today's talk and what is held against them. */
+function shakiness(m: Mind, id: PlayerId): number {
+  const kinds = new Set(reasonsAgainst(m.facts, m.me, id).map((r) => r.kind))
+  const count = (...signs: readonly Reason['kind'][]) => signs.filter((kind) => kinds.has(kind)).length
+  return voicesAgainst(m.facts, id, m.view.day) + count('nervous', 'snapped', 'slipped', 'took_bait') + count('no_reason', 'followed', 'dodged', 'mismatch') * 0.6
+}
+
+/** Makes somebody else feel meant by a name held back, or asks them about one that was thrown out. Once a day is enough. */
+function pushSomebody(m: Mind): Line | null {
+  const { role, day } = m.view
+  const lure = lureOn(m.facts, day)
+  if (lure === null || !isSharp(m) || role === 'jester' || pushesIn(m.facts.said, day).length > 0 || bitesOn(m.facts, day).length > 0) return null
+  const today = m.facts.said.filter((s) => s.day === day)
+  const since = m.facts.said.slice(lure.at)
+  // Only someone who has said nothing to it yet, and whom the one who said it has not brought up themself.
+  const open = m.prey.filter(
+    (id) =>
+      id !== lure.by && id !== lure.about && id !== m.friend && id !== m.trusted && !hasBacked(m, id) && !hasCleared(m, id) && !since.some((s) => s.speaker === id) &&
+      !today.some((s) => (s.speaker === lure.by && peopleIn(s.intent).includes(id)) || (lure.about !== null && s.speaker === id && peopleIn(s.intent).includes(lure.about))),
+  )
+  // A wolf takes whoever is nearest to losing their nerve. The others ask only someone they have their doubts about.
+  const marks = isWolf(role) ? open : open.filter((id) => m.score[id]! > LOOKS_BAD && ranked(m.score, m.others).indexOf(id) < 3)
+  if (marks.length === 0) return null
+  const mark = best(m, marks, (id) => (isWolf(role) ? shakiness(m, id) + m.rng() * 0.5 : m.score[id]!))
+  if (!chance(m, isWolf(role) ? (shakiness(m, mark) > 0 ? PUSHES.shaky : PUSHES.steady) + m.p.deceit * PUSHES.deceit : PUSHES.village)) return null
+  const [name, setter] = [nameOf(m, mark), nameOf(m, lure.by)]
+  const why =
+    lure.about === null
+      ? isWolf(role) ? `${setter} รอดูอยู่ว่าใครจะสะดุ้ง ไม่จำเป็นต้องเป็นเรานี่ ทำให้ ${name} รู้สึกว่าโดนหมายหัว เดี๋ยวก็หลุดแทนเรา` : `${setter} อาจหมายถึง ${name} ก็ได้ เราก็คาใจอยู่ ถามตรงๆ ดูว่าจะสะดุ้งไหม`
+      : isWolf(role) ? `${setter} รอดูอยู่ว่าใครจะรีบเอา ${nameOf(m, lure.about)} ส่งให้ ${name} ตอบก่อน ถ้าตามน้ำก็โดนแทนเรา เรามือสะอาด` : `${name} น่าสงสัยอยู่ อยากรู้ว่าจะว่ายังไงกับชื่อ ${nameOf(m, lure.about)}`
+  return [{ type: 'question', target: mark, reason: { kind: 'meant_you', day, by: lure.by, about: lure.about } }, why, isWolf(role) ? { move: 'smell', with: lure.by } : undefined]
+}
+
+/** Answers somebody who has just turned it on me: gives myself away as if I had jumped alone, turns it back, or keeps calm. */
+function answerPush(m: Mind, asked: Said): Line | null {
+  const { speaker: pusher, intent } = asked
+  if (intent.type !== 'question' || intent.reason.kind !== 'meant_you') return null
+  const { by: setter, about, day } = intent.reason
+  const [name, other] = [nameOf(m, pusher), nameOf(m, setter)]
+  const calm = (why: string, isSeen = false): Line => [{ type: 'deny', accuser: pusher }, why, isSeen ? { move: 'smell', with: setter } : undefined]
+  const isAtOnce = asked === m.facts.said.at(-1)
+  // Whoever knows that the other wolf is only fishing has nothing to be afraid of.
+  const nerves = m.view.pack?.includes(setter) ? 0 : about === null ? nervesOver(m) : eagerFor(m, about)
+  const isActing = m.view.role === 'jester' && isSharp(m) && isRattled(m, PLAYS_GUILTY + SINGLED_OUT)
+  if ((isAtOnce && nerves > 0 && isRattled(m, nerves + SINGLED_OUT)) || (isAtOnce && isActing)) {
+    const bite = { move: 'bite', with: setter } as const
+    if (about !== null) return [{ type: 'accuse', target: about, reason: { kind: 'gut' }, answers: pusher }, isWolf(m.view.role) ? `${name} ถามมาพอดี ${nameOf(m, about)} ไม่ใช่พวกเรา เอาด้วยเลย` : `${name} ถามมาแล้ว ไม่รู้จะค้านทำไม เอา ${nameOf(m, about)} ก็ได้`, bite]
+    const why = isActing ? `${name} ส่งมาให้ถึงที่ ทำเป็นลนให้ ${other} เห็นเลย ยิ่งน่าสงสัยยิ่งดี` : isWolf(m.view.role) ? `${name} ทักมาแบบนี้ แปลว่า ${other} รู้เรื่องเราจริงเหรอ ต้องรีบปฏิเสธ` : `อยู่ๆ ${name} ก็ว่า ${other} หมายถึงเรา ตกใจหมด ต้องรีบบอกว่าไม่ใช่`
+    return [{ type: 'deny', accuser: pusher, stung: true }, why, bite]
+  }
+  if (!isSharp(m)) return about === null ? null : calm(`${other} ยังไม่บอกเหตุผลเลย จะให้เอาด้วยได้ไง`)
+  if (!m.view.pack?.includes(pusher) && !isCalledOut(m, pusher) && chance(m, m.p.wit >= CUNNING ? 0.5 : 0.3)) {
+    return [{ type: 'question', target: pusher, reason: { kind: 'dragged_in', day, whom: m.me, by: setter } }, `${other} ไม่ได้พูดถึงเราเลย ${name} ต่างหากที่ลากเราเข้าไป อยากให้เราหลุดแทนใคร`, { move: 'smell', with: pusher }]
+  }
+  return calm(`${name} จะให้เราเป็นคนหลุดในเกมของ ${other} ตอบนิ่งๆ พอ`, true)
+}
+
+/** Whether anybody has taken this player to task today for pushing somebody else in. */
+const isCalledOut = (m: Mind, pusher: PlayerId) => m.facts.said.some((s) => s.day === m.view.day && calledOut(s.intent) === pusher)
+/** After this many lines the push is old news. */
+const PUSH_FRESH = 9
+/** How often someone looks past the one who fell, at the one who pushed: whoever laid the trap, and anyone else who has been listening. */
+const SEES_PUSH = { cunning: { setter: 0.75, other: 0.25 }, sharp: { setter: 0.15, other: 0.08 } }
+/** Whoever jumped had been pushed. That says less about them than about the one who did it. */
+function callOutPusher(m: Mind): Line | null {
+  const { day, role } = m.view
+  const lure = lureOn(m.facts, day)
+  const push = pushesIn(m.facts.said, day).at(-1)
+  if (lure === null || push === undefined || !isSharp(m) || push.by === m.me || push.whom === m.me || !m.prey.includes(push.by) || push.by === m.friend) return null
+  if (sprungOn(m.facts, day) !== null || isCalledOut(m, push.by) || hasBacked(m, push.by) || hasCleared(m, push.by) || push.by === m.trusted || m.facts.said.length - push.at > PUSH_FRESH) return null
+  if (topicsOf(m.facts, day).some((t) => t.kind === 'wolf_claim' && t.heat >= URGENT)) return null
+  const isSetter = lure.by === m.me
+  const hasFallen = bitesOn(m.facts, day).some((b) => b.by === push.whom && b.pushedBy === push.by)
+  // The others let the one who was asked have their say first, and nobody leaves a question to themself unanswered for this.
+  if (isSetter ? !hasFallen : askedOfMe(m) !== null || !m.facts.said.slice(push.at).some((s) => s.speaker === push.whom)) return null
+  if (!chance(m, SEES_PUSH[m.p.wit >= CUNNING ? 'cunning' : 'sharp'][isSetter ? 'setter' : 'other'])) return null
+  const [name, whom, setter] = [nameOf(m, push.by), nameOf(m, push.whom), nameOf(m, lure.by)]
+  const why = isSetter
+    ? isWolf(role) ? `${name} ดัน ${whom} ออกมารับแทน แปลว่าอ่านเราออก คนแบบนี้อันตรายกว่า ชี้ให้วงมอง ${name} ดีกว่า` : `${whom} หลุดก็เพราะโดน ${name} ดัน ปล่อย ${whom} ไปก่อน คนที่น่ามองคือ ${name} เราไม่ได้ถามสักคำ`
+    : isWolf(role) ? `${name} ลาก ${whom} เข้ามาเอง หยิบมาพูดก่อน คนจะได้มอง ${name} แทนเรา` : `${setter} ไม่ได้ถาม ${name} สักคำ แต่ ${name} รีบโยนไปให้ ${whom} เหมือนหาคนมารับแทนตัวเอง`
+  return [{ type: chance(m, isSetter ? 0.35 : 0.6) ? 'question' : 'accuse', target: push.by, reason: { kind: 'dragged_in', day, whom: push.whom, by: lure.by } }, why, { move: 'smell', with: push.by }]
 }
 
 /** Whom a cub would gladly take along: whoever says they can see, or guard. */
@@ -722,6 +824,8 @@ function drawFire(m: Mind): Line | null {
 const GOOD_COP = 0.3
 /** One presses, the other comes to the rescue. Whoever is rescued remembers it, and nobody looks for two wolves on opposite sides. */
 function playGoodCop(m: Mind): Line | null {
+  const quarrel = stageQuarrel(m)
+  if (quarrel) return quarrel
   const partner = partnerOf(m)
   if (partner === undefined || !isSharp(m) || m.view.day === 0 || accusedToday(m).length > 0) return null
   const victim = m.facts.said.findLast((s) => s.day === m.view.day && s.speaker === partner && (s.intent.type === 'accuse' || s.intent.type === 'press'))?.intent
@@ -731,6 +835,45 @@ function playGoodCop(m: Mind): Line | null {
   const [name, other] = [nameOf(m, victim.target), nameOf(m, partner)]
   return [{ type: 'defend', target: victim.target, reason: { kind: 'gut' } }, `${other} บี้ ${name} อยู่ เราเล่นเป็นคนดีเข้าช่วย ${name} จะได้ไว้ใจเรา แล้วไม่มีใครคิดว่าเรากับ ${other} พวกเดียวกัน`, { move: 'set', with: victim.target }]
 }
+
+/** How often a cunning wolf falls out with the other one in front of everybody, over somebody the other is after. */
+const STAGED = 0.6
+/** Two people who disagree all day and never have a word against each other look like what they are. One level deeper, they have a word. */
+function stageQuarrel(m: Mind): Line | null {
+  const partner = partnerOf(m)
+  const { day } = m.view
+  if (partner === undefined || m.p.wit < CUNNING || day === 0 || isNearlyWon(m) || accusedToday(m).length > 0 || stoodAgainst(m, partner) || letGo(m, partner)) return null
+  const victims = m.prey.filter((id) => wentAfter(m, partner, id) && !stoodAgainst(m, id) && !m.facts.jesterClaimers.has(id))
+  const victim = victims.find((id) => hasBacked(m, id)) ?? victims.find((id) => areQuarrelling(m, partner, id))
+  // With more people on the other one, even a word in play may cost the pack a wolf.
+  if (victim === undefined || !areQuarrelling(m, partner, victim) || voicesAgainst(m.facts, partner, day) > 1 || !chance(m, STAGED)) return null
+  const [name, other] = [nameOf(m, victim), nameOf(m, partner)]
+  return [{ type: 'side', with: victim, against: partner }, `${other} บี้ ${name} อยู่ ถ้าเราช่วย ${name} แต่ไม่ว่า ${other} สักคำ คนช่างสังเกตจะจับได้ ว่า ${other} ไปด้วยเลย ใครจะคิดว่าพวกเดียวกัน`, { move: 'set', with: victim }]
+}
+
+/** How often a sharp player says out loud what two others have been doing, and how often once one of them has turned out to be a wolf. */
+const NAMES_ACT = { suspected: 0.3, caught: 0.75 }
+/** One pressed, the other came to the rescue, neither said a word against the other, and they voted as one. */
+function nameTheAct(m: Mind): Line | null {
+  const { day, role, mode } = m.view
+  if (mode === 'easy' || !isSharp(m) || isWolf(role) || m.facts.said.some((s) => s.day === day && 'reason' in s.intent && s.intent.reason.kind === 'double_act')) return null
+  const seen = doubleActs(m.facts)
+    .filter((a) => a.day >= day - 1 || m.facts.caught.get(a.attacker) === day - 1 || m.facts.caught.get(a.rescuer) === day - 1)
+    .flatMap((a) => [{ ...a, id: a.attacker, other: a.rescuer }, { ...a, id: a.rescuer, other: a.attacker }])
+    .filter(({ id, other, over }) => m.others.includes(id) && id !== m.friend && id !== m.trusted && !hasBacked(m, id) && !hasCleared(m, id) && m.score[id]! > -50 && !m.facts.notWolf.has(other) && !m.facts.caught.has(over) && other !== m.me)
+  if (seen.length === 0) return null
+  const isCaught = (a: (typeof seen)[number]) => m.facts.caught.has(a.other)
+  const act = seen.find(isCaught) ?? seen.reduce((a, b) => (m.score[b.id]! > m.score[a.id]! ? b : a))
+  if (!chance(m, NAMES_ACT[isCaught(act) ? 'caught' : 'suspected'])) return null
+  const [name, other, over] = [nameOf(m, act.id), nameOf(m, act.other), nameOf(m, act.over)]
+  const why = isCaught(act)
+    ? `${other} เป็นหมาป่า แล้วเรื่อง ${over} ที่ ${name} ทำเป็นเห็นต่างกับ ${other} แต่ไม่เคยว่ากันเลย โหวตก็เหมือนกัน น่าจะเล่นเป็นคู่`
+    : `คนนึงบี้ คนนึงโอ๋ ${over} แต่ ${name} กับ ${other} ไม่ว่ากันเองสักคำ โหวตก็เหมือนกัน ยังไม่ใช่หลักฐาน แต่ต้องพูดให้คนอื่นจับตา`
+  return [{ type: isCaught(act) && chance(m, 0.5) ? 'accuse' : 'question', target: act.id, reason: { kind: 'double_act', day: act.day, with: act.other, over: act.over } }, why]
+}
+
+/** Whoever is voted out by the one who stood up for them the same day knows what that was worth, and so does everyone else. The sharp think of it. */
+const wouldShow = (m: Mind, id: PlayerId) => isSharp(m) && isBound(m, id)
 
 /** Going after the other wolf early on makes one look clean when the other is caught. */
 function keepDistance(m: Mind): Line | null {
@@ -1036,7 +1179,7 @@ function speech(m: Mind): Line {
   const usual = TALK[m.view.role](m)
   const asked = askedOfMe(m)
   if (asked) return replyTo(m, asked, usual, false)
-  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? faceFriend(m) ?? pressing(m, usual) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? aboutTheSpared(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? usual
+  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? faceFriend(m) ?? pressing(m, usual) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? aboutTheSpared(m) ?? nameTheAct(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? usual
 }
 
 const rivalAmong = (m: Mind, ids: readonly PlayerId[]): PlayerId | null => (m.rival !== null && ids.includes(m.rival.id) ? m.rival.id : null)
@@ -1627,7 +1770,7 @@ const SLIPS: readonly Slip[] = ['we', 'plan', 'lost_track']
 /** Under fire, the slow say more than they meant to. A wolf has more to give away. */
 function fumble(m: Mind, line: Line): Line {
   const [intent] = line
-  if (intent.type !== 'deny' || intent.accuser === null || intent.clearedBy !== undefined || hasConfessed(m.facts, m.me)) return line
+  if (intent.type !== 'deny' || intent.accuser === null || intent.clearedBy !== undefined || hasConfessed(m.facts, m.me) || intent.stung) return line
   if (m.facts.said.some((s) => s.speaker === m.me && s.intent.type === 'deny' && s.intent.slip)) return line
   // Whoever blew up at them is in no state to press anyone.
   if (m.facts.said.findLast((s) => s.speaker === intent.accuser)?.intent.type === 'snap') return line
@@ -1770,6 +1913,8 @@ const OF_AN_OUTBURST: readonly Reason['kind'][] = ['snapped', 'blurted_wolf', 'c
 /** Hits back with something the attacker did, or answers the point. */
 function answerAttack(m: Mind, waiting: readonly Said[], closing: boolean): Line {
   const { speaker: attacker, intent: attack } = waiting.at(-1)!
+  const pushed = answerPush(m, waiting.at(-1)!)
+  if (pushed) return pushed
   const name = nameOf(m, attacker)
   // A vote cast in tears is part of the outburst.
   const isBeside = m.facts.said.findLast((s) => s.day === m.view.day && s.speaker === attacker && s.intent.type !== 'vote')?.intent.type === 'snap'
@@ -1814,7 +1959,8 @@ function myPointAgainst(m: Mind, target: PlayerId): Reason | null {
   const last = m.facts.said.findLast((s) => s.day === m.view.day && s.speaker === m.me && attackedBy(s.intent) === target)?.intent
   if (last === undefined || letGo(m, target)) return null
   if (last.type === 'claim_result') return mayBeSeer(m.facts, m.me) ? { kind: 'seer_said', by: m.me } : null
-  if (!('reason' in last)) return null
+  // Whoever was asked about a name has said what there is to say to it.
+  if (!('reason' in last) || (last.reason.kind === 'meant_you' && last.reason.about !== null)) return null
   // Nor in blaming someone for a side I have taken myself since.
   const side = sideTaken(last.reason)
   if (side !== null && believesIn(m.facts, m.me, side, m.view.day)) return null
@@ -1882,7 +2028,7 @@ function argue(m: Mind, closing: boolean): Line {
   // Nobody goes back to a quarrel of their own while a fight over a role has not had a word from anyone.
   const isUnsettled = topicsOf(m.facts, m.view.day).some((t) => t.kind === 'same_role' && t.heat >= URGENT && t.subject !== m.me && t.by !== m.me && isUnheeded(m.facts, t))
   // With the votes on the table, the risk comes before any quarrel.
-  const next = (tallyOf(m).size > 0 ? remind(m) : null) ?? (isUnsettled ? joinIn(m) : null) ?? (answer && judgeAnswer(m, answer)) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? playGoodCop(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? disputeClaim(m) ?? takeSide(m)
+  const next = (tallyOf(m).size > 0 ? remind(m) : null) ?? (isUnsettled ? joinIn(m) : null) ?? (answer && judgeAnswer(m, answer)) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? nameTheAct(m) ?? playGoodCop(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? disputeClaim(m) ?? takeSide(m)
   if (next) return next
   if (usual[0].type !== 'remark') return usual
   const [top] = ranked(m.score, m.others)
@@ -2037,7 +2183,8 @@ function chooseVote(mind: Mind): readonly [PlayerId, string] {
     const own = mine.findLast((id) => m.prey.includes(id) && !m.facts.jesterClaimers.has(id) && (cover(id) > 1 || !chance(m, p.wit)))
     if (own !== undefined && chance(m, 0.7 + p.wit * 0.4 - m.stress * 0.35)) return [own, `โหวตตามที่พูดไว้ จะได้ดูคงเส้นคงวา`]
     // A jester voted out beats the wolves too.
-    const target = best(m, m.prey, (id) => cover(id) - shield(m, id) * 2 - reluctance(m, id) - loyalty(m, id) + rng() * 0.5)
+    const free = m.prey.filter((id) => !wouldShow(m, id))
+    const target = best(m, free.length > 0 ? free : m.prey, (id) => cover(id) - shield(m, id) * 2 - reluctance(m, id) - loyalty(m, id) + rng() * 0.5)
     return [target, `เกาะกระแสโหวต ${nameOf(m, target)} ให้คนอื่นออกแทน`]
   }
   if (view.role === 'jester' && chance(m, isSharp(m) ? 0.2 : 0.12)) {
@@ -2081,7 +2228,7 @@ function betterVote(mind: Mind, current: PlayerId): readonly [PlayerId, string] 
   const rivals = m.others.filter((id) => id !== current && votes(id) >= (risky ? 1 : 2))
   if (rivals.length === 0) return null
   if (isWolf(m.view.role)) {
-    const marks = rivals.filter((id) => m.prey.includes(id) && !m.facts.jesterClaimers.has(id) && !(id === m.friend && letGo(m, id)))
+    const marks = rivals.filter((id) => m.prey.includes(id) && !m.facts.jesterClaimers.has(id) && !(id === m.friend && letGo(m, id)) && !wouldShow(m, id))
     if (marks.length === 0 || !m.prey.includes(current) || (isBait(m) && votes(m.me) > 0)) return null
     if (risky && chance(m, 0.85)) {
       const target = best(m, marks, (id) => votes(id) + m.rng() * 0.1)

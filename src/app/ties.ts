@@ -1,3 +1,4 @@
+import { isMild } from '../brain/facts.ts'
 import type { PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
 
 /** How one player has treated another out loud. Worked out from public events alone, never from thoughts or roles. */
@@ -28,7 +29,7 @@ function shiftsOf(intent: SpeechIntent): readonly Shift[] {
     case 'accuse':
       return [[intent.target, 'doubt', intent.reason.kind === 'gut' ? 0.7 : 1]]
     case 'question':
-      return [[intent.target, 'doubt', intent.reason.kind === 'gut' || intent.reason.kind === 'friend' ? 0.15 : 0.5]]
+      return [[intent.target, 'doubt', isMild(intent) ? 0.15 : 0.5]]
     case 'press':
     case 'dispute':
     case 'float':
