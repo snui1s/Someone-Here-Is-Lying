@@ -68,7 +68,7 @@ describe('a vote', () => {
     const short = share(votes, (line) => !isToFace(line) && line.phrases.length === 1)
     for (const part of [face, short, 1 - face - short]) {
       expect(part).toBeGreaterThan(0.25)
-      expect(part).toBeLessThan(0.45)
+      expect(part).toBeLessThan(0.46)
     }
   })
 

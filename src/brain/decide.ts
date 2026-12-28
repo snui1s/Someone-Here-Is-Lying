@@ -257,7 +257,9 @@ function keepPosing(m: Mind): Line | null {
 /** Whoever says they are the seer, or the cub, has no use for somebody else's inspection, and nor has anyone who called that seer a fake or a wolf. */
 const mayQuote = (m: Mind, seer: PlayerId) => {
   const mine = m.facts.held.get(m.me)?.role
-  return mine !== 'seer' && mine !== 'cub' && !hasDisputed(m, seer, 'seer') && !isFakeToMe(m, seer) && !myClaims(m).some((c) => c.target === seer && c.isWolf)
+  // An outburst takes nothing back: whoever last spoke of their role by telling a result still says they are the seer.
+  const last = m.facts.said.findLast((s) => s.speaker === m.me && (s.intent.type === 'claim_role' || s.intent.type === 'claim_result'))?.intent.type
+  return mine !== 'seer' && mine !== 'cub' && last !== 'claim_result' && !hasDisputed(m, seer, 'seer') && !isFakeToMe(m, seer) && !myClaims(m).some((c) => c.target === seer && c.isWolf)
 }
 /** A seer nobody has caught lying who found me to be no wolf. Worth a word once a day, though not to that very seer. */
 function witnessFor(m: Mind, accuser: PlayerId): PlayerId | null {
