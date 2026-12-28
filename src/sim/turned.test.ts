@@ -192,7 +192,7 @@ describe('being fair to someone who was pushed', () => {
       return text
     })
   /** That nobody had said a name, or anything at all, before they jumped. */
-  const CLAIMS_ALONE = /ไม่มีใคร(พูดชื่อ|ว่า|ถาม)|ยังไม่มีชื่อ|ไม่ได้พูดชื่อใคร|สะดุ้งเอง|ร้อนตัวขึ้นมาเอง(?!สักหน่อย)|นั่งไม่ติดเอง/
+  const CLAIMS_ALONE = /ไม่มีใคร(พูดชื่อ|ว่า|ถาม)|ยังไม่มีชื่อ|ไม่ได้พูดชื่อใคร|สะดุ้งเอง|ร้อนตัวขึ้นมาเอง(?!สักหน่อย)|นั่งไม่ติดเอง|ยังไม่ได้บอกเลยว่าเป็นใคร|ไม่ได้ระบุชื่อ/
 
   it('never tells them that nobody had mentioned them', () => {
     const start = [[A, HELD], [WOLF, onto(C, A)], [C, stung(WOLF)], [A, spring(C)]] as const

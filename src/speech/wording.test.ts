@@ -26,6 +26,14 @@ describe('a question', () => {
 })
 
 describe('who or what a phrase is about', () => {
+  it('names whoever it stands up for, or nobody could tell later that it did', () => {
+    expect([...say.SIDE, ...say.SIDE_BRIEF].filter((phrase) => !phrase.includes('{w}'))).toEqual([])
+  })
+
+  it('has whoever fights for a role say that it is theirs', () => {
+    expect(say.CONTEST.filter((phrase) => !/คือ\{me\}|\{me\}นี่แหละ/.test(phrase))).toEqual([])
+  })
+
   it('is told that somebody claims to be something, not that they told it to someone', () => {
     expect(EVERYTHING.filter((phrase) => /บอก\{(role|was|now)\}/.test(phrase))).toEqual([])
   })

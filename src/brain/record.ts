@@ -61,6 +61,8 @@ export const hasConfessed = (facts: Facts, id: PlayerId): boolean => facts.threa
 
 /** Someone who was voted out yesterday without taking along whoever they had sworn to. Null when that one is gone as well, so that there is nobody to point at. */
 export function emptyThreat(facts: Facts): { readonly by: PlayerId; readonly whom: PlayerId } | null {
+  // Someone went down with them, so they were what they said.
+  if ([...facts.dragged.values()].includes(facts.today - 1)) return null
   for (const [by, whom] of facts.threats) {
     const left = facts.caught.get(by) ?? facts.expelled.get(by)
     if (left === facts.today - 1 && facts.alive.includes(whom)) return { by, whom }

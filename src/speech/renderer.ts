@@ -200,6 +200,8 @@ const ECHOING = 8
 const STALE = 5
 /** What it costs to speak in someone else's words. */
 const FOREIGN = 4
+/** How often someone reaches for words of their own first. The rest of the time those are as good as any, or they would say the same thing every game. */
+const OWN_WORDS = 0.7
 /** What it costs to say what is nobody's in particular, and more so when it comes easier to others. */
 const COMMON = 1
 const UNLIKELY = 1
@@ -227,6 +229,7 @@ export class TemplateRenderer implements SpeechRenderer {
   /** How long the last line was. */
   private length = 0
   private speaker: PlayerId = 0
+  private isInOwnWords = true
   /** What the line being tried starts with, if it has an opener, and the particle it ends with. */
   private opener: string | null = null
   private ending = ''
@@ -241,6 +244,7 @@ export class TemplateRenderer implements SpeechRenderer {
 
   render(intent: SpeechIntent, context: SpeechContext): string {
     this.speaker = context.speaker
+    this.isInOwnWords = this.rng() < OWN_WORDS
     const heated = this.rng() < (context.stress - SIMMER) * 1.5
     // An aside is only worth hearing once a game.
     const unheard = (phrases: readonly string[] = []) => phrases.filter((phrase) => !this.uses.has(phrase))
@@ -324,7 +328,8 @@ export class TemplateRenderer implements SpeechRenderer {
     /** What it takes to say this rather than something of one's own. */
     const distance = (phrase: string) => {
       // What is true of this very case only says more than anything that would fit any other.
-      if (say.isTheirs(phrase, this.speaker) || say.STARTED_IT.includes(phrase)) return 0
+      if (say.STARTED_IT.includes(phrase)) return 0
+      if (say.isTheirs(phrase, this.speaker)) return this.isInOwnWords ? 0 : COMMON
       const usual = tonight.has(phrase) ? 0 : phrase.length < BRIEF ? 2 : 1
       return isInVoice(this.speaker, phrase) ? usual : COMMON + usual + (natural.has(phrase) || say.isAmongTheirs(phrase, this.speaker) ? 0 : UNLIKELY)
     }

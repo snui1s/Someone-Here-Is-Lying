@@ -327,9 +327,10 @@ describe('stress in the voice', () => {
         if (event.type === 'vote' && event.wolf) wolves--
         if (event.type !== 'speech') return
         const { text } = lines[line++]!
-        if (/พลาดอีกทีคือจบ|เหลือน้อยลงทุกที|เหลือกันแค่/.test(text)) {
-          expect(clocks.has(text.slice(0, 12)), text).toBe(false)
-          clocks.add(text.slice(0, 12))
+        const clock = /พลาดอีกทีคือจบ|เหลือน้อยลงทุกที|เหลือกันแค่/.exec(text)?.[0]
+        if (clock !== undefined) {
+          expect(clocks.has(clock), text).toBe(false)
+          clocks.add(clock)
         }
         if (/พลาดอีกทีคือจบ/.test(text)) expect(living - 2).toBeLessThanOrEqual(wolves * 2)
         const count = /เหลือกันแค่ (\d) คน/.exec(text)?.[1]
