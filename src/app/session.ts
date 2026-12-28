@@ -7,7 +7,7 @@ import { curate, MAX_ATTEMPTS } from '../sim/curate.ts'
 import type { PlayedGame, Thought } from '../sim/play.ts'
 import { callsThem } from '../speech/voices.ts'
 import { findClues, type Clue } from './clues.ts'
-import { duelsOf, type Duel } from './duel.ts'
+import { duelsOf, feudOf, type Duel, type Feud } from './duel.ts'
 import { doubtsOf, type Doubt } from './doubt.ts'
 import { tiesOf, type Tie } from './ties.ts'
 
@@ -63,6 +63,8 @@ export interface Reveal {
   readonly guess: readonly Role[]
   readonly clues: readonly Clue[]
   readonly duels: readonly Duel[]
+  /** The two who were at each other for days, if any were. */
+  readonly feud: Feud | null
   readonly timeline: readonly TimelineEntry[]
   /** The night chat with its names back in. */
   readonly chat: readonly { readonly day: number; readonly by: PlayerId; readonly text: string }[]
@@ -242,7 +244,7 @@ function revealOf(game: PlayedGame, guess: readonly Role[]): Reveal {
   const roles = state.players.map((p) => p.role)
   const correct = roles.filter((role, id) => role === guess[id]).length
   const clues = findClues(publicGame(state), roles)
-  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, duels: duelsOf(game), timeline: timelineOf(game, clues), chat: chatOf(game) }
+  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, duels: duelsOf(game), feud: feudOf(game), timeline: timelineOf(game, clues), chat: chatOf(game) }
 }
 
 const chatOf = ({ state, whispers }: PlayedGame): Reveal['chat'] =>

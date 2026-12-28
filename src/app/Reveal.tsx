@@ -1,6 +1,6 @@
 import { useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
-import type { Beat, Duel } from './duel.ts'
+import type { Beat, Duel, Feud } from './duel.ts'
 import { DIFFICULTY_LABEL, moodOf, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
 import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
 
@@ -80,11 +80,12 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
         </table>
       </section>
 
-      {reveal.duels.length > 0 && (
+      {(reveal.duels.length > 0 || reveal.feud) && (
         <section>
           <h2>ศึกอ่านใจ</h2>
           <p>ใครวางกับดัก ใครอ่านออก และใครหลุด</p>
           <div className="clues">
+            {reveal.feud && <Rivals feud={reveal.feud} name={name} role={(id) => ROLE_LABEL[reveal.roles[id]!]} />}
             {reveal.duels.map((duel, index) => (
               <article key={index} className="duel">
                 <h3>
@@ -194,6 +195,46 @@ function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => stri
     case 'rescued':
       return ending.out ? `วันนั้น ${name(about!)} ก็ยังโดนโหวตออก` : `วันนั้น ${name(about!)} รอดจากการโหวต`
   }
+}
+
+function Rivals({ feud, name, role }: { feud: Feud; name: (id: number) => string; role: (id: number) => string }) {
+  const [a, b] = feud.pair
+  const days = [...new Set(feud.clashes.map((clash) => clash.day))]
+  return (
+    <article className="duel">
+      <h3>
+        <small>คู่ปรับประจำเกม</small> {name(a)} ({role(a)}) กับ {name(b)} ({role(b)})
+      </h3>
+      <ol>
+        {days.map((day) => (
+          <li key={day}>
+            <small>วันที่ {day}</small> <span>{dayOf(feud, day, name)}</span>
+          </li>
+        ))}
+      </ol>
+    </article>
+  )
+}
+
+/** Everything the two did to each other that day, in one sentence. */
+function dayOf({ clashes }: Feud, day: number, name: (id: number) => string): string {
+  const today = clashes.filter((clash) => clash.day === day)
+  const quarrelledBefore = clashes.some((clash) => clash.day < day && clash.how === 'quarrelled')
+  return today
+    .map(({ by, on, how }, at) => {
+      const [one, other] = [name(by), name(on)]
+      switch (how) {
+        case 'caught':
+          return `${one} จับ ${other} ตกหลุมต่อหน้าทั้งวง`
+        case 'seen_through':
+          return `${other} หยั่งเชิงวง แต่ ${one} รู้ทัน`
+        case 'quarrelled':
+          return quarrelledBefore ? `เถียงกันอีกรอบ ${one} เปิดก่อน` : `${one} เปิดก่อน แล้วเถียงกับ ${other} ไม่จบ`
+        case 'voted':
+          return at > 0 ? 'สุดท้ายก็โหวตใส่กันเอง' : `${one} กับ ${other} โหวตใส่กันเอง`
+      }
+    })
+    .join(' ')
 }
 
 function describe(entry: TimelineEntry, name: (id: number) => string): string {

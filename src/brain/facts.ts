@@ -605,6 +605,7 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   }
   for (const s of facts.said) if (s.intent.type === 'spring' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: s.intent.about })
   for (const s of facts.said) if (s.intent.type === 'unmask' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: null })
+  for (const s of facts.said) if (s.speaker === target && (s.intent.type === 'spring' || s.intent.type === 'unmask') && facts.notWolf.has(s.intent.target)) reasons.push({ kind: 'false_alarm', day: s.day, about: s.intent.target })
   const kept = keepsName(facts, target)
   if (kept !== null) reasons.push({ kind: 'withheld', day: kept })
   for (const s of facts.said) {
