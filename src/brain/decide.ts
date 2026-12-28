@@ -1681,7 +1681,7 @@ function onClearing(m: Mind, { subject, by }: Pick<Topic, 'subject' | 'by'>): Li
 /** Speaks up before the table votes a self-declared jester out. Even someone who joined in may remember what that would mean. */
 function remind(m: Mind): Line | null {
   const danger = lureToday(m)
-  return danger !== null && chance(m, stoodAgainst(m, danger) ? 0.3 : 0.55) ? warn(m, danger) : null
+  return danger !== null && chance(m, stoodAgainst(m, danger) ? 0.35 : 0.65) ? warn(m, danger) : null
 }
 
 /** Someone the table is after who says they are the jester, unless a seer has named them. Two reminders are enough. */
@@ -2183,6 +2183,8 @@ function winningVote(m: Mind, current?: PlayerId): readonly [PlayerId, string] |
   return [target, `อีกโหวตเดียวก็ชนะ รวมเสียงกับ ${nameOf(m, partner)} ลง ${nameOf(m, target)} ให้ขาด`]
 }
 
+/** What catching someone in a trap adds to the wish to vote for them. */
+const STANDS_BY_TRAP = 1.6
 function chooseVote(mind: Mind): readonly [PlayerId, string] {
   const m = trueToMyWord(mind)
   const { view, p, rng } = m
@@ -2233,7 +2235,10 @@ function chooseVote(mind: Mind): readonly [PlayerId, string] {
   // Whoever stood by a seer today does not vote for them, and goes after the one they named.
   const backed = [...m.facts.seerClaimers].filter((id) => stanceOn(m.facts, m.me, id, view.day) === 'for')
   const byStance = (id: PlayerId) => (backed.includes(id) ? -6 : m.facts.standing.some((c) => c.isWolf && c.target === id && backed.includes(c.speaker) && mayBeSeer(m.facts, c.speaker)) ? 1.8 : 0)
-  const target = best(m, m.others, (id) => m.score[id]! - shield(m, id) - reluctance(m, id) + byStance(id) + (mine.includes(id) ? 1.4 : -loyalty(m, id)) + (m.facts.jesterClaimers.has(id) ? 0 : heatOn(m, id) * herdOf(m) * 0.25) + rng() * whimOf(m))
+  // Whoever has just caught someone in front of everybody means it.
+  const trapped = m.facts.said.findLast((s) => s.day === view.day && s.speaker === m.me && (s.intent.type === 'spring' || s.intent.type === 'unmask'))?.intent
+  const caught = trapped !== undefined && 'target' in trapped ? trapped.target : null
+  const target = best(m, m.others, (id) => m.score[id]! - shield(m, id) - reluctance(m, id) + byStance(id) + (id === caught ? STANDS_BY_TRAP : 0) + (mine.includes(id) ? 1.4 : -loyalty(m, id)) + (m.facts.jesterClaimers.has(id) ? 0 : heatOn(m, id) * herdOf(m) * 0.25) + rng() * whimOf(m))
   return [target, `รวมทุกอย่างแล้ว ${nameOf(m, target)} น่าสงสัยที่สุด`]
 }
 

@@ -476,7 +476,7 @@ seed=demo ระดับ=normal
   ตะวัน: seer
   ข้าวหอม: villager
 
-solver: เหลือหมาป่าที่เป็นไปได้ 2 แบบ ห่างอันดับ 2 = 3.19
-  1. 19.81 bodyguard=ต้นกล้า jester=มะลิ wolf=ขุนเขา wolf=ฟ้าใส seer=ตะวัน  (ตรงกับความจริง)
-  2. 16.62 jester=มะลิ bodyguard=ใบเตย wolf=ขุนเขา wolf=ฟ้าใส seer=ตะวัน
-  3. 16.17 jester=มะลิ bodyguard=ภูผา wolf=ขุนเขา wolf=ฟ้าใส seer=ตะวัน
+solver: เหลือหมาป่าที่เป็นไปได้ 2 แบบ ห่างอันดับ 2 = 3.06
+  1. 19.30 bodyguard=ต้นกล้า jester=มะลิ wolf=ขุนเขา wolf=ฟ้าใส seer=ตะวัน  (ตรงกับความจริง)
+  2. 16.25 jester=มะลิ bodyguard=ใบเตย wolf=ขุนเขา wolf=ฟ้าใส seer=ตะวัน
+  3. 15.88 jester=มะลิ bodyguard=ภูผา wolf=ขุนเขา wolf=ฟ้าใส seer=ตะวัน

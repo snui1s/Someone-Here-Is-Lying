@@ -268,7 +268,7 @@ seed=demo ระดับ=hard
   ตะวัน: villager
   ข้าวหอม: jester
 
-solver: เหลือหมาป่าที่เป็นไปได้ 1 แบบ ห่างอันดับ 2 = 1.95
-  1. 5.13 cub=ภูผา wolf=ใบเตย bodyguard=ฟ้าใส seer=สายลม jester=ข้าวหอม  (ตรงกับความจริง)
-  2. 3.17 cub=ภูผา wolf=ใบเตย seer=สายลม bodyguard=น้ำหวาน jester=ข้าวหอม
-  3. 2.62 cub=ภูผา wolf=ใบเตย bodyguard=ขุนเขา seer=สายลม jester=ข้าวหอม
+solver: เหลือหมาป่าที่เป็นไปได้ 1 แบบ ห่างอันดับ 2 = 1.85
+  1. 5.18 cub=ภูผา wolf=ใบเตย bodyguard=ฟ้าใส seer=สายลม jester=ข้าวหอม  (ตรงกับความจริง)
+  2. 3.33 cub=ภูผา wolf=ใบเตย seer=สายลม bodyguard=น้ำหวาน jester=ข้าวหอม
+  3. 2.76 cub=ภูผา wolf=ใบเตย seer=สายลม bodyguard=ตะวัน jester=ข้าวหอม

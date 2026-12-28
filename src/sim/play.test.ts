@@ -96,7 +96,7 @@ describe('full games', () => {
             break
           case 'victim_suspected':
             expect(past).toContainEqual({ type: 'dawn', day: reason.day, died: reason.victim })
-            expect(said.some((s) => s.speaker === reason.victim && s.intent.type === 'accuse' && s.intent.target === target)).toBe(true)
+            expect(said.some((s) => s.speaker === reason.victim && (s.intent.type === 'accuse' || s.intent.type === 'spring' || s.intent.type === 'unmask') && s.intent.target === target)).toBe(true)
             break
           case 'mismatch':
             expect(has(target, 'accuse', reason.said, reason.day)).toBe(true)

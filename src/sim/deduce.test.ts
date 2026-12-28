@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { decideBallot } from '../brain/decide.ts'
-import { readFacts, reasonsAgainst } from '../brain/facts.ts'
+import { mismatches, readFacts, reasonsAgainst } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, resolveVote, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
@@ -52,10 +52,54 @@ describe('thinking back', () => {
     expect(reasonsAgainst(readFacts(playerView(start(), A)), A, PARTNER).some((r) => r.kind === 'cleared_by_wolf')).toBe(false)
   })
 
+  it('connects the death of whoever closed a trap with the one who walked into it', () => {
+    const caught = talk(start(), [B, { type: 'withhold' }], [WOLF, { type: 'deny', accuser: null }], [B, { type: 'spring', target: WOLF, about: null }])
+    const next = resolveNight(out(caught, D), { kill: B, guard: SEER, inspect: C })
+    expect(reasonsAgainst(readFacts(playerView(next, A)), A, WOLF)).toContainEqual({ kind: 'victim_suspected', day: 2, victim: B })
+  })
+
   it('remembers who went by another seer before claiming to be one', () => {
     const s = talk(start(), [SEER, claim(A, 1)], [WOLF, { type: 'defend', target: SEER, reason: { kind: 'gut' } }], [WOLF, claim(B, 1)])
     expect(reasonsAgainst(readFacts(playerView(s, C)), C, WOLF)).toContainEqual({ kind: 'took_their_word', seer: SEER })
     expect(reasonsAgainst(readFacts(playerView(s, C)), C, SEER).some((r) => r.kind === 'took_their_word')).toBe(false)
+  })
+})
+
+describe('fair play', () => {
+  const kinds = (s: GameState, by: PlayerId, on: PlayerId) => reasonsAgainst(readFacts(playerView(s, by)), by, on).map((r) => r.kind)
+  const LEVELS = ['normal', 'hard'] as const
+
+  it('has nobody blamed for believing the one who blames them', () => {
+    const rescue = talk(start(), [C, { type: 'accuse', target: A, reason: { kind: 'gut' } }], [B, { type: 'defend', target: A, reason: { kind: 'gut' } }])
+    expect(kinds(rescue, D, B)).toContain('vouched')
+    expect(kinds(talk(rescue, [SEER, claim(A, 1)]), SEER, B)).not.toContain('vouched')
+    expect(kinds(talk(rescue, [B, { type: 'accuse', target: A, reason: { kind: 'gut' } }]), D, B)).not.toContain('vouched')
+  })
+
+  it('holds no one to a name they gave only after they had voted', () => {
+    const open = endDiscussion(start())
+    const voted = say(open, A, 'ballot', { type: 'vote', target: B, reason: { kind: 'gut' }, from: null })
+    const later = say(voted, A, 'rebuttal', { type: 'accuse', target: C, reason: { kind: 'gut' } })
+    const living = later.players.filter((p) => p.alive).map((p) => p.id)
+    const done = resolveVote(later, living.map((voter, i) => ({ voter, target: voter === A ? B : living[(i + 1) % living.length]! })))
+    expect(mismatches(readFacts(playerView(done, D)), A)).toEqual([])
+  })
+
+  it('has whoever closed a trap go on to vote for the one in it, more often than not', () => {
+    let [same, all] = [0, 0]
+    for (const level of LEVELS) for (let i = 0; i < 250; i++) {
+      const { state } = playGame(`trap${i}`, level)
+      for (const e of state.events) if (e.type === 'speech' && (e.intent.type === 'spring' || e.intent.type === 'unmask')) {
+        const { target } = e.intent
+        const vote = state.events.find((v) => v.type === 'vote' && v.day === e.day)
+        const theirs = vote?.type === 'vote' ? vote.votes.find((v) => v.voter === e.speaker) : undefined
+        if (!theirs || state.events.some((x) => x.type === 'speech' && x.day === e.day && x.intent.type === 'claim_result' && x.intent.isWolf && x.intent.target !== target)) continue
+        all++
+        if (theirs.target === target) same++
+      }
+    }
+    expect(all).toBeGreaterThan(40)
+    expect(same / all).toBeGreaterThan(0.6)
   })
 })
 

@@ -20,7 +20,7 @@ interface Moment {
   readonly before: readonly PublicEvent[]
 }
 const moments: readonly Moment[] = (['normal', 'hard'] as const).flatMap((level) =>
-  Array.from({ length: 150 }, (_, i) => playGame(`pack${i}`, level).state).flatMap((state) => {
+  Array.from({ length: 300 }, (_, i) => playGame(`pack${i}`, level).state).flatMap((state) => {
     const pack = state.players.filter((p) => isWolf(p.role)).map((p) => p.id)
     const gone = new Set<PlayerId | null>()
     return state.events.flatMap((e, at): Moment[] => {
