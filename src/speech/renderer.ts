@@ -200,6 +200,13 @@ const ECHOING = 8
 const STALE = 5
 /** What it costs to speak in someone else's words. */
 const FOREIGN = 4
+/** What it costs to say what is nobody's in particular, and more so when it comes easier to others. */
+const COMMON = 1
+const UNLIKELY = 1
+/** The same for a sentence somebody else has said tonight. */
+const TAKEN = 2
+/** Of all that belongs to nobody, everyone leans towards one phrase in so many. */
+const LEANING = 3
 const ATTEMPTS = 500
 /** After this many repeats, any line may start with an interjection to tell it apart. */
 const STUCK = 60
@@ -208,6 +215,8 @@ export class TemplateRenderer implements SpeechRenderer {
   private readonly lines = new Set<string>()
   /** How often each phrase was used in this game. The least used go first. */
   readonly uses = new Map<string, number>()
+  /** Who has said it. */
+  private readonly sayers = new Map<string, Set<PlayerId>>()
   /** Which line last used it. */
   private readonly lately = new Map<string, number>()
   /** How well a phrase suits this evening. Drawn once a game, so no two evenings reach for the same words. */
@@ -285,6 +294,7 @@ export class TemplateRenderer implements SpeechRenderer {
         if (crossing?.recalls || plan.recalls) this.minutes.recalled.add(at)
         for (const phrase of chosen) {
           this.uses.set(phrase, (this.uses.get(phrase) ?? 0) + 1)
+          this.sayers.set(phrase, new Set([...(this.sayers.get(phrase) ?? []), context.speaker]))
           this.lately.set(phrase, this.lines.size)
         }
         if (this.opener !== null) this.lately.set(`opener:${this.opener}`, this.lines.size)
@@ -309,7 +319,16 @@ export class TemplateRenderer implements SpeechRenderer {
   private leastUsed(options: readonly string[], rejected: ReadonlyMap<string, number>): string {
     const tonight = this.repertoire(options.filter((phrase) => say.suits(phrase, this.speaker)))
     const isFresh = (phrase: string) => this.lines.size - (this.lately.get(phrase) ?? -Infinity) < FRESH
-    const cost = (phrase: string) => (this.uses.get(phrase) ?? 0) + (rejected.get(phrase) ?? 0) + (tonight.has(phrase) ? 0 : phrase.length < BRIEF ? 2 : 1) + (isFresh(phrase) ? 2 : 0) + (say.suits(phrase, this.speaker) ? 0 : FOREIGN)
+    const natural = leaningOf(this.speaker, options)
+    const isTaken = (phrase: string) => phrase.length >= BRIEF && [...(this.sayers.get(phrase) ?? [])].some((id) => id !== this.speaker)
+    /** What it takes to say this rather than something of one's own. */
+    const distance = (phrase: string) => {
+      // What is true of this very case only says more than anything that would fit any other.
+      if (say.isTheirs(phrase, this.speaker) || say.STARTED_IT.includes(phrase)) return 0
+      const usual = tonight.has(phrase) ? 0 : phrase.length < BRIEF ? 2 : 1
+      return isInVoice(this.speaker, phrase) ? usual : COMMON + usual + (natural.has(phrase) || say.isAmongTheirs(phrase, this.speaker) ? 0 : UNLIKELY)
+    }
+    const cost = (phrase: string) => (this.uses.get(phrase) ?? 0) + (rejected.get(phrase) ?? 0) + distance(phrase) + (isTaken(phrase) ? TAKEN : 0) + (isFresh(phrase) ? 2 : 0) + (say.suits(phrase, this.speaker) ? 0 : FOREIGN)
     const least = Math.min(...options.map(cost))
     return pick(this.rng, options.filter((phrase) => cost(phrase) === least))
   }
@@ -374,6 +393,28 @@ export class TemplateRenderer implements SpeechRenderer {
     if (/(สิ|ไง|นี่|นะ|ล่ะ|เหรอ)$/.test(body) && ending === 'ค่ะ') return `${body}คะ`
     return tidy(`${body}${/[ๆ"\d]$/.test(body) && ending !== '!' ? ' ' : ''}${ending}`)
   }
+}
+
+const voiced = new Map<PlayerId, ReadonlySet<string>>()
+/** Whether this comes from the lines written for this character's voice. */
+function isInVoice(speaker: PlayerId, phrase: string): boolean {
+  const { own, hot } = voiceOf(speaker)
+  const lines = voiced.get(speaker) ?? new Set([...Object.values(own), ...Object.values(hot)].flat())
+  voiced.set(speaker, lines)
+  return lines.has(phrase)
+}
+
+const leanings = new Map<string, number>()
+/** What comes easiest to this one out of what anybody may say. It is the same in every game, for it is part of who they are. */
+function leaningOf(speaker: PlayerId, options: readonly string[]): ReadonlySet<string> {
+  const pull = (phrase: string) => {
+    const key = `${speaker}:${phrase}`
+    const known = leanings.get(key) ?? createRng('leaning', key)()
+    leanings.set(key, known)
+    return known
+  }
+  const common = options.filter((phrase) => say.suits(phrase, speaker) && !say.isAmongTheirs(phrase, speaker) && !isInVoice(speaker, phrase))
+  return new Set([...common].sort((a, b) => pull(a) - pull(b)).slice(0, Math.max(2, Math.ceil(common.length / LEANING))))
 }
 
 /** A number for every phrase, the same all evening. */
@@ -1370,8 +1411,10 @@ function pressing(target: PlayerId, reason: Reason, scene: Scene): Plan[] {
   if (reason.kind !== 'gut' && scene.whoSaid(reason, target).length === 0) return asking(target, reason, scene)
   const matter = matterOf(reason, speaker)
   const reply = scene.replyFrom(target, matter)
+  // Whoever still stands by being the cub has given the only answer there is.
+  const stands = reason.kind === 'claimed_cub' && scene.today.some((h) => h.speaker === target && h.intent.type === 'deny')
   // Someone who explained it once and only grumbles now has still answered.
-  if (reply === 'direct' || scene.hasExplained(target, matter)) {
+  if (reply === 'direct' || stands || scene.hasExplained(target, matter)) {
     const back = reason.kind === 'seer_said' && reason.by === speaker ? say.PRESS_CHECKED : isPushed(reason) ? say.PUSHED.back : (say.PRESS_BACK[reason.kind] ?? say.PRESS_DOUBT)
     const doubting: Plan = { ...plan([back]), extra: [...extra, ...(back === say.PRESS_DOUBT ? [] : say.PRESS_DOUBT.filter((phrase) => !isQuestion(phrase)))] }
     return [doubting, plan([scene.evening.quarrel.press]), plan([scene.evening.quarrel.press]), plan([say.PRESS_DOUBT]), plan([say.PRESS_BRIEF.doubted])]
@@ -1955,7 +1998,7 @@ const NOT_SUDDEN = 2
 /** Nobody is surprised at what has been going on all day, or asks for the reason they have just heard. */
 function isOutOfPlace(phrase: string, scene: Scene): boolean {
   if (/อยู่ดีๆ/.test(phrase)) return scene.today.filter((h) => strikes(h.intent, scene.context.speaker) && !isMild(h.intent)).length > NOT_SUDDEN
-  if (!/เหตุผล(หน่อย|ล่ะ)|หลักฐาน(บ้าง)?ล่ะ/.test(phrase)) return false
+  if (!/เหตุผล(เป็นข้อๆ )?(หน่อย|ล่ะ)|หลักฐาน(บ้าง)?ล่ะ/.test(phrase)) return false
   const attack = scene.today.findLast((h) => strikes(h.intent, scene.context.speaker))
   return attack !== undefined && 'reason' in attack.intent && attack.intent.reason.kind !== 'gut' && scene.gaveReason(attack)
 }

@@ -68,7 +68,8 @@ describe('an answer', () => {
   it('to why they waited says why they waited', () => {
     // Game 7: "ทำไมปล่อยให้ภูผาพูดก่อน", "ภูผาปลอมเนอะ".
     const talk: Turn[] = [[2, { type: 'claim_role', role: 'bodyguard' }], [8, { type: 'contest', target: 2, role: 'bodyguard' }], [6, { type: 'question', target: 8, reason: { kind: 'same_role', role: 'bodyguard', with: 2 } }], [8, deny(6)]]
-    const asked = last(talk, { n: 400 }).filter((lines) => lines[2]!.includes('ทำไมปล่อยให้'))
+    // Not everybody would put it like this.
+    const asked = [0, 1, 3, 4, 5, 6, 7, 9].flatMap((asker) => last([talk[0]!, talk[1]!, [asker, talk[2]![1]], [8, deny(asker)]], { n: 100 })).filter((lines) => lines[2]!.includes('ทำไมปล่อยให้'))
     expect(asked.length).toBeGreaterThan(15)
     for (const lines of asked) expect(holds(lines[3]!, [...say.WAITED.any, ...say.WAITED.hunted]), lines.join(' / ')).toBe(true)
     // Nor is there anything to ask when they have just said so.

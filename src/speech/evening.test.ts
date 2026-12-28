@@ -79,6 +79,34 @@ describe('a voice of one’s own', () => {
     for (const bank of [say.RETORT, say.VOTE, say.VOTE_ALLY, say.VOTE_ECHO, say.PRESS_DODGED, say.PRESS_DOUBT, say.NOT_ME, say.ANSWER_ALL, say.ALREADY_SAID, say.SIDE, say.AGREE]) expect(bank.every(belongs)).toBe(true)
   })
 
+  it('has everyone reach for words of their own first, so that few share a sentence from one game to the next', () => {
+    const isLong = (phrase: string) => phrase.replace(/\{\w+\}/g, '').length >= 8
+    const speakers = new Map<string, PlayerId[]>()
+    for (const { lines } of EVENINGS_OUT) for (const { phrases, context, intent } of lines) if (intent.type !== 'introduce') for (const phrase of phrases) if (isLong(phrase)) speakers.set(phrase, [...(speakers.get(phrase) ?? []), context.speaker])
+    const common = [...speakers.values()].filter((by) => by.length >= 10)
+    expect(common.length).toBeGreaterThan(200)
+    // How much of all that is said with a phrase comes from the three who say it most.
+    const share = (by: readonly PlayerId[]) => NAMES.map((_, id) => by.filter((who) => who === id).length).sort((a, b) => b - a).slice(0, 3).reduce((sum, n) => sum + n, 0) / by.length
+    expect(mean(common.map(share))).toBeGreaterThan(0.75)
+  })
+
+  it('leaves what somebody else said tonight to them', () => {
+    const [echoed, all] = EVENINGS_OUT.reduce(([again, total], { lines }) => {
+      const by = new Map<string, PlayerId>()
+      for (const { phrases, context, intent } of lines) {
+        if (intent.type === 'introduce') continue
+        for (const phrase of phrases) {
+          if (phrase.replace(/\{\w+\}/g, '').length < 12) continue
+          total++
+          if (by.has(phrase) && by.get(phrase) !== context.speaker) again++
+          else by.set(phrase, context.speaker)
+        }
+      }
+      return [again, total]
+    }, [0, 0])
+    expect(echoed / all).toBeLessThan(0.01)
+  })
+
   it('has everyone call the oldest of them their aunt', () => {
     for (const { lines } of EVENINGS_OUT) for (const { text, context } of lines) if (context.speaker !== AUNT.id && text.includes(NAMES[AUNT.id]!)) expect(text).toContain(`${AUNT.name}${NAMES[AUNT.id]}`)
   })

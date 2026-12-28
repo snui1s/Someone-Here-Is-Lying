@@ -1,4 +1,5 @@
 import type { ClaimedRole, Deduction, PlayerId, Reason, Slip } from '../engine/types.ts'
+import * as own from './signatures.ts'
 
 /*
  * Everything the characters can say, as data. A phrase ends with "?" to take a question
@@ -31,6 +32,8 @@ export function saidBy(whose: readonly PlayerId[], phrases: Phrases): Phrases {
   }
   return phrases
 }
+/** What each of them alone would say. */
+const byPlayer = (lists: readonly Phrases[]): Phrases => lists.flatMap((phrases, id) => saidBy([id], phrases))
 const jokes = new Set<string>()
 /** Belongs to a few like the above, and is striking enough that a table would notice it coming back: heard once a game, from them alone. */
 export function joke(whose: readonly PlayerId[], phrases: Phrases): Phrases {
@@ -38,6 +41,10 @@ export function joke(whose: readonly PlayerId[], phrases: Phrases): Phrases {
   return saidBy(whose, phrases)
 }
 export const isJoke = (phrase: string): boolean => jokes.has(phrase)
+/** Whether it was given to a few, this character among them. */
+export const isAmongTheirs = (phrase: string, speaker: PlayerId): boolean => homes.get(phrase)?.includes(speaker) ?? false
+/** Whether a phrase is this character's alone. */
+export const isTheirs = (phrase: string, speaker: PlayerId): boolean => homes.get(phrase)?.length === 1 && homes.get(phrase)![0] === speaker
 /** Whether a phrase suits this character. Those that belong to nobody suit everyone. */
 export const suits = (phrase: string, speaker: PlayerId): boolean => homes.get(phrase)?.includes(speaker) ?? true
 
@@ -47,6 +54,7 @@ export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
     'บอกไม่ถูกเหมือนกัน แต่{t}แปลกๆ', 'ไม่มีหลักฐานหรอก แต่{t}ดูแปลกๆ', 'เซนส์ล้วนๆ เลย แต่{t}ดูมีอะไรปิดอยู่', 'แค่รู้สึกเฉยๆ ว่า{t}มีอะไรแปลกๆ',
     'ไม่มีเหตุผลหรอก แค่ดู{t}แล้วมันทะแม่งๆ', '{t}ดูแปลกๆ แต่ยังอธิบายไม่ถูก', 'ตะหงิดๆ กับ{t}มาสักพักแล้ว แต่ยังไม่มีหลักฐาน', 'เห็น{t}แล้วไม่ค่อยสบายใจ บอกไม่ถูก',
     'ไม่รู้ทำไม แต่{me}ไม่ค่อยไว้ใจ{t}',
+    ...byPlayer(own.GUT),
   ],
   quiet: [
     '{t}พูดมาหลายรอบแล้วยังไม่ยอมชี้ใครเลย', '{t}เอาแต่พูดกลางๆ ไม่ยอมบอกชื่อสักที', 'ฟัง{t}มาตั้งนาน ยังไม่ได้ยินชื่อใครเลย', '{t}แทงกั๊กมาทุกรอบ ไม่ชี้ใครสักคน',
@@ -60,6 +68,7 @@ export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
   accused_me: [
     '{on}อยู่ดีๆ {t}ก็มาว่า{me}', '{on}{t}มาโทษ{me} เอาอะไรมาคิดก็ไม่รู้', '{on}{t}ป้ายสี{me}ชัดๆ', '{on}{t}ชี้มาที่{me}เฉยเลย', '{on}{t}มาว่า{me}เฉย งงไปหมด',
     '{on}{t}มาไล่บี้{me}', '{on}{t}เอา{me}เป็นเป้า', '{on}{t}มาแขวะ{me}',
+    ...byPlayer(own.ACCUSED_ME),
   ],
   victim_suspected: [
     '{x}เคยสงสัย{t} แล้ว{night}ก็โดนฆ่าเลย', '{x}ชี้{t}ไว้ แล้ว{night}ก็ตายเลย', 'คนที่ชี้{t}คือ{x} แล้ว{night}ก็โดนเก็บ บังเอิญไปหน่อย',
@@ -69,14 +78,17 @@ export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
   mismatch: [
     '{on}{t}บอกว่าสงสัย{x} แต่ดันไปโหวต{y}', '{on}ปาก{t}บอก{x} แต่มือไปโหวต{y}', '{on}{t}ชี้{x}อยู่หยกๆ พอโหวตจริงไปลง{y}', '{on}{t}ชี้{x}ไว้ แต่ไปลง{y}เฉยเลย',
     '{on}{t}พูดชื่อ{x} แต่โหวต{y} คนละคนกันเลย', '{on}{t}เล็ง{x}อยู่แท้ๆ สุดท้ายโหวต{y}',
+    ...byPlayer(own.MISMATCH),
   ],
   no_reason: [
     '{on}{t}ชี้{x}ลอยๆ', '{on}{t}สงสัย{x}แบบไม่มีเหตุผลเลย', '{on}{t}ชี้{x} แต่ไม่เห็นมีหลักฐานอะไร', '{on}{t}ใช้แค่เซนส์ชี้{x}', '{on}{t}จิ้ม{x}ขึ้นมาเฉยๆ ไม่มีเหตุผลเลย',
     '{on}{t}บอกว่าสงสัย{x} แต่มีแค่ความรู้สึก', '{on}{t}มั่วใส่{x}', 'ที่{t}ชี้{x}{on} มันเดาล้วนๆ', '{on}อยู่ๆ {t}ก็เล็ง{x}เอาดื้อๆ',
+    ...byPlayer(own.NO_REASON),
   ],
   followed: [
     '{on}{t}รอให้คนอื่นชี้{x}ก่อน แล้วค่อยตาม', '{on}พอเห็นคนรุม{x} {t}ก็รุมด้วย', '{on}{t}สงสัย{x}ตามคนอื่นเขา', '{on}{t}มารุม{x}ทีหลังเพื่อน',
     '{on}{t}พูดเรื่อง{x}ตามคนอื่น ไม่มีอะไรใหม่เลย', '{on}เรื่อง{x}มีคนพูดไปหมดแล้ว {t}แค่มาพูดตาม', ...joke([6, 7], ['{on}{t}รอดูทิศทางลมก่อน แล้วค่อยชี้{x}']),
+    ...byPlayer(own.FOLLOWED),
   ],
   nervous: ['{on}ยังไม่มีใครว่าอะไร {t}ก็รีบแก้ตัวแล้ว', '{on}{t}ร้อนตัวขึ้นมาเองเฉยๆ', '{on}ไม่มีใครถาม แต่{t}ออกตัวก่อนเลย', '{on}{t}ออกตัวแรงมาก ทั้งที่ยังไม่มีใครว่าอะไร'],
   no_death: ['{night}ไม่มีใครตาย {me}ว่า{t}น่าจะไว้ใจได้', '{night}ไม่มีคนตายไง {me}เลยคิดว่า{t}ไม่ใช่หมาป่า', 'ดูจาก{night}ที่ไม่มีใครตาย {t}ไม่น่าใช่หมาป่า'],
@@ -140,6 +152,7 @@ export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
   vouched: [
     '{on}{t}รีบออกตัวแทน{x}', '{on}{t}ปกป้อง{x} รู้ได้ไงว่าไม่ใช่?', '{on}{t}มั่นใจในตัว{x}จัง รู้อะไรมา?', '{on}{t}ออกมาแก้ตัวแทน{x}เฉยเลย',
     '{on}ทำไม{t}ต้องเดือดร้อนแทน{x}?', '{on}{t}เอาอะไรมามั่นใจว่า{x}ไม่ใช่?', '{on}{t}การันตีให้{x} ทั้งที่ยังไม่มีใครรู้เลยว่าใครเป็นใคร', '{on}{t}เชื่อ{x}ง่ายไปไหม?',
+    ...byPlayer(own.VOUCHED),
   ],
   cosy: ['{t}กับ{x}พูดเข้าข้างกันตลอด', '{t}กับ{x}เข้าข้างกันเอง', 'สังเกตไหม {t}กับ{x}ไม่เคยขัดกันเลย', ...joke([2, 7], ['{t}กับ{x}อวยกันไปอวยกันมา']), 'ใครแตะ{x}เมื่อไหร่ {t}โผล่มาช่วยทุกที'],
   switched: [
@@ -180,6 +193,7 @@ export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
   friend: [
     '{me}เป็นเพื่อนกับ{t} รู้จักกันดี ไม่มีอะไรหรอก', 'ถ้า{t}เป็นหมาป่า {me}ดูออกไปแล้ว', '{t}เพื่อน{me}เอง {me}รับรองให้', 'รู้จัก{t}มาตั้งนาน ไม่ใช่หมาป่าหรอก',
     'ใครมีเรื่องกับ{t}ก็เหมือนมีเรื่องกับ{me}', '{me}รับประกัน{t}ให้เลย', '{t}ไม่ใช่คนแบบนั้น {me}รู้จักดี', 'จะเล่นงาน{t}ก็ต้องผ่าน{me}ไปก่อน',
+    ...byPlayer(own.FRIEND),
   ],
   shielded: [
     '{on}{t}ออกตัวแทน{x} ก็เพื่อนกันนี่', '{on}{t}ช่วย{x}เพราะเป็นเพื่อนกัน', '{on}{t}เข้าข้าง{x}ออกหน้าออกตาเลย', '{on}{t}เข้าข้าง{x}เพราะเห็นว่าเป็นเพื่อน',
@@ -356,7 +370,7 @@ export const VERDICT = {
 } as const satisfies Record<string, Phrases>
 
 /** Opens on the person, then says why. */
-export const SUSPECT: Phrases = ['{me}สงสัย{T}', '{me}ว่า{T}แปลก', 'วันนี้{me}มอง{T}อยู่', 'ลองดู{T}ดีๆ', '{T}น่าคิดอยู่', '{me}ติดใจเรื่อง{T}', 'จับตา{T}ไว้', '{T}นี่แหละที่ต้องดู', '{me}ไม่ค่อยไว้ใจ{T}']
+export const SUSPECT: Phrases = ['{me}สงสัย{T}', '{me}ว่า{T}แปลก', 'วันนี้{me}มอง{T}อยู่', 'ลองดู{T}ดีๆ', '{T}น่าคิดอยู่', '{me}ติดใจเรื่อง{T}', 'จับตา{T}ไว้', '{T}นี่แหละที่ต้องดู', '{me}ไม่ค่อยไว้ใจ{T}', ...byPlayer(own.SUSPECT)]
 /** The same with nothing but a feeling to go by. */
 export const SUSPECT_GUT: Phrases = ['{me}สงสัย{T}', '{me}ว่า{T}แปลก', 'วันนี้{me}มอง{T}อยู่', '{me}ไม่ไว้ใจ{T}', '{me}ติดใจเรื่อง{T}', '{me}ขอชี้{T}']
 /** Said to their face. */
@@ -376,6 +390,7 @@ export const RETORT: Phrases = [
   ...saidBy(REASONING, ['{T} ก่อนจะว่า{me} ดูตัวเองก่อน', 'ได้{T} งั้นมาดูของ{you}บ้าง', '{T} {you}ต่างหากที่น่าสงสัยกว่า', '{T} เรื่องของ{you}ก็ยังไม่เคลียร์']),
   ...joke([7], ['{T} {you}ก็ใช่ย่อยซะที่ไหน', '{T}กล้าว่าคนอื่นด้วยเหรอ']),
   ...saidBy(BITING, ['{T} ของตัวเองยังไม่เคลียร์เลย', 'ถามตัวเองก่อนไหม{T}', '{T} กลบเกลื่อนอยู่เหรอ', '{T} มองกระจกก่อนไหม']),
+  ...byPlayer(own.RETORT),
 ]
 /** The whole reply to someone who has just gone after {me}, when that is all there is to hold against them. */
 export const RETORT_ACCUSED: Phrases = [
@@ -437,9 +452,9 @@ export const ASK_NEXT: Readonly<Record<Asked, Phrases>> = {
   mind: ['แล้ว{T}ล่ะ ว่าไง?', '{T}ล่ะ คิดยังไง?', 'แล้ว{T}คิดยังไงบ้าง?'],
 }
 /** For what others did or said, where asking for a motive makes no sense. */
-export const ASK_ANSWER: Phrases = ['ว่าไง?', 'มีอะไรจะบอกไหม?', 'จะว่ายังไง?', 'อธิบายหน่อยได้ไหม?', 'จะพูดอะไรหน่อยไหม?', 'พูดอะไรหน่อย', 'จะให้คิดยังไง?']
+export const ASK_ANSWER: Phrases = ['ว่าไง?', 'มีอะไรจะบอกไหม?', 'จะว่ายังไง?', 'อธิบายหน่อยได้ไหม?', 'จะพูดอะไรหน่อยไหม?', 'พูดอะไรหน่อย', 'จะให้คิดยังไง?', ...byPlayer(own.ASK_ANSWER)]
 export const NOT_THEIR_DOING: readonly Kind[] = ['seer_said', 'crowd', 'friend_doubts', 'victim_suspected', 'same_role', 'friend_was_wolf', 'false_claim', 'false_alarm', 'fake_seer', 'cleared', 'no_death', 'still_alive', 'left_word', 'meant_you', 'double_act', 'unchecked', 'cleared_by_wolf']
-export const ASK_WHY: Phrases = ['เพราะอะไร?', 'คิดอะไรอยู่?', 'อธิบายหน่อยได้ไหม?', 'มีอะไรจะบอกไหม?', 'ยังไงกันแน่?', 'ว่าไง?', 'ขอเหตุผลหน่อย', 'มีเหตุผลอะไรไหม?', 'จะให้คิดยังไง?']
+export const ASK_WHY: Phrases = ['เพราะอะไร?', 'คิดอะไรอยู่?', 'อธิบายหน่อยได้ไหม?', 'มีอะไรจะบอกไหม?', 'ยังไงกันแน่?', 'ว่าไง?', 'ขอเหตุผลหน่อย', 'มีเหตุผลอะไรไหม?', 'จะให้คิดยังไง?', ...byPlayer(own.ASK_WHY)]
 /** The same without the build-up, for whatever fits into one breath. */
 export const ASK_SHORT: Readonly<Partial<Record<Kind, Phrases>>> = {
   odd_save: ['{T} แน่ใจเหรอว่าเป็น{x}?', '{T} หมาป่าจะไปตี{x}ทำไม?', '{T} กัน{x}จริงเหรอ?'],
@@ -477,6 +492,7 @@ export const NOT_SURE: Readonly<Record<Asked, Phrases>> = {
   suspect: [
     'ยังไม่แน่ใจเลย ขอดูอีกหน่อย', 'ยังไม่มีชื่อในหัวเลย', 'ยังมองไม่ออกเหมือนกัน', 'ขอคิดก่อน ไม่อยากชี้มั่ว', 'ถามตอนนี้ก็ยังตอบไม่ได้', 'มีมองๆ ไว้ แต่ยังไม่ฟันธง',
     '{me}ก็อยากรู้เหมือนกัน', 'พูดชื่อไปตอนนี้ก็เดาล้วนๆ', 'ยังไม่รู้เลย', 'ยังไม่มีเลย', 'ไม่รู้สิ.',
+    ...byPlayer(own.NOT_SURE),
   ],
   trust: ['ยังไม่ไว้ใจใครเต็มร้อยหรอก', 'ตอนนี้ไว้ใจแค่ตัวเอง', 'ในนี้ยังไม่รู้จะไว้ใจใครเลย', 'ยังไม่กล้าไว้ใจใครเลย', 'ยังไม่มีใครน่าไว้ใจสักคน', 'ยังไม่เชื่อใครเลย'],
   odd: ['ยังไม่เห็นอะไรชัดๆ เลย', 'ก็แปลกกันทุกคนแหละ', 'ยังไม่มีอะไรสะดุดตา', 'ดูอยู่ แต่ยังจับอะไรไม่ได้', 'ถ้าเห็นจะรีบบอกเลย', 'ยังไม่เห็นเลย', 'ก็ปกติดีนี่'],
@@ -662,8 +678,8 @@ export const ANSWER_BEFORE_CLAIM: Phrases = [
 export const CALL_TWO: Phrases = ['{who}กับ{other}ฟังก่อน', '{who} {other}', 'นี่ {who}กับ{other}', 'ฟังหน่อย {who} {other}', 'โอเค {who} {other}']
 export const CALL_ALL: Phrases = ['ทุกคน', 'ทุกคนฟังก่อน', 'ขอตอบทุกคนเลย', 'นี่ ทุกคน', 'เอ้า ฟังกันหน่อย', 'ขอพูดกับทุกคนเลย', 'ตอบรวมเลยแล้วกัน']
 /** Before a line that asks for a hearing itself, or gives no answer. */
-export const HEY_TWO: Phrases = ['{who} {other}', 'เดี๋ยวนะ {who} {other}', 'ทั้ง{who}ทั้ง{other}เลย']
-export const HEY_ALL: Phrases = ['ทุกคน', 'นี่ทุกคน', 'เดี๋ยวๆ ทุกคน']
+export const HEY_TWO: Phrases = ['{who} {other}', 'เดี๋ยวนะ {who} {other}', 'ทั้ง{who}ทั้ง{other}เลย', '{who}กับ{other}เลยนะ', 'ทั้งคู่เลย {who} {other}']
+export const HEY_ALL: Phrases = ['ทุกคน', 'นี่ทุกคน', 'เดี๋ยวๆ ทุกคน', 'ทั้งวงเลย', 'ทุกคนเลย']
 export const ANSWER_ALL: Phrases = [
   ...saidBy(GENTLE, ['ใจเย็นก่อน ไม่ใช่{me}', 'ฟัง{me}ก่อนได้ไหม?', 'ค่อยๆ ถาม {me}ไม่หนีไปไหน']),
   ...saidBy(BLUNT, ['รุมกันแบบนี้ {me}พูดอะไรก็ผิด', 'ไม่ใช่{me} จบไหม?', 'มากันทีละคน']),
@@ -673,6 +689,7 @@ export const ANSWER_ALL: Phrases = [
   ...saidBy(REASONING, ['จ้อง{me}กันหมด แล้วหมาป่าตัวจริงล่ะ?', '{me}ไม่ใช่หมาป่า จะให้พูดยังไงอีก?', 'จะให้{me}เริ่มตอบจากใครก่อน?']),
   ...joke([7], ['{me}ฮอตขนาดนี้เลยเหรอ?']),
   ...saidBy(BITING, ['ว่า{me}กันสนุกเลยนะ.', 'พูดทีเดียวเลยนะ ไม่ใช่{me}', 'รุม{me}แล้วได้อะไรขึ้นมา?']),
+  ...byPlayer(own.ANSWER_ALL),
 ]
 /** Reminding people that the proven seer has already looked. */
 export const WAS_CLEARED: Phrases = ['{seer}ตรวจ{me}แล้วว่าไม่ใช่หมาป่า', 'ลืมแล้วเหรอ {seer}บอกเองว่า{me}ไม่ใช่', 'ถ้าเชื่อ{seer}ก็ต้องเชื่อว่า{me}ไม่ใช่หมาป่า', '{seer}ตรวจแล้วว่า{me}ไม่ใช่ ไปดูคนอื่นเถอะ.']
@@ -798,6 +815,7 @@ export const CONTEST: Phrases = [
 ]
 export const CONTEST_AGAIN: Phrases = [
   '{T}ปลอม {role}คือ{me}', 'ถ้า{T}เป็น{role}จริง {me}ยอมโดนโหวตเลย', '{T}นั่นแหละ{role}ตัวปลอม', '{me}นี่แหละ{role} {T}ปลอม', '{T}ปลอมชัดๆ', '{role}ตัวจริงคือ{me} ไม่ใช่{T}',
+  ...byPlayer(own.CONTEST_AGAIN),
 ]
 /** On top of the above, once the two of them have been through it before. */
 export const CONTEST_TIRED: Phrases = [
@@ -806,6 +824,7 @@ export const CONTEST_TIRED: Phrases = [
 export const CONTEST_FIRST: Phrases = [
   '{me}บอกก่อนว่าเป็น{role} {T}มาทีหลังยังกล้าแย่ง', '{T}ตาม{me}มาเป็น{role}ชัดๆ', 'พอ{me}บอกว่าเป็น{role} {T}ก็เป็นด้วยเลย', '{T}เอาบท{me}ไปอ้างทำไม?',
   '{T}ขโมยบทกันหน้าตาเฉย', '{T}เอาบท{role}คืนมา', '{T}ลอกบท{me}ไปเฉยเลย', '{me}เปิดตัวไปแล้วว่าเป็น{role} {T}เพิ่งตามมา',
+  ...byPlayer(own.CONTEST_FIRST),
 ]
 export const CONTEST_LATER: Phrases = [
   '{T}พูดก่อนไม่ได้แปลว่าเป็น{role}ตัวจริง', '{me}ปล่อยให้{T}อ้างว่าเป็น{role}มานานแล้ว พอกันที', '{T}รีบจอง{role}ไว้ก่อนต่างหาก',
@@ -897,8 +916,9 @@ export const REMARK_SNAP: Phrases = ['วงแตกแล้ว', 'เกิ�
 export const SIDED: Phrases = [
   'รุมกันสองคนเลยเหรอ?', 'ฟัง{x}ข้างเดียวเลยเหรอ?', '{x}พูดอะไรก็เชื่อหมดเลยเหรอ?', 'จะเข้าข้าง{x}ก็ฟัง{me}ก่อน', '{you}กับ{x}นี่เข้าขากันจัง',
   '{you}อยู่ข้าง{x}ไปแล้วเหรอ?', '{x}มีกองเชียร์ด้วย', 'แล้วไม่คิดจะฟัง{me}บ้างเหรอ?', 'เชื่อ{x}ก็เชื่อไป',
+  ...byPlayer(own.SIDED),
 ]
-export const DOUBTED: Phrases = ['ไม่เชื่อก็ตามใจ {me}เป็น{role}จริงๆ', 'ไม่ได้ขอให้เชื่อ แค่บอกไว้', 'จะให้พิสูจน์ยังไง?', 'เดี๋ยวก็รู้ว่า{me}พูดจริง', 'เชื่อไม่เชื่อ {me}ก็ยังเป็น{role}', 'สงสัยได้ แต่{me}พูดจริง', '{me}จะโกหกไปทำไม?', 'แล้วจะให้{me}ทำยังไงถึงจะเชื่อ?']
+export const DOUBTED: Phrases = ['ไม่เชื่อก็ตามใจ {me}เป็น{role}จริงๆ', 'ไม่ได้ขอให้เชื่อ แค่บอกไว้', 'จะให้พิสูจน์ยังไง?', 'เดี๋ยวก็รู้ว่า{me}พูดจริง', 'เชื่อไม่เชื่อ {me}ก็ยังเป็น{role}', 'สงสัยได้ แต่{me}พูดจริง', '{me}จะโกหกไปทำไม?', 'แล้วจะให้{me}ทำยังไงถึงจะเชื่อ?', ...byPlayer(own.DOUBTED)]
 /** Only one player can hold a special role, so doubting it begs the question. */
 export const DOUBTED_SPECIAL: Phrases = ['แล้วถ้าไม่ใช่{me} ใครเป็น{role}?']
 export const VOTED: Phrases = [
@@ -934,6 +954,7 @@ export const WITHHOLD: Phrases = [
   ...saidBy(LIVELY, ['{me}รู้แล้วแหละว่าใคร แต่ยังไม่บอก', 'มีคนนึงในนี้ที่{me}รู้แล้วว่าใช่ อุบไว้ก่อน']),
   ...saidBy(REASONING, ['{me}คิดออกแล้วว่าใคร แต่ยังไม่พูดชื่อ', 'ต่อภาพได้แล้ว เหลือแค่รอดูว่าเขาจะทำยังไงต่อ']),
   ...saidBy(BITING, ['คนนั้นรู้ตัวดีว่า{me}พูดถึงใคร', 'จะสารภาพเอง หรือจะให้{me}พูดชื่อ?']),
+  ...byPlayer(own.WITHHOLD),
 ]
 /** Named {x} on purpose, and saved {y}. {T} said that something was off. */
 export const UNMASK: Phrases = [
@@ -994,6 +1015,7 @@ export const SPRING = {
   any: [
     '{me}ยังไม่ได้พูดชื่อใครเลย แล้ว{T}ร้อนตัวทำไม?', 'ที่บอกว่ารู้น่ะ แค่ลองใจ คนที่สะดุ้งคือ{T}', '{me}ไม่ได้รู้อะไรหรอก แค่อยากดูว่าใครนั่งไม่ติด {T}ไง.',
     'เมื่อกี้แค่ล่อเฉยๆ แล้ว{T}ก็งับเลย', 'ขอบใจนะ{T} {me}แค่โยนหินถามทาง',
+    ...byPlayer(own.SPRUNG),
   ],
   /** Only for someone who said it was not them. */
   denied: ['ไม่มีใครพูดชื่อสักคำ มีแต่{T}ที่รีบแก้ตัว', 'คนอื่นนั่งเฉย มีแต่{T}ที่รีบบอกว่าไม่ใช่'],
@@ -1150,12 +1172,14 @@ export const SIDE: Phrases = [
   ...saidBy(LIVELY, ['งานนี้{me}อยู่ข้าง{w} ไม่ใช่ข้าง{a}', '{w}ไม่ต้องยอม{a}เลย', 'คู่นี้{me}ทีม{w} ไม่ใช่ทีม{a}']),
   ...saidBy(REASONING, ['{me}ว่า{w}พูดมีเหตุผลกว่า{a}', 'ระหว่างสองคนนี้ {w}ฟังขึ้นกว่า{a}', 'ฟัง{w}แล้วเข้าใจ ฟัง{a}แล้วงง']),
   ...saidBy(BITING, ['{a}ยิ่งพูดยิ่งเข้าตัว เชื่อ{w}ดีกว่า', '{a}เถียง{w}ไม่ขึ้นแล้ว', '{w}ยังน่าเชื่อกว่า{a}เยอะ']),
+  ...byPlayer(own.SIDE),
 ]
 export const SIDE_BRIEF: Phrases = ['{me}เชื่อ{w}', '{me}อยู่ข้าง{w}', '{w}พูดถูก', '{me}ทีม{w}', '{a}พอก่อน.']
 export const DISPUTE: Phrases = [
   '{T}เป็น{role}จริงเหรอ?', '{T}เนี่ยนะ เป็น{role}เหรอ?', '{me}ว่า{T}ไม่ใช่{role}หรอก', '{me}ไม่ค่อยเชื่อว่า{T}เป็น{role}', 'ใครๆ ก็พูดได้ว่าเป็น{role} {T}มีอะไรยืนยันไหม?',
   'อย่าเพิ่งเชื่อ{T} อาจปลอมเป็น{role}ก็ได้', '{T}บอกว่าเป็น{role} ฟังหูไว้หูก่อน', 'ถ้า{T}เป็น{role}จริง ทำไมดูแปลกๆ?', '{T}บอกว่าเป็น{role} แต่{me}ยังไม่ปักใจ',
   'เรื่อง{role} {me}ยังไม่เชื่อ{T}นะ.', '{T}ว่าเป็น{role}ก็ว่าไป', '{T}ดูไม่เหมือน{role}เลย', 'รอดูก่อนว่า{T}เป็น{role}จริงไหม?', 'ไม่เชื่อ{T}หรอก',
+  ...byPlayer(own.DISPUTE),
 ]
 export const DISPUTE_JESTER: Phrases = ['{T}บอกว่าเป็นตัวตลก กลัวโดนโหวตหรือเปล่า?', 'มุกตัวตลกแบบนี้ หมาป่าก็เล่นได้ {T}อย่ามาหลอก', '{T}ขู่ว่าเป็นตัวตลกให้ไม่มีใครกล้าโหวตมากกว่า']
 export const DISPUTE_RIVAL: Phrases = ['ผู้หยั่งรู้คือ{me}ต่างหาก {T}ปลอม', '{T}ไม่ใช่ผู้หยั่งรู้ เพราะ{me}เป็น', '{T}เลิกปลอมเป็นผู้หยั่งรู้ได้แล้ว']
@@ -1166,6 +1190,7 @@ export const VOTE: Phrases = [
   ...saidBy(LIVELY, ['{me}โหวต{T}', 'เสียง{me}ลงที่{T}', 'ของ{me}ลง{T}', 'ยกมือโหวต{T}']),
   ...saidBy(REASONING, ['ตัดสินใจแล้ว ลง{T}', 'รอบนี้{me}ลง{T}', 'วันนี้ลง{T}', 'คิดแล้วลง{T}']),
   ...saidBy(BITING, ['จบที่{T}', 'งั้นโหวต{T}', 'โหวต{T}ไปเลย', 'จะใครล่ะ ลง{T}']),
+  ...byPlayer(own.VOTE),
 ]
 /** To the face of whoever it is for: all there is to it, or before what there is against them. */
 export const VOTE_FACE = {
@@ -1175,6 +1200,7 @@ export const VOTE_FACE = {
     ...saidBy(LIVELY, ['{T} {me}โหวต{you}แล้ว', 'บ๊ายบายนะ{T}.', '{T} รอบนี้{you}แหละ']),
     ...saidBy(REASONING, ['{T} รอบนี้{me}เลือก{you}', '{T} {me}จำเป็นต้องลง{you}']),
     ...saidBy(BITING, ['เชิญเลย{T} {me}ลง{you}', '{T} ไปก่อนเลย', '{T} {me}จัดให้']),
+    ...byPlayer(own.VOTE_FACE_BARE),
   ],
   lead: [
     ...saidBy(GENTLE, ['ขอโทษนะ{T} {me}ต้องลง', 'อย่าโกรธนะ{T} {me}ลงแล้ว', '{T} {me}ขอลง{you}จริงๆ']),
@@ -1182,6 +1208,7 @@ export const VOTE_FACE = {
     ...saidBy(LIVELY, ['ขอโทษน้า{T} {me}ลง{you}', '{T} {me}โหวต{you}นะ', '{T} รอบนี้{me}ขอโหวต{you}']),
     ...saidBy(REASONING, ['{T} {me}ลง{you}ด้วยเหตุผลเดียว', '{T} รอบนี้{me}ขอลง{you}', '{T} {me}ตัดสินใจลง{you}']),
     ...saidBy(BITING, ['{T} เตรียมตัวเลย {me}ลง{you}', '{T} {me}ไม่ได้เกลียดนะ แต่ลง{you}', '{T} {me}จองคิวไว้ให้{you}แล้ว']),
+    ...byPlayer(own.VOTE_FACE_LEAD),
   ],
   /** The same, taken back halfway: what follows is the reason. */
   but: [
@@ -1211,6 +1238,7 @@ export const VOTE_AS_SAID: Phrases = [
   ...saidBy(LIVELY, ['{T}แหละ', 'ลง{T} ไม่ต้องลุ้นเลย']),
   ...saidBy(REASONING, ['ลง{T} ไม่ต้องคิดแล้ว', 'ก็ต้องลง{T}']),
   ...saidBy(BITING, ['ก็{T}นั่นแหละ', '{T} จบ']),
+  ...byPlayer(own.VOTE_AS_SAID),
 ]
 /** Straight after someone who voted for the same one over the same thing. */
 export const VOTE_ECHO: Phrases = [
@@ -1227,6 +1255,7 @@ export const VOTE_INSTEAD: Phrases = [
   ...saidBy(LIVELY, ['{other}รอดตัวไป ลง{T}', '{other}ไว้พรุ่งนี้ วันนี้เอา{T}ก่อน', 'เปลี่ยนใจแล้ว ลง{T}']),
   ...saidBy(REASONING, ['ปล่อย{other}ไปก่อน ขอเป็น{T}', 'คิดใหม่แล้ว ลง{T}', 'ฟังมาทั้งวัน {other}ไว้ก่อน ลง{T}ดีกว่า']),
   ...saidBy(BITING, ['{other}โชคดีไป วันนี้ลง{T}', 'ไว้ค่อยจัดการ{other} วันนี้ลง{T}', '{other}ยังไม่รอดนะ แต่วันนี้ลง{T}']),
+  ...byPlayer(own.VOTE_INSTEAD),
 ]
 /** Someone {me} stood up for. */
 export const VOTE_BELIEVED: Phrases = ['เมื่อกี้ยังเชื่อ{T}อยู่ แต่ตอนนี้ต้องลงแล้ว', '{me}เคยเชื่อ{T}นะ แต่วันนี้ต้องลง', 'ขอถอนคำที่เคยพูดให้ วันนี้{me}ลง{T}', '{T}ทำ{me}ผิดหวัง วันนี้ต้องลง']
@@ -1256,13 +1285,14 @@ export const DESPITE = {
 export const VOTE_MOVE: Phrases = [
   'เปลี่ยนใจแล้ว ย้ายจาก{from}ไป{T}', 'ปล่อย{from}ไปก่อน ขอย้ายไป{T}', 'ไม่เอา{from}แล้ว ย้ายไป{T}', '{from}พักไว้ก่อน {me}ย้ายไป{T}', '{from}เอาไว้ก่อน วันนี้ลง{T}',
   'คิดใหม่แล้ว จาก{from}เปลี่ยนเป็น{T}', 'ขอเปลี่ยนจาก{from}มาเป็น{T}', 'ยกเลิก{from} ลง{T}แทน', 'ถอนจาก{from} มาลง{T}', '{from}ไม่น่าใช่แล้ว ลง{T}ดีกว่า',
+  ...byPlayer(own.VOTE_MOVE),
 ]
 export const VOTE_MOVE_JESTER: Phrases = [
   '{from}อาจเป็นตัวตลกจริง ขอย้ายไป{T}', '{from}เป็นตัวตลกขึ้นมาเกมจบเลย ไม่เสี่ยงดีกว่า ย้ายไป{T}', 'ถ้า{from}เป็นตัวตลกก็จบเกม ย้ายไป{T}ดีกว่า', 'กลัว{from}เป็นตัวตลกแล้วเข้าทางเขา ขอลง{T}แทน',
   'ตัวตลกมันอยากโดนโหวตออก ปล่อย{from}ไว้ก่อน ลง{T}', '{from}อาจเป็นตัวตลกที่รอให้โหวตออก ลง{T}ดีกว่า',
 ]
 /** When several people have brought it up. */
-export const VOTE_TALKED_OUT: Phrases = ['พูดกันไปเยอะแล้ว', 'คุยกันมาพอแล้ว', 'เหตุผลก็รู้ๆ กันอยู่', 'ไม่ต้องพูดซ้ำแล้วมั้ง.', 'ก็รู้กันอยู่ว่าเรื่องอะไร']
+export const VOTE_TALKED_OUT: Phrases = ['พูดกันไปเยอะแล้ว', 'คุยกันมาพอแล้ว', 'เหตุผลก็รู้ๆ กันอยู่', 'ไม่ต้องพูดซ้ำแล้วมั้ง.', 'ก็รู้กันอยู่ว่าเรื่องอะไร', ...byPlayer(own.VOTE_TALKED_OUT)]
 export const VOTE_CROWD: Phrases = ['ก็อย่างที่หลายคนว่า', 'หลายคนคิดตรงกันอยู่แล้ว', 'คนสงสัยกันขนาดนี้แล้ว', 'หลายเสียงมาทางนี้แล้ว', '{me}ไม่ได้คิดคนเดียวแน่', 'หลายคนพูดไปแล้ว']
 export const VOTE_AGAIN_GUT: Phrases = ['ไม่มีหลักฐานหรอก แค่ไม่ไว้ใจ', 'ยังรู้สึกแปลกๆ อยู่ดี', 'เซนส์ล้วนๆ', 'ใจมันบอกแบบนั้น', 'ไม่รู้ทำไม แต่ไม่ไว้ใจ', 'แค่รู้สึกว่าใช่']
 export const VOTE_ALLY: Phrases = [
@@ -1271,6 +1301,7 @@ export const VOTE_ALLY: Phrases = [
   ...saidBy(LIVELY, ['{me}เอาด้วยกับ{ally}', '{me}ตาม{ally}เลย', '{ally}ว่าไง{me}ก็ว่างั้น']),
   ...saidBy(REASONING, ['{me}เหตุผลเดียวกับ{ally}', '{me}เห็นตรงกับ{ally}', '{me}มองแบบเดียวกับ{ally}']),
   ...saidBy(BITING, ['ตามที่{ally}พูดเลย', 'ก็ข้อเดียวกับ{ally}นั่นแหละ', '{ally}พูดแทน{me}ไปแล้ว']),
+  ...byPlayer(own.VOTE_ALLY),
 ]
 export const VOTE_CHECKED: Phrases = ['{me}ตรวจมาแล้ว ไม่ต้องเดา', 'ผลตรวจ{me}ชัดอยู่แล้ว', 'เชื่อผลตรวจ{me}เถอะ.', '{me}เห็นผลมาเองแล้ว', 'ผลออกมาแล้วก็ต้องตามนั้น']
 export const VOTE_SEER: Phrases = [
@@ -1294,6 +1325,7 @@ export const DEFEND_FROM: Phrases = [
   '{who} {me}ว่า{T}ไม่ใช่หมาป่าหรอก', '{who}ใจเย็นๆ {T}ยังไม่ได้ทำอะไรผิดเลย', '{me}ไม่เห็นด้วยกับ{who} {T}ไม่น่าใช่หมาป่า', 'ที่{who}ว่ามายังเอาผิด{T}ไม่ได้',
   '{who}จ้อง{T}มากไปแล้ว {me}ว่าไม่ใช่', '{who} ปล่อย{T}ไปก่อนเถอะ.', '{who}อาจมอง{T}ผิดไป', '{T}ไม่ได้แย่อย่างที่{who}ว่า', '{who}จะโทษ{T}ลอยๆ ไม่ได้นะ.',
   '{who}ลองฟัง{T}ก่อน', '{who}เข้าใจ{T}ผิดแล้ว', '{me}ไม่ได้มองแบบ{who} {T}ก็ดูปกติ', '{who} ไปดูคนอื่นเถอะ {T}ไม่ใช่หรอก',
+  ...byPlayer(own.DEFEND_FROM),
 ]
 
 export const CLAIM_SEER: Phrases = [
@@ -1305,10 +1337,11 @@ export const CLAIM_RIVAL: Phrases = ['{x}โกหก ผู้หยั่ง�
 export const CLAIM_FIRST: Phrases = ['มาส่งผลตรวจ', 'ได้ผลมาแล้ว', 'มีผลมาบอก', 'ถึงตาผู้หยั่งรู้พูดบ้าง']
 /** When {x}, who claimed the same, has left the game. */
 export const CLAIM_AFTER: Phrases = ['{x}ไม่ใช่ตัวจริงหรอก ผู้หยั่งรู้คือ{me}', 'ที่{x}เคยอ้างไว้ไม่จริง {me}ต่างหากผู้หยั่งรู้']
-export const CLAIM_MORE: Phrases = ['มีผลมาอีกคน', 'อัปเดตผลตรวจ', 'มีผลตรวจเพิ่ม', '{me}มีผลมาบอกอีก', 'มีอีกผลนึง', 'มีข่าวมาบอก', 'ตรวจมาอีกคนแล้ว', 'มาส่งผลอีกรอบ']
+export const CLAIM_MORE: Phrases = ['มีผลมาอีกคน', 'อัปเดตผลตรวจ', 'มีผลตรวจเพิ่ม', '{me}มีผลมาบอกอีก', 'มีอีกผลนึง', 'มีข่าวมาบอก', 'ตรวจมาอีกคนแล้ว', 'มาส่งผลอีกรอบ', ...byPlayer(own.CLAIM_MORE)]
 export const RESULT: Phrases = [
   '{night}ตรวจ{T} {result}', '{night}{me}ตรวจ{T}มา {result}', '{night}ส่อง{T}แล้ว {result}', '{night}เลือกตรวจ{T} {result}', '{night}ไปส่อง{T}มา {result}',
   '{night}ตรวจ{T} ผลออกมา{result}', '{night}{me}ไปส่อง{T} {result}', '{night}{me}เลือกตรวจ{T} {result}',
+  ...byPlayer(own.RESULT),
 ]
 
 export const CLAIM_ROLE: Phrases = ['พอก่อน {me}เป็น{role}', 'ก็ได้ บอกก็ได้ {me}เป็น{role}', 'ไม่อยากบอกเลย แต่{me}เป็น{role}', 'โหวต{me}แล้วจะเสียใจ {me}เป็น{role}', '{me}เป็น{role} จะเอาออกจริงเหรอ?', 'พอเลย {me}เป็น{role}', 'ไม่ปิดก็ได้ {me}เป็น{role}', 'ฟังนะ {me}เป็น{role}', 'จะบอกให้ก็ได้ว่า{me}เป็น{role}']
@@ -1543,6 +1576,7 @@ export const TURNED_DOWN: Phrases = [
 export const BELIEVES: Phrases = [
   '{me}เชื่อ{T}นะ กล้าเปิดตัวขนาดนี้', '{me}ว่า{T}เป็น{role}จริงแหละ', 'ถ้า{T}เป็น{role}จริงก็อย่าเพิ่งไปลงเลย', 'กล้าบอกว่าเป็น{role}ตอนนี้ {me}ให้{T}ผ่าน', '{T}เปิดมาขนาดนี้แล้ว เชื่อไว้ก่อนดีกว่า',
   'โอเค {T}เป็น{role} งั้นดูคนอื่นต่อ', 'คนโกหกไม่กล้าอ้างเป็น{role}หรอก {me}เชื่อ{T}', 'มี{role}ออกมาแล้ว อย่าเพิ่งลง{T}กัน', '{role}ตัวจริงก็น่าจะเป็น{T}นี่แหละ',
+  ...byPlayer(own.BELIEVES),
 ]
 /** Calls {x} a fake seer after having gone along with {x} so far, and says what that was about. */
 export const CLAIM_TURNED: Phrases = [
@@ -1563,6 +1597,7 @@ export const WAITED = {
 export const SAME_HERE: Phrases = [
   'ข้อเดียวกันเลย {me}ก็ติดใจ{T}', '{me}ก็เรื่องเดียวกัน ไม่พูดซ้ำแล้ว ดู{T}ไว้', 'เหมือน{ally}แหละ ยังคาใจ{T}อยู่', '{ally}พูดไปแล้ว {me}ขอบวกหนึ่งเรื่อง{T}', 'เรื่อง{T}นับ{me}ด้วยคน',
   '{me}ก็มอง{T}ด้วยเรื่องนี้แหละ', 'เรื่องนั้นของ{T} {me}ก็ยังไม่ผ่านเหมือนกัน', 'ก็ตามที่ว่ากันมา {T}ยังไม่เคลียร์',
+  ...byPlayer(own.SAME_HERE),
 ]
 /** The same, when it is time to let {T} speak. {n} people have asked. */
 export const LET_THEM_ANSWER: Phrases = [

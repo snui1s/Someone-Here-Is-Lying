@@ -48,7 +48,7 @@ describe('answering an accusation', () => {
 
 describe('building on what others said', () => {
   const accuse: SpeechIntent = { type: 'accuse', target: 1, reason: { kind: 'voted_for', day: 1, against: 3 } }
-  const agrees = /(?<!ไม่)เห็นด้วยกับ|คิดเหมือน(?!ผม)|อย่างที่.+บอก|พูดถูก/
+  const agrees = /(?<!ไม่)เห็นด้วยกับ|พูดก็ถูก|จริงของ|คิดเหมือน(?!ผม)|อย่างที่.+บอก|พูดถูก/
 
   it('often agrees by name with someone who accused the same player today', () => {
     const lines = many(accuse, 0, [says(5, { ...accuse })])

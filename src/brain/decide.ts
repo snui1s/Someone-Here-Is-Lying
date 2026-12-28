@@ -153,9 +153,16 @@ function trueToMyWord(m: Mind): Mind {
   return prey.length === 0 ? m : { ...m, others, prey }
 }
 
+const wrongVotesHeard = (m: Mind) => m.facts.said.flatMap(({ intent }) => ('reason' in intent && intent.reason.kind === 'voted_for' ? [intent.reason] : []))
+/** Half the table voted for the same innocent, so that charge says little about anyone in particular. Once somebody has made it about a vote, or it has been heard twice, it is worn out. */
+const isWorn = (m: Mind, r: Reason): boolean =>
+  r.kind === 'voted_for' && (wrongVotesHeard(m).length >= 2 || wrongVotesHeard(m).some((h) => h.day === r.day && h.against === r.against))
+/** After this many times nobody wants to hear it again, even with nothing else to say. */
+const TOO_OFTEN = 3
+
 function reasonFrom(m: Mind, known: readonly Reason[], target: PlayerId): Reason {
   // It takes a sharp eye to see what two people did not do.
-  const all = known.filter((r) => !isOwnWork(m, r) && (r.kind !== 'double_act' || isSharp(m)))
+  const all = known.filter((r) => !isOwnWork(m, r) && (r.kind !== 'double_act' || isSharp(m)) && !(r.kind === 'voted_for' && wrongVotesHeard(m).length >= TOO_OFTEN))
   // Whoever has seen it with their own eyes needs no other reason.
   if (sawWolf(m, target)) return { kind: 'seer_said', by: m.me }
   const confessed = all.find((r) => (r.kind === 'blurted_wolf' && r.day === m.view.day) || (r.kind === 'claimed_cub' && hasConfessed(m.facts, target)))
@@ -164,8 +171,9 @@ function reasonFrom(m: Mind, known: readonly Reason[], target: PlayerId): Reason
   const used = new Set(m.facts.said.flatMap((s) => (s.speaker === m.me && 'reason' in s.intent && s.intent.target === target ? [JSON.stringify(s.intent.reason)] : [])))
   const unused = all.filter((r) => !used.has(JSON.stringify(r)))
   // Hiding a role is the weakest thing to bring up, and having it copied is no fault at all. Both wait until there is nothing else.
-  const better = unused.filter((r) => r.kind !== 'hid_role' && !(r.kind === 'same_role' && saidFirst(m.facts, target, r.with)))
-  const found = better.length > 0 ? better : unused.length > 0 ? unused : all
+  const better = unused.filter((r) => r.kind !== 'hid_role' && !isWorn(m, r) && !(r.kind === 'same_role' && saidFirst(m.facts, target, r.with)))
+  const spare = all.filter((r) => !isWorn(m, r))
+  const found = [better, unused.filter((r) => !isWorn(m, r)), spare, all].find((list) => list.length > 0) ?? []
   const seer = found.find((r) => r.kind === 'seer_said')
   if (seer && chance(m, 0.7)) return seer
   // Counting out loud settles more than anything anyone did.
@@ -1256,7 +1264,7 @@ function discredit(m: Mind): Line | null {
   if (!isWolf(view.role) || !isSharp(m) || view.mode === 'easy' || view.day < 2) return null
   const pack = [m.me, ...(view.pack ?? [])]
   const foes = m.prey.filter((id) => (m.rival?.id === id || chasedBy(facts, pack, id, view.day - 1).length > 0) && wordsFail(facts, pack, id, view.day - 1) === null && isOpen(m, id) && isCalm(m, id))
-  const stains = (id: PlayerId) => reasonsAgainst(facts, m.me, id).filter((r) => BLUNDERS.includes(r.kind))
+  const stains = (id: PlayerId) => reasonsAgainst(facts, m.me, id).filter((r) => BLUNDERS.includes(r.kind) && !isWorn(m, r))
   const marks = foes.filter((id) => stains(id).length > 0)
   if (marks.length === 0 || !chance(m, DISCREDITS)) return null
   const foe = rivalAmong(m, marks) ?? best(m, marks, (id) => chasedBy(facts, pack, id, view.day - 1).length + stains(id).length * 0.1)
