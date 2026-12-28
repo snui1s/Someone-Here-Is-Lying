@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { decideSpeech } from '../brain/decide.ts'
+import { decideArgument, decideSpeech } from '../brain/decide.ts'
 import { readFacts, reasonsAgainst } from '../brain/facts.ts'
 import { bitesOn, lureOn, sprungOn } from '../brain/lures.ts'
 import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
-import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
@@ -117,6 +117,46 @@ describe('a name thrown out', () => {
   it('closes on whoever went along', () => {
     const s = talk(thrown(), [WOLF, { type: 'accuse', target: C, reason: { kind: 'gut' } }])
     expect(share(lines(s, A, SMART), (i) => i.type === 'spring' && i.target === WOLF && i.about === C)).toBeGreaterThan(0.6)
+  })
+})
+
+describe('a wrong name nobody took up', () => {
+  const GUARD = 3
+  const told = () => talk(resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: B, guard: B, inspect: A }), [GUARD, { type: 'claim_guard', night: 1, target: C }])
+  const setsRight = (i: SpeechIntent) => i.type === 'set_right'
+  const argued = (s: GameState, wit = SMART) => Array.from({ length: 200 }, (_, i) => decideArgument(playerView(s, GUARD), temper(i, GUARD, wit), createRng(`l${i}`, 'mood')).value)
+  const voted = () => say(endDiscussion(told()), A, 'ballot', { type: 'vote', target: 8, reason: { kind: 'gut' }, from: null })
+
+  it('is put right by the bodyguard once people have begun to vote, and not before', () => {
+    expect(argued(told()).filter(setsRight)).toHaveLength(0)
+    const right = argued(voted()).filter(setsRight)
+    expect(right.length).toBeGreaterThan(120)
+    for (const i of right) expect(i).toEqual({ type: 'set_right', night: 1, said: C, real: B })
+    expect(argued(say(voted(), GUARD, 'rebuttal', { type: 'set_right', night: 1, said: C, real: B })).filter(setsRight)).toHaveLength(0)
+  })
+
+  it('or the morning after, if there was no time', () => {
+    const open = voted()
+    const living = open.players.filter((p) => p.alive).map((p) => p.id)
+    const next = resolveNight(resolveVote(open, living.map((voter, i) => ({ voter, target: voter === A ? 8 : living[(i + 1) % living.length]! }))), { kill: JESTER, guard: A, inspect: C })
+    const lines = Array.from({ length: 200 }, (_, i) => decideSpeech(playerView(next, GUARD), temper(i, GUARD, SMART), createRng(`l${i}`, 'mood')).value)
+    expect(lines.filter(setsRight).length).toBeGreaterThan(80)
+  })
+
+  it('hardly ever stays a lie in a real game that leaves the time for it', () => {
+    let [left, right] = [0, 0]
+    for (const g of [...games('normal'), ...games('hard')]) {
+      const all = speechesOf(g)
+      all.forEach((e, at) => {
+        const plan = g.thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')[at]!.ploy
+        if (e.intent.type !== 'claim_guard' || plan?.move !== 'set') return
+        const later = all.slice(at + 1).filter((x) => x.speaker === e.speaker)
+        if (later.some((x) => x.intent.type === 'unmask' || x.intent.type === 'set_right')) right++
+        else if (later.some((x) => x.day > e.day)) left++
+      })
+    }
+    expect(right).toBeGreaterThan(20)
+    expect(left / (left + right)).toBeLessThan(0.12)
   })
 })
 

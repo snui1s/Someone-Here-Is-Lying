@@ -659,6 +659,11 @@ class Scene {
         return named(reason.with, reason.over)
       case 'odd_save':
         return named(reason.whom)
+      case 'unchecked':
+      case 'took_their_word':
+        return named(reason.seer)
+      case 'cleared_by_wolf':
+        return named(reason.wolf)
       case 'left_word':
         return named(reason.by)
       case 'outlived_word':
@@ -1051,7 +1056,7 @@ class Scene {
   /** Who vouches for `target` with an inspection or a night on guard, in case the speaker has not dealt with it yet. */
   clearedBy(target: PlayerId, reason: Reason): { readonly by: PlayerId; readonly how: 'checked' | 'guarded' } | null {
     const { speaker, heard } = this.context
-    const last = heard.findLast(({ speaker: by, intent }) => by !== speaker && by !== target && ((intent.type === 'claim_result' && !intent.isWolf && this.stillClaims(by, 'seer')) || (intent.type === 'claim_guard' && this.stillClaims(by, 'bodyguard'))) && intent.target === target && !this.context.caught.includes(by) && !Object.entries(reason).some(([key, value]) => key !== 'day' && value === by))
+    const last = heard.findLast(({ speaker: by, intent }) => by !== speaker && by !== target && ((intent.type === 'claim_result' && !intent.isWolf && this.stillClaims(by, 'seer')) || (intent.type === 'claim_guard' && this.stillClaims(by, 'bodyguard') && !heard.some((h) => h.speaker === by && (h.intent.type === 'set_right' || h.intent.type === 'unmask') && h.intent.said === target))) && intent.target === target && !this.context.caught.includes(by) && !Object.entries(reason).some(([key, value]) => key !== 'day' && value === by))
     return last === undefined || this.waved.has(`${speaker}:${target}`) || this.waved.has(`${this.context.day}:${target}`) ? null : { by: last.speaker, how: last.intent.type === 'claim_guard' ? 'guarded' : 'checked' }
   }
 
@@ -1567,6 +1572,7 @@ function newsIn(intent: SpeechIntent): Exclude<say.News, 'outburst'> | null {
     case 'claim_result':
       return 'result'
     case 'claim_guard':
+    case 'set_right':
       return 'save'
     case 'threaten':
       return 'threat'
@@ -1588,7 +1594,7 @@ function throwingIn({ what, to }: Extract<SpeechIntent, { type: 'react' }>, scen
   const about = to ?? died
   const vars = scene.vars(what === 'news' && last ? scene.cast(last) : { T: about === null ? '' : scene.name(about) })
   const plan = (lines: say.Phrases): Plan => ({ parts: [lines], vars, mood: null, grave: what === 'died' })
-  if (what === 'news' && last?.intent.type === 'claim_guard' && last.intent.target === scene.context.speaker) return [{ ...plan(say.SAVED_ME), vars: scene.vars({ T: scene.name(last.speaker) }) }]
+  if (what === 'news' && last?.intent.type === 'claim_guard' && last.intent.target === scene.context.speaker || (what === 'news' && last?.intent.type === 'set_right' && last.intent.real === scene.context.speaker)) return [{ ...plan(say.SAVED_ME), vars: scene.vars({ T: scene.name(last!.speaker) }) }]
   // An inspection may be of someone long gone, who has nothing to fear or hope from it, and nobody is thanked for looking after themselves.
   const isMoot = (last?.intent.type === 'claim_result' && scene.context.gone.includes(last.intent.target)) || (last?.intent.type === 'claim_guard' && last.intent.target === last.speaker)
   const shocks = what === 'news' && last && !isMoot ? own.news[shockOf(last.intent)] : []
@@ -1827,7 +1833,7 @@ function plansFor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated
 /** Nor over these, whatever the line. */
 const GRIM: readonly Reason['kind'][] = ['seer_said', 'victim_suspected', 'asked_victim', 'blurted_wolf', 'claimed_cub', 'betrayed_me']
 /** Nobody trails off with a mood after these. */
-const MATTER_OF_FACT: readonly SpeechIntent['type'][] = ['introduce', 'claim_role', 'claim_result', 'claim_guard', 'threaten', 'withhold', 'float', 'bequeath', 'spring', 'unmask', 'snap', 'mourn', 'react', 'plead', 'refuse', 'credit', 'contest', 'question', 'press', 'vote', 'remark', 'defend', 'side', 'accept']
+const MATTER_OF_FACT: readonly SpeechIntent['type'][] = ['introduce', 'claim_role', 'claim_result', 'claim_guard', 'threaten', 'withhold', 'float', 'bequeath', 'spring', 'unmask', 'set_right', 'snap', 'mourn', 'react', 'plead', 'refuse', 'credit', 'contest', 'question', 'press', 'vote', 'remark', 'defend', 'side', 'accept']
 
 function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
   const { context } = scene
@@ -1886,6 +1892,8 @@ function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
       return crediting(intent.target, intent.wolf, scene)
     case 'withhold':
       return plain([say.WITHHOLD])
+    case 'set_right':
+      return plain([say.SET_RIGHT], { night: nightWord(intent.night, day), x: scene.name(intent.said), y: intent.real === speaker ? 'ตัวเอง' : scene.name(intent.real) })
     case 'unmask':
       return plain([say.UNMASK], { T: scene.name(intent.target), x: scene.name(intent.said), y: intent.real === speaker ? 'ตัวเอง' : scene.name(intent.real) })
     case 'float':

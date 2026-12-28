@@ -113,7 +113,7 @@ describe('wording by mood', () => {
 function shockIn(intent: SpeechIntent): Shock {
   if (intent.type === 'claim_result') return intent.isWolf ? 'wolf' : 'cleared'
   if (intent.type === 'claim_role') return intent.role === 'villager' ? 'backed_down' : 'role'
-  if (intent.type === 'claim_guard') return 'save'
+  if (intent.type === 'claim_guard' || intent.type === 'set_right') return 'save'
   if (intent.type === 'threaten') return 'threat'
   if (intent.type === 'withhold') return 'withheld'
   if (intent.type === 'spring' || intent.type === 'unmask') return 'sprung'

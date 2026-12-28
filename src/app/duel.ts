@@ -36,6 +36,8 @@ export interface Duel {
     /** Somebody jumped, and nothing was made of it. */
     | { readonly how: 'missed' }
     | { readonly how: 'nobody' }
+    /** Whoever laid it told the truth in the end, on that day. */
+    | { readonly how: 'owned'; readonly day: number }
     | { readonly how: 'rescued'; readonly out: boolean }
     /** `caught` is a wolf who had pushed the blame and was voted out over it all. */
     | { readonly how: 'blamed'; readonly victim: PlayerId; readonly out: boolean; readonly caught: PlayerId | null }
@@ -95,7 +97,7 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
         told.add(`${turn}${speaker}`)
         return [beat(line, turn)]
       }
-      if (speaker === by) return i.type === 'spring' || i.type === 'unmask' ? [beat(line, 'spring')] : []
+      if (speaker === by) return i.type === 'spring' || i.type === 'unmask' || i.type === 'set_right' ? [beat(line, 'spring')] : []
       if (seen.has(speaker)) return []
       const move = isJump(line) ? 'bite' : line.mind.ploy?.move === 'smell' && line.mind.ploy.with === by ? 'smell' : null
       if (move === null) return []
@@ -103,12 +105,14 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
       return [beat(line, move)]
     })
     const spring = rest.find(({ event }) => event.speaker === by && (event.intent.type === 'spring' || event.intent.type === 'unmask'))?.event.intent
+    const owned = spoken.slice(at + 1).find(({ event }) => event.speaker === by && event.intent.type === 'set_right')
     const fateOf = (target: PlayerId) => ({ target, wolf: wolf(target), out: wasVotedOut(target, day) })
     const blamed = new Set(rest.flatMap(({ event }) => (event.speaker === by ? [calledOut(event.intent)] : [])))
     const spared = bites.find((b) => b.pushedBy !== null && blamed.has(b.pushedBy))
     const ending: Duel['ending'] =
       spring && 'target' in spring ? { how: 'sprung', ...fateOf(spring.target), pushedBy: bites.find((b) => b.by === spring.target)?.pushedBy ?? null }
       : spared ? { how: 'turned', ...fateOf(spared.pushedBy!), spared: spared.by }
+      : owned && kind === 'saved' ? { how: 'owned', day: owned.event.day }
       : { how: jumped.size > 0 ? 'missed' : 'nobody' }
     return [{ day, kind, by, about, beats: [beat(set, 'set'), ...beats], ending }]
   })

@@ -1,7 +1,7 @@
 import { createRng } from '../engine/rng.ts'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
-import { cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { posedAfterBacking, uncheckedBy, cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
 import { doubleActs } from './cops.ts'
 import { habitsOf } from './habits.ts'
 import { bitesOn } from './lures.ts'
@@ -86,6 +86,12 @@ const NAMED_IN_WORD = { said: 0.2, died: 0.6, lived: 0.4 }
 const PUSHED = 0.5
 /** What a death counts for against those the victim was after, once somebody sharp has thought of who gains by it. */
 const SEEN_THROUGH = 0.5
+/** Nobody has cleared them, and hardly anyone else is left. */
+const UNCHECKED = { sure: 2.8, last: 0.8, few: 0.4 }
+/** A wolf went out of its way to call them innocent. Half the time it was covering for its own. */
+const COVERED = 0.9
+/** Went by one seer and then said that they were the seer themself. */
+const TURNCOAT = 0.8
 /** Certainty from private knowledge. Far above anything talk can add up to. */
 const KNOWN = 100
 
@@ -247,6 +253,14 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     add(speaker, intent.blurt === 'wolf' ? 0.2 + personality.paranoia * 0.7 : (personality.paranoia - 0.5) * 0.6)
   }
   // Calling oneself the cub is either the truth or a reckless lie.
+  if (!isWolf(view.role)) {
+    const few = uncheckedBy(facts, me, 1)
+    if (few) for (const id of few.rest) add(id, few.rest.length <= facts.wolves - facts.caught.size ? (few.sure ? UNCHECKED.sure : UNCHECKED.last) : UNCHECKED.few)
+  }
+  if (facts.wolves > 1) for (const p of view.players) {
+    if (facts.claims.some((c) => c.target === p.id && !c.isWolf && facts.caught.has(c.speaker))) add(p.id, COVERED)
+    if (facts.held.get(p.id)?.role === 'seer' && p.id !== facts.provenSeer && posedAfterBacking(facts.said, p.id) !== null) add(p.id, TURNCOAT)
+  }
   for (const id of facts.threats.keys()) add(id, facts.dragged.size === 0 ? 1.2 : 0.4)
 
   for (const p of view.players) {

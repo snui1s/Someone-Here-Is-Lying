@@ -72,6 +72,12 @@ export type Reason =
   | { readonly kind: 'withheld'; readonly day: number }
   /** Says they saved `whom`. Who would the wolves have wanted with that one? */
   | { readonly kind: 'odd_save'; readonly day: number; readonly whom: PlayerId }
+  /** `seer` found the speaker to be no wolf, which the speaker knows to be true, and once everyone else that seer cleared is set aside no more people are left than wolves. */
+  | { readonly kind: 'unchecked'; readonly seer: PlayerId }
+  /** An inspection by `wolf`, who turned out to be one, said that they were none. */
+  | { readonly kind: 'cleared_by_wolf'; readonly wolf: PlayerId }
+  /** Claims to be the seer after having gone by what `seer` said they had seen. */
+  | { readonly kind: 'took_their_word'; readonly seer: PlayerId }
   /** Gave themself away over something `by` said on purpose, or so `by` says. `pushedBy` had turned it on them first. */
   | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null; readonly pushedBy?: PlayerId }
   /** Told everyone that `about` had walked into a trap of theirs, and that one was no wolf. */
@@ -165,6 +171,8 @@ export type SpeechIntent =
   | { readonly type: 'float'; readonly target: PlayerId }
   /** "That was only to see who would jump, and `target` did." `about` is the name that was thrown out, null when one was held back. Whether it was planned, nobody can check. */
   | { readonly type: 'spring'; readonly target: PlayerId; readonly about: PlayerId | null }
+  /** "I named `said` on purpose. It was `real` I saved." Nobody had taken it up. */
+  | { readonly type: 'set_right'; readonly night: number; readonly said: PlayerId; readonly real: PlayerId }
   /** "I named the wrong one on purpose. It was `real` I saved, and `target` was quick to say that something was off." */
   | { readonly type: 'unmask'; readonly target: PlayerId; readonly said: PlayerId; readonly real: PlayerId }
   /** "If I die tonight, look at `target` first." It may be a bet, a guess or a bluff, and nothing here tells which. */

@@ -134,13 +134,19 @@ function reasonFor(m: Mind, target: PlayerId): Reason {
 }
 
 /** What deserves to be brought up before odd manners do. */
-const WEIGHTY: readonly Reason['kind'][] = ['fake_seer', 'voted_seer', 'voted_with_wolf', 'false_claim', 'late_claim', 'same_role', 'retracted', 'defended_wolf', 'claimed_cub', 'victim_suspected', 'left_word', 'mismatch', 'slipped', 'false_alarm']
+const WEIGHTY: readonly Reason['kind'][] = ['fake_seer', 'voted_seer', 'voted_with_wolf', 'false_claim', 'late_claim', 'same_role', 'retracted', 'defended_wolf', 'claimed_cub', 'victim_suspected', 'left_word', 'cleared_by_wolf', 'took_their_word', 'mismatch', 'slipped', 'false_alarm']
 
 /** "They went after me" sounds petty next to anything else there is to say. */
 const PETTY: readonly Reason['kind'][] = ['accused_me', 'voted_me']
 
 /** Whom I told the table is no wolf, as long as I still say that I am the seer. */
-const hasCleared = (m: Mind, id: PlayerId) => m.facts.held.get(m.me)?.role === 'seer' && myClaims(m).some((c) => c.target === id && !c.isWolf)
+const hasCleared = (m: Mind, id: PlayerId) =>
+  (m.facts.held.get(m.me)?.role === 'seer' && myClaims(m).some((c) => c.target === id && !c.isWolf)) || (m.facts.held.get(m.me)?.role === 'bodyguard' && wardOf(m) === id)
+/** Whom I told the table that I had saved. The wolves went for that one, so I cannot call them a wolf. */
+function wardOf(m: Mind): PlayerId | null {
+  const told = m.facts.said.findLast((s) => s.speaker === m.me && (s.intent.type === 'claim_guard' || s.intent.type === 'set_right' || s.intent.type === 'unmask'))?.intent
+  return told === undefined ? null : told.type === 'claim_guard' ? told.target : told.type === 'set_right' || told.type === 'unmask' ? told.real : null
+}
 /** The same mind with those out of the question, unless that leaves nobody. */
 function trueToMyWord(m: Mind): Mind {
   const [others, prey] = [m.others, m.prey].map((ids) => ids.filter((id) => !hasCleared(m, id))) as [PlayerId[], PlayerId[]]
@@ -162,6 +168,9 @@ function reasonFrom(m: Mind, known: readonly Reason[], target: PlayerId): Reason
   const found = better.length > 0 ? better : unused.length > 0 ? unused : all
   const seer = found.find((r) => r.kind === 'seer_said')
   if (seer && chance(m, 0.7)) return seer
+  // Counting out loud settles more than anything anyone did.
+  const left = found.find((r) => r.kind === 'unchecked')
+  if (left && chance(m, 0.8)) return left
   const weighty = found.filter((r) => WEIGHTY.includes(r.kind))
   if (weighty.length > 0 && chance(m, 0.6)) return pick(m.rng, weighty)
   const solid = found.filter((r) => !PETTY.includes(r.kind))
@@ -961,6 +970,24 @@ function nameWrongly(m: Mind, night: number, real: PlayerId): Line | null {
     { move: 'set', with: null },
   ]
 }
+/** Whom I said I had saved, when it was somebody else, until I have put that right. */
+function stillWrong(m: Mind): { readonly night: number; readonly said: PlayerId; readonly real: PlayerId; readonly day: number } | null {
+  const save = m.view.bodyguard?.save
+  const at = m.facts.said.findLastIndex((s) => s.speaker === m.me && s.intent.type === 'claim_guard')
+  const told = m.facts.said[at]
+  if (!save || told?.intent.type !== 'claim_guard' || told.intent.target === save.target) return null
+  const isRight = m.facts.said.slice(at).some((s) => s.speaker === m.me && (s.intent.type === 'unmask' || s.intent.type === 'set_right'))
+  return isRight ? null : { night: told.intent.night, said: told.intent.target, real: save.target, day: told.day }
+}
+/** How soon the truth comes out when nobody has walked into it. */
+const SETS_RIGHT = 0.92
+/** With the votes on the table, whoever was going to give themself away has done so. Everybody would go on taking the wrong one for innocent, and there may be no other day. */
+function setRight(m: Mind): Line | null {
+  const wrong = stillWrong(m)
+  if (wrong === null || (wrong.day === m.view.day && tallyOf(m).size === 0) || !chance(m, SETS_RIGHT)) return null
+  const { night, said, real } = wrong
+  return [{ type: 'set_right', night, said, real }, `ไม่มีใครทักเรื่อง ${nameOf(m, said)} เลย หมาป่าคงรู้ทัน บอกไปดีกว่าว่าจริงๆ กัน ${real === m.me ? 'ตัวเอง' : nameOf(m, real)} เผื่อคืนนี้เราไม่รอด`, { move: 'spring', with: null }]
+}
 /** Someone found the wrong name odd. */
 function unmask(m: Mind): Line | null {
   const save = m.view.bodyguard?.save
@@ -1120,6 +1147,8 @@ function reclaim(m: Mind): Line | null {
   }
   if (contested >= MAX_CONTESTS || (m.facts.discredited.has(m.me) && m.view.role !== 'jester')) return null
   if (mine === undefined || rivals.length === 0) return stepForward(m)
+  // Two people who both want to be the jester have said all there is to say in one day.
+  if (mine === 'jester' && m.facts.said.some((s) => s.day < m.view.day && s.speaker === m.me && s.intent.type === 'contest') && rivals.every((id) => m.facts.said[m.facts.held.get(id)!.since]!.day < m.view.day)) return null
   // Someone else being named a wolf is bigger than who holds which role.
   const named = topicsOf(m.facts, m.view.day).find((t) => t.kind === 'wolf_claim' && t.heat >= URGENT)
   if (named && named.subject !== m.me && !rivals.includes(named.by) && !rivals.includes(named.subject) && !weighedIn(m.facts, m.me, named)) return null
@@ -1162,7 +1191,8 @@ function stepForward(m: Mind): Line | null {
 function fakeSave(m: Mind): Line | null {
   if (m.facts.said.some((s) => s.speaker === m.me && s.intent.type === 'claim_guard')) return null
   const quiet = Array.from({ length: m.view.day }, (_, i) => i + 1).findLast((day) => !m.facts.victims.some((v) => v.day === day))
-  const saved = m.others.filter((id) => !stoodAgainst(m, id))
+  // Nobody stands guard over someone they have been after.
+  const saved = m.others.filter((id) => !m.facts.said.some((s) => s.speaker === m.me && s.day > 0 && strikes(s.intent, id)))
   if (quiet === undefined || saved.length === 0 || !chance(m, 0.45)) return null
   const target = pick(m.rng, saved)
   return [{ type: 'claim_guard', night: quiet, target }, `ปั้นเรื่องว่ากัน ${nameOf(m, target)} ไว้ ให้ดูเหมือนบอดี้การ์ดตัวจริง`]
@@ -1179,7 +1209,7 @@ function speech(m: Mind): Line {
   const usual = TALK[m.view.role](m)
   const asked = askedOfMe(m)
   if (asked) return replyTo(m, asked, usual, false)
-  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? faceFriend(m) ?? pressing(m, usual) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? aboutTheSpared(m) ?? nameTheAct(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? usual
+  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? setRight(m) ?? faceFriend(m) ?? pressing(m, usual) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? aboutTheSpared(m) ?? nameTheAct(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? usual
 }
 
 const rivalAmong = (m: Mind, ids: readonly PlayerId[]): PlayerId | null => (m.rival !== null && ids.includes(m.rival.id) ? m.rival.id : null)
@@ -1288,6 +1318,8 @@ function unfooled(m: Mind, line: Line): Line {
 /** Nobody turns on a player they stood up for the same day, unless something new has come out since. */
 function steady(m: Mind, line: Line): Line {
   const [intent] = line
+  const ward = m.facts.held.get(m.me)?.role === 'bodyguard' ? wardOf(m) : null
+  if (ward !== null && (intent.type === 'accuse' || intent.type === 'press') && intent.target === ward) return keepTo(m, `บอกไปแล้วว่ากัน ${nameOf(m, ward)} ไว้ จะมาบอกว่าเป็นหมาป่าไม่ได้`)
   if (intent.type === 'dispute' && intent.role === 'seer' && stanceOn(m.facts, m.me, intent.target, m.view.day) === 'for') return keepTo(m, `วันนี้เพิ่งเชื่อ ${nameOf(m, intent.target)} ไปเอง จะมาบอกว่าปลอมไม่ได้`)
   // Nor does anyone back a seer they called a fake, or a second one while they stand by the first.
   if (intent.type === 'side' && m.facts.held.get(intent.with)?.role === 'seer' && m.facts.held.get(intent.against)?.role === 'seer') {
@@ -1333,7 +1365,8 @@ function answerPlea(m: Mind): Line | null {
 /** The first thing on someone's mind once a friend is gone. */
 function grieve(m: Mind): Line | null {
   const loss = freshLoss(m.facts, m.me, m.view.day)
-  if (!loss) return null
+  // With people voting already, the moment for it has gone.
+  if (!loss || tallyOf(m).size > 0) return null
   const [hot] = topicsOf(m.facts, m.view.day)
   const pressed = hot !== undefined && hot.heat >= URGENT && hot.kind !== 'slipped' && hot.subject !== m.me && !weighedIn(m.facts, m.me, hot)
   if (!chance(m, !pressed ? 0.95 : hot.kind === 'wolf_claim' ? 0.3 : 0.75)) return null
@@ -1480,6 +1513,10 @@ function react(m: Mind): Line | null {
 /** Takes someone at their word for an inspection, or not, and asks whoever has just come out with a role why they said otherwise before. */
 function followUp(m: Mind, { speaker, intent }: Said): Line | null {
   if (sawWolf(m, speaker)) return [{ type: 'accuse', target: speaker, reason: { kind: 'seer_said', by: m.me } }, `${nameOf(m, speaker)} จะอ้างอะไรก็ช่าง เราตรวจมาแล้ว`]
+  const turncoat = intent.type === 'claim_result' && !isWolf(m.view.role) ? reasonsAgainst(m.facts, m.me, speaker).find((r) => r.kind === 'took_their_word') : undefined
+  if (turncoat && !hasBacked(m, speaker) && doneToday(m, (i) => attackedBy(i) === speaker) === 0 && !m.facts.said.some((s) => s.day === m.view.day && 'reason' in s.intent && s.intent.reason.kind === 'took_their_word' && s.intent.target === speaker) && chance(m, 0.7)) {
+    return [{ type: 'question', target: speaker, reason: turncoat }, `${nameOf(m, speaker)} เคยเชื่อผู้หยั่งรู้คนอื่นอยู่เลย แล้วมาบอกว่าตัวเองคือตัวจริง ต้องถาม`]
+  }
   if (intent.type === 'claim_result') return intent.isWolf || intent.target === m.me || !mayBeSeer(m.facts, speaker) ? null : onClearing(m, { subject: intent.target, by: speaker })
   const reason = intent.type === 'claim_role' || intent.type === 'claim_guard' ? reasonsAgainst(m.facts, m.me, speaker).find((r) => r.kind === 'changed_story') : undefined
   return reason ? [{ type: 'question', target: speaker, reason }, `${nameOf(m, speaker)} เพิ่งเปิดบท ไม่ตรงกับที่บอกไว้ตอนแรก ขอถามก่อน`] : null
@@ -2019,7 +2056,7 @@ function argue(m: Mind, closing: boolean): Line {
   if (asked) return replyTo(m, asked, TALK[m.view.role](m), closing)
   const lash = closing ? null : lashOut(m)
   if (lash) return lash
-  const reply = answerPlea(m) ?? closeTrap(m) ?? faceFriend(m) ?? leaveWord(m)
+  const reply = answerPlea(m) ?? closeTrap(m) ?? setRight(m) ?? faceFriend(m) ?? leaveWord(m)
   if (reply) return reply
   const usual = TALK[m.view.role](m)
   const urgent = pressing(m, usual, closing)

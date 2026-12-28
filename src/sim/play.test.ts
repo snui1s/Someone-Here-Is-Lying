@@ -153,6 +153,20 @@ describe('full games', () => {
           case 'odd_save':
             expect(said.some((s) => s.day === reason.day && s.speaker === target && s.intent.type === 'claim_guard' && s.intent.target === reason.whom)).toBe(true)
             break
+          case 'unchecked': {
+            const cleared = said.flatMap((s) => (s.speaker === reason.seer && s.intent.type === 'claim_result' && !s.intent.isWolf ? [s.intent.target] : []))
+            expect(cleared).toContain(event.speaker)
+            expect(cleared).not.toContain(target)
+            break
+          }
+          case 'cleared_by_wolf':
+            expect(past.some((e) => e.type === 'vote' && e.eliminated === reason.wolf && e.wolf)).toBe(true)
+            expect(said.some((s) => s.speaker === reason.wolf && s.intent.type === 'claim_result' && !s.intent.isWolf && s.intent.target === target)).toBe(true)
+            break
+          case 'took_their_word':
+            expect(said.some((s) => s.speaker === reason.seer && claimedIn(s.intent) === 'seer')).toBe(true)
+            expect(said.some((s) => s.speaker === target && s.intent.type === 'claim_result')).toBe(true)
+            break
           case 'left_word':
             expect(has(reason.by, 'bequeath', target, reason.day)).toBe(true)
             break

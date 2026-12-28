@@ -49,6 +49,8 @@ function shiftsOf(intent: SpeechIntent): readonly Shift[] {
       return [[intent.target, intent.isWolf ? 'doubt' : 'trust', intent.isWolf ? 2.4 : 1.4], ...(intent.rival === undefined ? [] : [[intent.rival, 'doubt', 1] as const])]
     case 'claim_guard':
       return [[intent.target, 'trust', 1]]
+    case 'set_right':
+      return [[intent.real, 'trust', 1], [intent.said, 'trust', -1]]
     case 'defend':
       return [[intent.target, 'trust', 1.2]]
     case 'credit':

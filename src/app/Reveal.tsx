@@ -185,7 +185,7 @@ function titleOf({ kind, by, about, beats, ending }: Duel, name: (id: number) =>
   }
 }
 
-function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => string, role: (id: number) => string): string {
+function endingOf({ day, by, about, beats, ending }: Duel, name: (id: number) => string, role: (id: number) => string): string {
   switch (ending.how) {
     case 'sprung': {
       const fate = ending.out ? 'และโดนโหวตออกวันนั้นเลย' : 'แต่วงยังไม่โหวตออก'
@@ -202,6 +202,8 @@ function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => stri
       const reader = beats.find((b) => b.move === 'smell')
       return reader ? `ไม่มีใครหลุด ${name(reader.player)} อ่านออกก่อน` : 'ไม่มีใครหลุด'
     }
+    case 'owned':
+      return ending.day === day ? `ไม่มีใครงับ ${name(by)} เลยเฉลยเองว่าพูดชื่อผิดไว้` : `ไม่มีใครงับ ${name(by)} มาเฉลยเองวันที่ ${ending.day}`
     case 'rescued':
       return ending.out ? `วันนั้น ${name(about!)} ก็ยังโดนโหวตออก` : `วันนั้น ${name(about!)} รอดจากการโหวต`
     case 'blamed':

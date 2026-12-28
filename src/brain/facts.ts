@@ -1,7 +1,7 @@
 import { habitsOf, involves } from './habits.ts'
 import { actsOf } from './cops.ts'
 import { pusherOf } from './lures.ts'
-import { isWolf } from '../engine/game.ts'
+import { isWolf, ROLE_SETS } from '../engine/game.ts'
 import type { ClaimedRole, Loss, PlayerId, PlayerView, PublicGame, Reason, SpeechIntent, Vote } from '../engine/types.ts'
 import { cameToTheRescue, gaveReason, isOldNews, keepsName, madeUpWith, openedOn, startedOn, tookPart } from './record.ts'
 import { peopleIn, putTo } from './thread.ts'
@@ -32,6 +32,8 @@ export const UNIQUE_ROLES: readonly ClaimedRole[] = ['seer', 'bodyguard', 'jeste
 export interface Facts {
   /** The day it is now, also before anyone has said a word. */
   readonly today: number
+  /** How many wolves the game began with. */
+  readonly wolves: number
   /** The friend of everyone who has one. */
   readonly friendOf: ReadonlyMap<PlayerId, PlayerId>
   /** The last day on which someone's own friend turned on them. Hitting back is no turning: whoever began has only themself to blame. */
@@ -170,6 +172,7 @@ function collectFacts(game: PublicGame): Facts {
     today: game.events.at(-1)?.day ?? 0,
     friendOf,
     forsaken,
+    wolves: ROLE_SETS[game.mode].filter(isWolf).length,
     alive: game.players.filter((p) => p.alive).map((p) => p.id),
     said,
     votes,
@@ -614,6 +617,13 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     const pushedBy = pusherOf(facts.said, target, s.day)
     reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: s.intent.about, ...(pushedBy !== null && { pushedBy }) })
   }
+  // A lone wolf has nobody to cover for, and says so of anyone.
+  if (facts.wolves > 1) {
+    const friendly = facts.claims.find((c) => c.target === target && !c.isWolf && facts.caught.has(c.speaker))
+    if (friendly) reasons.push({ kind: 'cleared_by_wolf', wolf: friendly.speaker })
+    const trusted = facts.held.get(target)?.role === 'seer' && target !== provenSeer ? posedAfterBacking(facts.said, target) : null
+    if (trusted !== null) reasons.push({ kind: 'took_their_word', seer: trusted })
+  }
   // With an innocent partner, or over a wolf, there was nothing to it.
   for (const act of actsOf(facts, target)) if (!facts.notWolf.has(act.with) && !wasWolf(act.over)) reasons.push({ kind: 'double_act', ...act })
   // Whoever turned it on a wolf was right to ask.
@@ -753,6 +763,24 @@ export const sideTaken = (reason: Reason): PlayerId | null => (reason.kind === '
  * Every true, public thing `speaker` could say against `target` with a straight face: nothing they
  * did themselves, and nothing that rests on a seer they called a fake today.
  */
+/**
+ * Whom the one seer who was right about `viewer` has not cleared, once so few are left that they might be all
+ * the wolves there are. Null while there are more, or while anyone else may still be the seer: then it
+ * says no more than a guess. `sure` once the wolves have killed that seer or a vote has proved them right,
+ * for hardly any pretender comes to that end.
+ */
+export function uncheckedBy(facts: Facts, viewer: PlayerId, spare = 0): { readonly seer: PlayerId; readonly rest: readonly PlayerId[]; readonly sure: boolean } | null {
+  if (facts.wolves < 2 || facts.held.get(viewer)?.role === 'seer') return null
+  const seers = new Set(facts.standing.flatMap((c) => (c.target === viewer && !c.isWolf && c.speaker !== viewer && mayBeSeer(facts, c.speaker) && !facts.caught.has(c.speaker) ? [c.speaker] : [])))
+  const [seer] = seers
+  if (seer === undefined || seers.size > 1) return null
+  const sure = seer === facts.provenSeer || facts.victims.some((v) => v.victim === seer)
+  if (!sure && contendersFor(facts, seer, 'seer').length > 0) return null
+  const clean = new Set([viewer, seer, ...facts.standing.flatMap((c) => (c.speaker === seer && !c.isWolf ? [c.target] : []))])
+  const rest = facts.alive.filter((id) => !clean.has(id))
+  return rest.length > 0 && rest.length <= facts.wolves - facts.caught.size + spare ? { seer, rest, sure } : null
+}
+
 export function reasonsAgainst(facts: Facts, speaker: PlayerId, target: PlayerId): Reason[] {
   const { today } = facts
   const mine = new Set(faultsOf(facts, speaker).map(misstep))
@@ -776,12 +804,14 @@ export function reasonsAgainst(facts: Facts, speaker: PlayerId, target: PlayerId
   // Nobody blames others for a vote they cast themselves.
   const lost = friend !== undefined && !facts.votes.some((v) => v.voter === speaker && v.target === friend) ? facts.expelled.get(friend) : undefined
   const grudge = lost !== undefined && facts.votes.some((v) => v.day === lost && v.voter === target && v.target === friend)
+  const unchecked = uncheckedBy(facts, speaker)
   /** Nobody complains about an attack they asked for. */
   const provoked = (day: number) => startedOn(facts, speaker, target, day)
   return [
     ...facts.said.flatMap((s): Reason[] => (s.speaker === target && s.intent.type === 'accuse' && s.intent.target === speaker && !provoked(s.day) ? [{ kind: close ? 'betrayed_me' : 'accused_me', day: s.day }] : [])),
     ...facts.claims.flatMap((c): Reason[] => (c.speaker === target && c.target === speaker && c.isWolf && !provoked(c.day) ? [{ kind: close ? 'betrayed_me' : 'accused_me', day: c.day }] : [])),
     ...facts.votes.flatMap((v): Reason[] => (v.voter === target && v.target === speaker && !provoked(v.day) && !facts.votes.some((o) => o.day === v.day && o.voter === speaker && o.target === target) ? [{ kind: close ? 'betrayed_me' : 'voted_me', day: v.day }] : [])),
+    ...(unchecked?.rest.includes(target) && relies(unchecked.seer) ? [{ kind: 'unchecked', seer: unchecked.seer } as const] : []),
     ...(grudge ? [{ kind: 'voted_out_friend', day: lost, friend: friend! } as const] : []),
     ...(grudge ? shared.filter((r) => !(r.kind === 'voted_for' && r.against === friend)) : shared),
   ]
