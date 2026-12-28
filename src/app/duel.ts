@@ -6,19 +6,24 @@ import { isWolf, publicGame } from '../engine/game.ts'
 import type { PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
 import type { PlayedGame } from '../sim/play.ts'
 
-/** One line of a duel, and what was behind it. `press` is the bad cop's part. */
+/**
+ * One line of a duel, and what was behind it. `press` is the bad cop's part. The last five belong to plans that run
+ * overnight: what gave the idea, blaming someone for a death, falling for that, coming back to a word left behind, and turning it on whoever left it.
+ */
 export interface Beat {
   readonly player: PlayerId
-  readonly move: 'set' | 'smell' | 'bite' | 'spring' | 'press'
+  readonly move: 'set' | 'smell' | 'bite' | 'spring' | 'press' | 'spark' | 'push' | 'follow' | 'collect' | 'counter'
   readonly text: string
   readonly thought: string
+  /** When it happened, for a plan that runs overnight. */
+  readonly when?: { readonly day: number; readonly atNight: boolean }
 }
 
 /** A trap from beginning to end. Built from the thoughts behind the game, so nothing of it may be shown before the answer is in. */
 export interface Duel {
   readonly day: number
-  /** A name held back, a name thrown out, a save with the wrong name, or two wolves playing good cop and bad cop. */
-  readonly kind: 'withheld' | 'floated' | 'saved' | 'cops'
+  /** A name held back, a name thrown out, a save with the wrong name, two wolves playing good cop and bad cop, a kill to have someone blamed, or a word left behind. */
+  readonly kind: 'withheld' | 'floated' | 'saved' | 'cops' | 'framed' | 'word'
   readonly by: PlayerId
   /** Whose name was used, if anyone's. */
   readonly about: PlayerId | null
@@ -30,6 +35,10 @@ export interface Duel {
     | { readonly how: 'missed' }
     | { readonly how: 'nobody' }
     | { readonly how: 'rescued'; readonly out: boolean }
+    /** `caught` is a wolf who had pushed the blame and was voted out over it all. */
+    | { readonly how: 'blamed'; readonly victim: PlayerId; readonly out: boolean; readonly caught: PlayerId | null }
+    /** `died` is what became of whoever left the word, null when a vote or the end of the game came first. `out` is what the next vote did to the one they named, null when there was none. */
+    | { readonly how: 'heeded'; readonly died: boolean | null; readonly wolf: boolean; readonly out: boolean | null }
 }
 
 type Speech = Extract<PublicEvent, { type: 'speech' }>
@@ -45,7 +54,7 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
   const wasVotedOut = (id: PlayerId, day: number) => state.events.some((e) => e.type === 'vote' && e.day === day && e.eliminated === id)
 
   return spoken.flatMap((set, at): Duel[] => {
-    if (set.mind.ploy?.move !== 'set') return []
+    if (set.mind.ploy?.move !== 'set' || set.event.intent.type === 'bequeath') return []
     const { day, speaker: by, intent } = set.event
     const kind = kindOf(intent)
     const about = 'target' in intent ? intent.target : null

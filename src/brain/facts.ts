@@ -427,6 +427,7 @@ export function attackedBy(intent: SpeechIntent): PlayerId | null {
     case 'spring':
     case 'unmask':
     case 'float':
+    case 'bequeath':
       return intent.target
     case 'side':
       return intent.against
@@ -603,6 +604,7 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     const death = facts.victims.find((d) => d.victim === s.speaker)
     if (death && !madeUpWith(facts, s.speaker, target)) reasons.push({ kind: 'victim_suspected', day: death.day, victim: death.victim })
   }
+  for (const s of facts.said) if (s.intent.type === 'bequeath' && s.intent.target === target && facts.victims.some((v) => v.victim === s.speaker && v.day === s.day + 1)) reasons.push({ kind: 'left_word', day: s.day, by: s.speaker })
   for (const s of facts.said) if (s.intent.type === 'spring' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: s.intent.about })
   for (const s of facts.said) if (s.intent.type === 'unmask' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: null })
   for (const s of facts.said) if (s.speaker === target && (s.intent.type === 'spring' || s.intent.type === 'unmask') && facts.notWolf.has(s.intent.target)) reasons.push({ kind: 'false_alarm', day: s.day, about: s.intent.target })
@@ -707,6 +709,7 @@ function misstep(reason: Reason): string | null {
     case 'victim_suspected':
       return `${reason.kind}:${reason.victim}`
     case 'seer_said':
+    case 'left_word':
       return `${reason.kind}:${reason.by}`
     default:
       return reason.kind

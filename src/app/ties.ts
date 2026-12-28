@@ -32,6 +32,7 @@ function shiftsOf(intent: SpeechIntent): readonly Shift[] {
     case 'press':
     case 'dispute':
     case 'float':
+    case 'bequeath':
       return [[intent.target, 'doubt', 0.7]]
     case 'contest':
     case 'snap':

@@ -49,6 +49,7 @@ import {
   type Said,
 } from './facts.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
+import { doubtersOfPush, frameLaid, isBlameFor, isTooHandy, pushOn, wordOn, wordSince } from './plans.ts'
 import { isNews, linkOf } from './thread.ts'
 import { isUnheeded, topicsOf, URGENT, voicesAgainst, weighedIn, type Topic } from './topic.ts'
 import { emptyThreat, hasConfessed, jiltedBy, keepsName } from './record.ts'
@@ -132,7 +133,7 @@ function reasonFor(m: Mind, target: PlayerId): Reason {
 }
 
 /** What deserves to be brought up before odd manners do. */
-const WEIGHTY: readonly Reason['kind'][] = ['fake_seer', 'voted_seer', 'voted_with_wolf', 'false_claim', 'late_claim', 'same_role', 'retracted', 'defended_wolf', 'claimed_cub', 'victim_suspected', 'mismatch', 'slipped', 'false_alarm']
+const WEIGHTY: readonly Reason['kind'][] = ['fake_seer', 'voted_seer', 'voted_with_wolf', 'false_claim', 'late_claim', 'same_role', 'retracted', 'defended_wolf', 'claimed_cub', 'victim_suspected', 'left_word', 'mismatch', 'slipped', 'false_alarm']
 
 /** "They went after me" sounds petty next to anything else there is to say. */
 const PETTY: readonly Reason['kind'][] = ['accused_me', 'voted_me']
@@ -145,7 +146,8 @@ function trueToMyWord(m: Mind): Mind {
   return prey.length === 0 ? m : { ...m, others, prey }
 }
 
-function reasonFrom(m: Mind, all: readonly Reason[], target: PlayerId): Reason {
+function reasonFrom(m: Mind, known: readonly Reason[], target: PlayerId): Reason {
+  const all = known.filter((r) => !isOwnWork(m, r))
   // Whoever has seen it with their own eyes needs no other reason.
   if (sawWolf(m, target)) return { kind: 'seer_said', by: m.me }
   const confessed = all.find((r) => (r.kind === 'blurted_wolf' && r.day === m.view.day) || (r.kind === 'claimed_cub' && hasConfessed(m.facts, target)))
@@ -461,7 +463,9 @@ const LAYS_TRAP = { village: 0.2, bold: 0.2, wolf: 0.1, deceit: 0.16 }
 function layTrap(m: Mind): Line | null {
   const { day, role, mode } = m.view
   if (mode === 'easy' || day === 0 || !isSharp(m) || role === 'jester' || hasClaimed(m) || m.facts.alive.length < 5) return null
-  if (lureOn(m.facts, day) !== null || accusedToday(m).length > 0) return null
+  if (lureOn(m.facts, day) !== null || wordOn(m.facts, day) !== null || accusedToday(m).length > 0) return null
+  // One plan at a time, and last night's is still running.
+  if (frameLaid(m.facts, m.view) !== null) return null
   const used = new Set(m.facts.said.flatMap((s) => (s.speaker === m.me && (s.intent.type === 'withhold' || s.intent.type === 'float') ? [s.intent.type] : [])))
   if (used.size > 1) return null
   // A seer who has found one has better things to do, and nobody hears a hint while the table is on fire.
@@ -501,6 +505,125 @@ function closeTrap(m: Mind): Line | null {
   const why = isWolf(m.view.role) ? `${nameOf(m, target)} งับเหยื่อ สวยเลย ชี้ให้ทั้งวงเห็น จะได้ไม่มีใครมองเรา` : `${nameOf(m, target)} งับเหยื่อ ${slip} เฉลยให้ทุกคนเห็น`
   return [{ type: 'spring', target, about: lure.about }, remembering(m, target, why), { move: 'spring', with: target }]
 }
+
+/*
+ * Plans that are laid on one day and collected on the next. What is still running is read back every time from
+ * what was said, from who died, and for a wolf from whom the pack went for.
+ */
+
+/** How often a sharp wolf brings up a death the pack arranged, before anyone has and after. The cunning leave the first word to others, for whoever is first looks eager, until they have spoken this often without anyone thinking of it. */
+const COLLECTS = { first: 0.85, after: 0.35, patience: 2 }
+/** The same reason as anybody would give, with the plan behind it. */
+function collectBlame(m: Mind): Line | null {
+  const frame = isSharp(m) ? frameLaid(m.facts, m.view) : null
+  if (frame === null || frame.onto === m.friend || hasBacked(m, frame.onto) || doneToday(m, (i) => 'reason' in i && isBlameFor(i.reason, frame.victim)) > 0) return null
+  const push = pushOn(m.facts, m.view.day, frame.onto)
+  const isCunning = m.p.wit >= CUNNING
+  const hasWaited = doneToday(m, (i) => i.type !== 'vote') >= COLLECTS.patience
+  if (push === null ? (isCunning && !hasWaited) || !chance(m, COLLECTS.first) : push.by === partnerOf(m) || !chance(m, COLLECTS.after)) return null
+  const [victim, onto] = [nameOf(m, frame.victim), nameOf(m, frame.onto)]
+  const why =
+    push !== null ? (isCunning ? `รออยู่ว่าใครจะพูดเรื่อง ${victim} ก่อน ${nameOf(m, push.by)} พูดให้แล้ว ทีนี้แค่เติมอีกแรง ไม่มีใครว่าเรารีบ` : `${nameOf(m, push.by)} เปิดเรื่อง ${victim} ให้แล้ว เข้าทางเราเลย ช่วยดันให้ถึง ${onto}`)
+    : isCunning ? `รอมาตั้งนาน ไม่มีใครนึกถึงเรื่อง ${victim} กับ ${onto} เลย แกล้งถามขึ้นมาเฉยๆ เดี๋ยวคนอื่นก็ไปต่อเอง`
+    : frame.reason.kind === 'left_word' ? `${victim} สั่งไว้เองว่าให้ดู ${onto} เราเก็บ ${victim} ให้แล้ว เหลือแค่เตือนให้ทุกคนจำได้`
+    : `เก็บ ${victim} ไปเมื่อคืนก็เพื่อแบบนี้ หยิบเรื่องที่เขาจี้ ${onto} ขึ้นมา ให้ทั้งวงหันไปทางนั้น`
+  return [{ type: push === null && isCunning ? 'question' : 'accuse', target: frame.onto, reason: frame.reason }, why, { move: 'spring', with: frame.onto }]
+}
+/** Whether this is the pack's own work and nobody has mentioned it yet. A sharp wolf does so on purpose or not at all. */
+const isOwnWork = (m: Mind, reason: Reason): boolean => {
+  if (reason.kind !== 'victim_suspected' && reason.kind !== 'left_word') return false
+  const frame = isSharp(m) ? frameLaid(m.facts, m.view) : null
+  return frame !== null && isBlameFor(reason, frame.victim) && pushOn(m.facts, m.view.day, frame.onto) === null
+}
+
+/** How often someone sharp says that a death fits too well, and how many of them a day will bother. */
+const SEES_THROUGH = 0.5
+const SEEN_THROUGH = 2
+/** Who would kill somebody to have everyone look their way? The sharp speak up for the one who gets the blame, or wonder who was so quick to hand it out. */
+function doubtBlame(m: Mind): Line | null {
+  const push = pushOn(m.facts, m.view.day)
+  if (push === null || !isSharp(m) || isWolf(m.view.role) || m.view.mode === 'easy' || push.by === m.me || push.onto === m.me || !isAlive(m, push.onto)) return null
+  const doubters = doubtersOfPush(m.facts, m.view.day)
+  if (doubters.length >= SEEN_THROUGH || doubters.includes(m.me) || m.facts.said.length - push.at > STILL_FRESH) return null
+  // An inspection outweighs any reckoning, and so does a role that only I can hold.
+  if (stoodAgainst(m, push.onto) || liesToMe(m, push.onto) || m.score[push.onto]! > 50 || m.facts.claims.some((c) => c.target === push.onto && c.isWolf && mayBeSeer(m.facts, c.speaker))) return null
+  if (!chance(m, SEES_THROUGH)) return null
+  const [victim, onto, by] = [nameOf(m, push.victim), nameOf(m, push.onto), nameOf(m, push.by)]
+  const mayTurn = isTooHandy(m.facts, push, m.view.day) && push.by !== m.friend && isAlive(m, push.by) && !hasBacked(m, push.by) && !hasCleared(m, push.by) && m.score[push.by]! > -50
+  if (mayTurn && m.score[push.by]! > m.score[push.onto]!) {
+    const reason: Reason = { kind: 'quick_to_blame', day: m.view.day, victim: push.victim, against: push.onto }
+    return [{ type: chance(m, 0.5) ? 'question' : 'accuse', target: push.by, reason }, `${victim} ตายแล้วทุกคนต้องมอง ${onto} คนฆ่าก็อยากได้แบบนั้น แล้ว ${by} ก็รีบพูดขึ้นมาคนแรกพอดี`, { move: 'smell', with: push.onto }]
+  }
+  return [{ type: 'defend', target: push.onto, reason: push.reason }, `ถ้า ${onto} เป็นหมาป่า จะฆ่า ${victim} ให้คนมองตัวเองทำไม มีคนจัดฉากให้เรามอง ${onto} มากกว่า`, { move: 'smell', with: push.onto }]
+}
+
+/** How much suspicion a villager needs before they stake their life on it, and how far from the one they suspect the most it may be. */
+const STAKE = { least: 2.2, within: 1 }
+/** How often a sharp player leaves a word behind when the day is nearly over and there is a name for it. */
+const LEAVES_WORD = { village: 0.8, bold: 0.2, wolf: 0.04, deceit: 0.05 }
+/**
+ * "If I die tonight, look at them." From a villager it is a bet: a wolf who has been named that way cannot come for
+ * them without pointing at itself. From a wolf it costs nothing, since it knows that it will wake up tomorrow.
+ */
+function leaveWord(m: Mind): Line | null {
+  const { day, role, mode, phase } = m.view
+  if (mode === 'easy' || day === 0 || phase !== 'vote' || !isSharp(m) || role === 'jester' || m.facts.alive.length < 5) return null
+  // One trap a day, and nobody makes a habit of this. The second to say it would only sound like the first.
+  if (lureOn(m.facts, day) !== null || m.facts.said.some((s) => s.intent.type === 'bequeath')) return null
+  const tally = tallyOf(m)
+  const lead = Math.max(0, ...tally.values())
+  // Neither someone who is about to be voted out nor a name that is will matter tomorrow. A single vote can go unanswered, but nothing else can.
+  if (cornered(m) || unanswered(m.facts, m.me, day).some((s) => s.intent.type !== 'vote')) return null
+  const names = m.prey.filter((id) => id !== m.friend && !hasBacked(m, id) && !hasCleared(m, id) && !sawWolf(m, id) && !m.facts.jesterClaimers.has(id) && (tally.get(id) ?? 0) < Math.max(2, lead) && m.score[id]! > -50)
+  const worst = Math.max(...m.prey.map((id) => m.score[id]!))
+  const target = isWolf(role) ? scapegoat(m, names) : ranked(m.score, names).find((id) => m.score[id]! > Math.max(STAKE.least, worst - STAKE.within))
+  if (target === undefined || !chance(m, isWolf(role) ? LEAVES_WORD.wolf + m.p.deceit * LEAVES_WORD.deceit : LEAVES_WORD.village + m.p.boldness * LEAVES_WORD.bold)) return null
+  const name = nameOf(m, target)
+  const why =
+    isWolf(role) ? `คืนนี้เราไม่ตายอยู่แล้ว พูดแบบนี้ให้ดูเหมือนคนที่หมาป่าอยากเก็บ แถมได้ฝังชื่อ ${name} ไว้ในหัวทุกคน`
+    : m.score[target]! > 50 ? `ตรวจแล้ว ${name} เป็นหมาป่า ถ้าเราตายคืนนี้อย่างน้อยทุกคนก็รู้ว่าต้องไปหาใคร`
+    : m.p.wit >= CUNNING ? `ถ้า ${name} เป็นหมาป่า มันต้องเว้นเรา ถ้าไม่ใช่ หมาป่าตัวจริงคงฆ่าเราแล้วโยนให้ ${name} เช้าพรุ่งนี้ก็รู้`
+    : `ถ้า ${name} เป็นหมาป่า คืนนี้ไม่กล้าแตะเราแน่ เพราะแตะก็เท่ากับชี้ตัวเอง`
+  return [{ type: 'bequeath', target }, why, { move: 'set', with: target }]
+}
+
+/** Whoever left the word died for it, or so it looks. The slow go straight for the name, and the sharp ask who else heard it. */
+function onLeftWord(m: Mind, { subject, by }: Topic): Line | null {
+  const [name, dead] = [nameOf(m, subject), nameOf(m, by)]
+  const reason: Reason = { kind: 'left_word', day: m.view.day - 1, by }
+  // The pack has a plan of its own for this, or a name of its own to keep out of it.
+  if (isWolf(m.view.role) && (isSharp(m) || m.view.pack?.includes(subject))) return null
+  if (m.score[subject]! < -50 || subject === m.friend || hasBacked(m, subject) || doneToday(m, (i) => 'reason' in i && i.reason.kind === 'left_word') > 0) return null
+  if (isSharp(m) && ranked(m.score, m.others)[0] !== subject) return [{ type: 'question', target: subject, reason }, `${dead} พูดดังขนาดนั้น หมาป่าทุกตัวก็ได้ยิน อาจไม่ใช่ ${name} ก็ได้ ขอฟังก่อน`]
+  return [{ type: chance(m, 0.3) ? 'question' : 'accuse', target: subject, reason }, isWolf(m.view.role) ? `${dead} ฝากชื่อ ${name} ไว้พอดี ไม่ใช่พวกเรา ตามน้ำไปเลย` : `${dead} บอกไว้แล้วว่าถ้าตายให้ดู ${name} แล้วก็ตายจริง ต้องเชื่อ ${dead} ก่อน`]
+}
+
+/** How often someone who left a word and lived comes back to it, and how often somebody sharp wonders why they are still here. */
+const COMES_BACK = 0.45
+const WONDERS_AT_WORD = { wolf: 0.3, exposed: 0.5, village: 0.1 }
+/** The one who left the word is still alive, and somebody else is dead. Either the wolves were afraid of where it would point, or there never was any danger. */
+function afterTheWord(m: Mind): Line | null {
+  const word = wordSince(m.facts, m.view.day)
+  if (word === null || word.died || !m.facts.victims.some((v) => v.day === m.view.day)) return null
+  const [by, about] = [nameOf(m, word.by), nameOf(m, word.about)]
+  if (word.by === m.me) {
+    if (doneToday(m, (i) => 'reason' in i && i.reason.kind === 'left_word') > 0 || hasBacked(m, word.about) || !chance(m, COMES_BACK)) return null
+    const why = isWolf(m.view.role) ? `แน่อยู่แล้วว่าไม่ตาย เอามาทวงต่อ ให้ดูเหมือน ${about} ไม่กล้าแตะเรา` : `เมื่อคืนหมาป่าเลี่ยงเราไปเก็บคนอื่น ถ้า ${about} ไม่ใช่พวกมัน มันคงฆ่าเราแล้วโยนให้ ${about} ไปแล้ว`
+    return [{ type: 'accuse', target: word.about, reason: { kind: 'left_word', day: word.day, by: m.me } }, why, { move: 'spring', with: word.about }]
+  }
+  if (!isSharp(m) || m.view.role === 'jester' || m.view.pack?.includes(word.by) || word.by === m.friend || m.score[word.by]! < -50) return null
+  if (hasBacked(m, word.by) || stoodAgainst(m, word.by) || m.facts.said.some((s) => s.day === m.view.day && 'reason' in s.intent && s.intent.reason.kind === 'outlived_word')) return null
+  const isOurs = m.view.pack?.includes(word.about) || (isWolf(m.view.role) && word.about === m.me)
+  if (!chance(m, isOurs ? WONDERS_AT_WORD.exposed : isWolf(m.view.role) ? WONDERS_AT_WORD.wolf : WONDERS_AT_WORD.village)) return null
+  const why =
+    isOurs ? `ถ้าเก็บ ${by} คนก็หันมาหา ${word.about === m.me ? 'เรา' : about} เว้นไว้แล้วถามกลับดีกว่า ว่าทำไมหมาป่าไม่แตะ`
+    : isWolf(m.view.role) ? `เราเว้น ${by} ไว้เอง แต่คนอื่นไม่รู้ ถามให้วงสงสัยว่าทำไมหมาป่าไม่แตะ`
+    : `${by} พูดเหมือนจะตาย แต่หมาป่าเว้นไว้ ถ้า ${by} เป็นหมาป่าเอง จะพูดแบบนั้นก็สบายมาก`
+  return [{ type: chance(m, 0.65) ? 'question' : 'accuse', target: word.by, reason: { kind: 'outlived_word', day: word.day, about: word.about } }, why, { move: 'smell', with: word.by }]
+}
+
+/** What last night has made of the day before. */
+const overnight = (m: Mind): Line | null => collectBlame(m) ?? doubtBlame(m) ?? afterTheWord(m)
 
 /** The talk moves on after this many lines, and nobody comes back to a hint. */
 const STINGS = 7
@@ -913,7 +1036,7 @@ function speech(m: Mind): Line {
   const usual = TALK[m.view.role](m)
   const asked = askedOfMe(m)
   if (asked) return replyTo(m, asked, usual, false)
-  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? faceFriend(m) ?? pressing(m, usual) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? aboutTheSpared(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? usual
+  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? faceFriend(m) ?? pressing(m, usual) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? aboutTheSpared(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? usual
 }
 
 const rivalAmong = (m: Mind, ids: readonly PlayerId[]): PlayerId | null => (m.rival !== null && ids.includes(m.rival.id) ? m.rival.id : null)
@@ -1275,6 +1398,8 @@ function takeUp(m: Mind, topic: Topic): Line | null {
       return onWithheld(m, topic)
     case 'floated':
       return onFloated(m, topic)
+    case 'left_word':
+      return onLeftWord(m, topic)
     case 'attack':
       return onAttack(m, topic)
   }
@@ -1748,7 +1873,7 @@ function argue(m: Mind, closing: boolean): Line {
   if (asked) return replyTo(m, asked, TALK[m.view.role](m), closing)
   const lash = closing ? null : lashOut(m)
   if (lash) return lash
-  const reply = answerPlea(m) ?? closeTrap(m) ?? faceFriend(m)
+  const reply = answerPlea(m) ?? closeTrap(m) ?? faceFriend(m) ?? leaveWord(m)
   if (reply) return reply
   const usual = TALK[m.view.role](m)
   const urgent = pressing(m, usual, closing)
@@ -1757,7 +1882,7 @@ function argue(m: Mind, closing: boolean): Line {
   // Nobody goes back to a quarrel of their own while a fight over a role has not had a word from anyone.
   const isUnsettled = topicsOf(m.facts, m.view.day).some((t) => t.kind === 'same_role' && t.heat >= URGENT && t.subject !== m.me && t.by !== m.me && isUnheeded(m.facts, t))
   // With the votes on the table, the risk comes before any quarrel.
-  const next = (tallyOf(m).size > 0 ? remind(m) : null) ?? (isUnsettled ? joinIn(m) : null) ?? (answer && judgeAnswer(m, answer)) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? playGoodCop(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? disputeClaim(m) ?? takeSide(m)
+  const next = (tallyOf(m).size > 0 ? remind(m) : null) ?? (isUnsettled ? joinIn(m) : null) ?? (answer && judgeAnswer(m, answer)) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? playGoodCop(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? disputeClaim(m) ?? takeSide(m)
   if (next) return next
   if (usual[0].type !== 'remark') return usual
   const [top] = ranked(m.score, m.others)

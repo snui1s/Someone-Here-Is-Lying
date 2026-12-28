@@ -96,6 +96,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
                     <li key={at}>
                       <Avatar id={beat.player} />
                       <div>
+                        {beat.when && <small>{beat.when.atNight ? 'คืนที่' : 'วันที่'} {beat.when.day} </small>}
                         <b>{name(beat.player)}</b> <small>{ROLE_LABEL[reveal.roles[beat.player]!]}</small> <span className="move" data-move={beat.move}>{MOVE_LABEL[beat.move]}</span>
                         <p className="said">{beat.text}</p>
                         <p className="thought">
@@ -165,9 +166,9 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   )
 }
 
-const MOVE_LABEL: Readonly<Record<Beat['move'], string>> = { set: 'วางหมาก', smell: 'อ่านออก', bite: 'หลุด', spring: 'เฉลย', press: 'ตำรวจร้าย' }
+const MOVE_LABEL: Readonly<Record<Beat['move'], string>> = { set: 'วางหมาก', smell: 'อ่านออก', bite: 'หลุด', spring: 'เฉลย', press: 'ตำรวจร้าย', spark: 'ต้นเรื่อง', push: 'โยนความผิด', follow: 'เชื่อตาม', collect: 'ทวงคำพูด', counter: 'ย้อนถาม' }
 
-function titleOf({ kind, by, about, beats }: Duel, name: (id: number) => string): string {
+function titleOf({ kind, by, about, beats, ending }: Duel, name: (id: number) => string): string {
   switch (kind) {
     case 'withheld':
       return `${name(by)} บอกว่ารู้แล้ว แต่ไม่ยอมบอกชื่อ`
@@ -177,6 +178,10 @@ function titleOf({ kind, by, about, beats }: Duel, name: (id: number) => string)
       return `${name(by)} จงใจบอกชื่อคนที่กันไว้ผิด`
     case 'cops':
       return `${name(beats[0]!.player)} บี้ ${name(about!)} ส่วน ${name(by)} แกล้งเข้าช่วย`
+    case 'framed':
+      return `หมาป่าฆ่า ${ending.how === 'blamed' ? name(ending.victim) : ''} เพื่อให้ทุกคนหันไปมอง ${name(about!)}`
+    case 'word':
+      return `${name(by)} ฝากไว้ว่า ถ้าตายคืนนี้ให้ดู ${name(about!)}`
   }
 }
 
@@ -194,6 +199,15 @@ function endingOf({ by, about, beats, ending }: Duel, name: (id: number) => stri
     }
     case 'rescued':
       return ending.out ? `วันนั้น ${name(about!)} ก็ยังโดนโหวตออก` : `วันนั้น ${name(about!)} รอดจากการโหวต`
+    case 'blamed':
+      if (ending.out) return `แผนสำเร็จ ${name(about!)} โดนโหวตออกวันนั้น ทั้งที่เป็น${role(about!)}`
+      return ending.caught === null ? `วันนั้น ${name(about!)} รอดจากการโหวต แผนไม่สำเร็จ` : `แผนย้อนเข้าตัว คนที่โดนโหวตออกกลับเป็น ${name(ending.caught)}`
+    case 'heeded': {
+      const truth = ending.wolf ? `${name(about!)} เป็น${role(about!)}จริง` : `${name(about!)} ไม่ใช่หมาป่า แต่เป็น${role(about!)}`
+      if (ending.died === null) return `คำพูดนี้ไม่ทันได้ใช้ ${truth}`
+      const fate = ending.out === null ? 'เกมจบก่อนโหวตวันต่อมา' : ending.out ? 'และโดนโหวตออกวันต่อมา' : 'แต่ไม่ได้โดนโหวตออกวันต่อมา'
+      return `${name(by)} ${ending.died ? 'ตายจริงในคืนนั้น' : 'รอดมาได้'} ${truth} ${fate}`
+    }
   }
 }
 
