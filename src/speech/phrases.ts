@@ -50,6 +50,9 @@ export const suits = (phrase: string, speaker: PlayerId): boolean => homes.get(p
 
 /** What someone noticed about {t}. Reads well with a name, "เขา" or "you" in that place. */
 export const NOTICED: Readonly<Record<Exclude<Kind, 'seer_said'>, Phrases>> = {
+  victim_voted: ['{on}{x}เพิ่งโหวต{t} แล้ว{night}ก็โดนฆ่า', '{x}โหวต{t}ไป {night}ก็ไม่รอด', 'คนสุดท้ายที่{x}โหวตก่อนตายคือ{t}', '{t}โดน{x}โหวต แล้ว{night}{x}ก็ตาย', '{t}เพิ่งได้โหวตจาก{x} แล้ว{x}ก็ไม่รอด'],
+  hunted: ['{x}ไล่กัด{t}มาตลอด พวกเดียวกันเขาไม่ทำกันหรอก', 'ถ้า{t}เป็นพวก{x} แล้ว{x}จะมาเล่นงาน{t}ทำไม?', '{x}ที่เป็นหมาป่าเคยจ้องเล่นงาน{t} แปลว่าคนละพวก', '{t}โดน{x}ไล่กัดมาก่อน ไม่น่าใช่พวกเดียวกัน', '{t}เคยโดน{x}จ้องเล่นงาน หมาป่าไม่กัดกันเองหรอก'],
+  convinced: ['ที่{x}ต่อเรื่องให้ดูมันลงตัวหมด', 'ฟัง{x}ไล่ให้ฟังแล้วเถียงไม่ออก', 'เรื่องที่{x}เอามาต่อกันมันชัดเกินไป', '{me}เชื่อที่{x}ปะติดปะต่อให้ฟัง'],
   gut: [
     'บอกไม่ถูกเหมือนกัน แต่{t}แปลกๆ', 'ไม่มีหลักฐานหรอก แต่{t}ดูแปลกๆ', 'เซนส์ล้วนๆ เลย แต่{t}ดูมีอะไรปิดอยู่', 'แค่รู้สึกเฉยๆ ว่า{t}มีอะไรแปลกๆ',
     'ไม่มีเหตุผลหรอก แค่ดู{t}แล้วมันทะแม่งๆ', '{t}ดูแปลกๆ แต่ยังอธิบายไม่ถูก', 'ตะหงิดๆ กับ{t}มาสักพักแล้ว แต่ยังไม่มีหลักฐาน', 'เห็น{t}แล้วไม่ค่อยสบายใจ บอกไม่ถูก',
@@ -231,6 +234,9 @@ export const I_CHECKED: Phrases = ['{me}ตรวจ{t}มากับมือ 
  * well with a name, "เขา" or "you" in the place of {t}, and it is never a question.
  */
 export const POINT: Readonly<Record<Kind, Phrases>> = {
+  victim_voted: ['{x}โหวต{t}แล้วก็ตาย', 'คนที่โหวต{t}ตายไปแล้ว', '{x}ลง{t}ไป แล้วก็โดนเก็บคืนนั้น', '{t}โดน{x}โหวต คืนนั้น{x}ก็ตาย'],
+  hunted: ['{x}เคยไล่กัด{t}', '{t}โดน{x}เล่นงานมาก่อน', '{t}เคยโดน{x}จ้องอยู่'],
+  convinced: ['เรื่องที่{x}ต่อไว้ยังไม่มีใครค้านได้', 'ที่{x}ไล่มามันลงตัว'],
   gut: ['{t}ยังดูแปลกอยู่ดี', '{t}ยังทะแม่งๆ อยู่', '{me}ยังไม่ไว้ใจ{t}อยู่ดี'],
   quiet: ['{t}ยังไม่กล้าชี้ใครสักคน', '{t}พูดกลางๆ มาทั้งวัน'],
   voted_for: ['{t}โหวต{x}แล้วก็ผิดตัว', '{t}ลง{x}ไป สรุปไม่ใช่หมาป่า'],
@@ -304,6 +310,9 @@ export const ASK_ONCE_MORE: Phrases = ['ถามอีกที', 'ยังไ
 
 /** What the reason was about, for whoever it is held against to take up without owning up to anything. {me} is whoever brought it up. */
 export const TOPIC: Readonly<Record<Kind, Phrases>> = {
+  victim_voted: ['ที่{x}โหวตแล้วตาย', 'เรื่องโหวตของ{x}'],
+  hunted: ['เรื่อง{x}', 'ที่{x}เคยเล่นงาน'],
+  convinced: ['ที่{x}ต่อเรื่องไว้', 'เรื่องที่{x}ไล่มา'],
   gut: ['ที่ว่าแปลก', 'ที่ว่ามีพิรุธ'],
   quiet: ['ที่ยังไม่ชี้ใคร', 'ที่ไม่ได้บอกว่าสงสัยใคร'],
   voted_for: ['ที่โหวต{x}', 'ที่ไปลง{x}', 'ที่โหวตผิดตัว'],
@@ -453,10 +462,11 @@ export const ASK_NEXT: Readonly<Record<Asked, Phrases>> = {
 }
 /** For what others did or said, where asking for a motive makes no sense. */
 export const ASK_ANSWER: Phrases = ['ว่าไง?', 'มีอะไรจะบอกไหม?', 'จะว่ายังไง?', 'อธิบายหน่อยได้ไหม?', 'จะพูดอะไรหน่อยไหม?', 'พูดอะไรหน่อย', 'จะให้คิดยังไง?', ...byPlayer(own.ASK_ANSWER)]
-export const NOT_THEIR_DOING: readonly Kind[] = ['seer_said', 'crowd', 'friend_doubts', 'victim_suspected', 'same_role', 'friend_was_wolf', 'false_claim', 'false_alarm', 'fake_seer', 'cleared', 'no_death', 'still_alive', 'left_word', 'meant_you', 'double_act', 'unchecked', 'cleared_by_wolf']
+export const NOT_THEIR_DOING: readonly Kind[] = ['seer_said', 'crowd', 'friend_doubts', 'victim_suspected', 'same_role', 'friend_was_wolf', 'false_claim', 'false_alarm', 'fake_seer', 'cleared', 'no_death', 'still_alive', 'left_word', 'meant_you', 'double_act', 'unchecked', 'cleared_by_wolf', 'victim_voted', 'hunted', 'convinced']
 export const ASK_WHY: Phrases = ['เพราะอะไร?', 'คิดอะไรอยู่?', 'อธิบายหน่อยได้ไหม?', 'มีอะไรจะบอกไหม?', 'ยังไงกันแน่?', 'ว่าไง?', 'ขอเหตุผลหน่อย', 'มีเหตุผลอะไรไหม?', 'จะให้คิดยังไง?', ...byPlayer(own.ASK_WHY)]
 /** The same without the build-up, for whatever fits into one breath. */
 export const ASK_SHORT: Readonly<Partial<Record<Kind, Phrases>>> = {
+  victim_voted: ['{T} {x}เพิ่งโหวต{you}แล้วก็ตาย คิดว่ายังไง?', '{T} ทำไมคนที่เพิ่งโหวต{you}ถึงตาย?'],
   odd_save: ['{T} แน่ใจเหรอว่าเป็น{x}?', '{T} หมาป่าจะไปตี{x}ทำไม?', '{T} กัน{x}จริงเหรอ?'],
   unchecked: ['{T} มีใครรับรอง{you}ได้บ้าง?', '{T} ทำไม{x}ยังไม่เคยพูดถึง{you}เลย?'],
   cleared_by_wolf: ['{T} ทำไมหมาป่าอย่าง{x}ถึงรับรอง{you}?', '{T} {x}รับรอง{you}ไว้ จะว่าไง?'],
@@ -556,6 +566,9 @@ export const ANSWER_BRIEF: Readonly<Partial<Record<Kind, Phrases>>> = {
 }
 /** Answers to the very thing that was held against the speaker. */
 export const ANSWER: Readonly<Record<Kind, Phrases>> = {
+  victim_voted: ['{x}โหวต{me}คนเดียวซะที่ไหน', 'หมาป่าเลือกฆ่า{x}ให้คนมามอง{me}ไง.', '{me}จะฆ่าคนที่เพิ่งโหวต{me}ให้โดนสงสัยทำไม?'],
+  hunted: ['ก็{x}เล่นงาน{me}จริงๆ', '{x}จ้อง{me}มาตั้งแต่ต้น'],
+  convinced: ['{x}ต่อเรื่องเก่ง แต่ต่อผิดคน', 'เรื่องที่{x}ไล่มาเป็นเรื่องบังเอิญทั้งนั้น'],
   gut: [
     'แล้วหลักฐานล่ะ?', 'แค่รู้สึกก็มาว่ากันแล้วเหรอ?', '{me}ไม่ใช่หมาป่า ไปหาเหตุผลดีๆ มาก่อน', 'เซนส์{you}พลาดแล้ว ไม่ใช่{me}', 'แปลกตรงไหน ว่ามาเลย', 'มีแค่เซนส์เองเหรอ?',
     'ไม่มีหลักฐานแล้วจะมาว่า{me}ทำไม?', 'จะเอาความรู้สึกมาตัดสินกันเหรอ?', 'เดาแบบนี้ใครก็โดนได้',
@@ -962,6 +975,17 @@ export const UNMASK: Phrases = [
   'ที่บอกว่า{x}น่ะ {me}โกหก คนที่กันไว้คือ{y} {T}ทักเหมือนรู้อยู่แล้วเลยนะ.', 'เมื่อคืน{me}กัน{y} ไม่ใช่{x} มีแต่คนตีเท่านั้นแหละที่จะทักแบบ{T}',
 ]
 /** Named {x} on purpose, and nobody took it up. It was {y}. */
+/** Piecing several things about {T} into one story: how it begins, what joins the second and the third thing to the first, and what it comes to. */
+export const STORY = {
+  open: byPlayer(own.STORY_OPEN),
+  /** Once {w}, who has turned out to be a wolf, had let it slip that there was more than one. */
+  partner: ['{w}หลุดปากไว้ว่ามีพวก ลองหาอีกตัวกัน', 'จำที่{w}หลุดไว้ได้ไหม มันมีพวก งั้นมาดูกัน', '{w}พูดเองว่าไม่ได้มาคนเดียว อีกตัวน่าจะคนนี้'],
+  second: ['แล้ว{link}', 'แถม{link}', 'ไม่ใช่แค่นั้น {link}', 'พอมาดูอีกที {link}'],
+  third: ['ปิดท้ายด้วย{third}', 'ยังไม่นับที่{third}', 'แล้วก็อย่าลืมว่า{third}'],
+  close: [...byPlayer(own.STORY_CLOSE), 'ทุกอย่างชี้ไปที่{T}', 'บังเอิญทุกเรื่องเลยเหรอ?'],
+} as const satisfies Record<string, Phrases>
+/** What someone says first when a whole story was told against them. */
+export const STORY_ANSWER: Phrases = byPlayer(own.STORY_ANSWER)
 export const SET_RIGHT: Phrases = [
   'ที่บอกว่ากัน{x}ไว้ {me}พูดผิดไว้ลองใจ จริงๆ กัน{y}', 'ไม่มีใครทักเลยแฮะ งั้นบอกก็ได้ คนที่{me}กันไว้คือ{y} ไม่ใช่{x}', 'ขอแก้เรื่องเดียว {night}{me}กัน{y} ที่พูดชื่อ{x}เพราะอยากดูว่าใครจะทัก',
   'เรื่อง{x} {me}แกล้งพูดผิดไว้เอง คนที่รอดเพราะ{me}จริงๆ คือ{y}', 'รอดูตั้งนานว่าใครจะทักเรื่อง{x} ไม่มีเลย จริงๆ {me}กัน{y}ไว้ต่างหาก', 'จำใหม่ด้วยนะ {night}{me}กัน{y} ชื่อ{x}แค่เอาไว้ล่อ',
@@ -1095,6 +1119,7 @@ export const PRESS_DOUBT: Phrases = [
 ]
 /** What is wrong with any answer {you} could have given about this. Fits every line in ANSWER of the same kind. */
 export const PRESS_BACK: Readonly<Partial<Record<Kind, Phrases>>> = {
+  victim_voted: ['แต่คนที่{x}โหวตก่อนตายก็คือ{you}', 'หมาป่าไม่ได้สุ่มฆ่าหรอกนะ.'],
   odd_save: ['ก็มันฟังดูแปลกจริงๆ', 'หมาป่าไม่เลือกแบบนั้นหรอก'],
   unchecked: ['คนอื่นตัดออกได้หมดแล้วนะ.', 'งั้นช่วยบอกหน่อยว่าควรเป็นใคร?'],
   cleared_by_wolf: ['ในวงมีตั้งหลายคน ทำไมต้องเลือก{you}?', 'หมาป่าไม่รับรองใครฟรีๆ หรอก'],

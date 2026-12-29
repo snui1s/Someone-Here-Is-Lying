@@ -30,7 +30,7 @@ const NERVOUS: Reason = { kind: 'nervous', day: 1 }
 const makes = (kind: Reason['kind']) => (i: SpeechIntent) => (i.type === 'accuse' || i.type === 'question') && i.target === D && i.reason.kind === kind
 
 describe('a point two people have made', () => {
-  // Game 7: eight versions of "ใบเตยออกตัวแทนตะวันเพราะเป็นเพื่อน" in one day.
+  // Game 7: eight versions of "พลอยออกตัวแทนตะวันเพราะเป็นเพื่อน" in one day.
   const jumpy = () => talk(morning(), [[D, { type: 'deny', accuser: null }]])
   const twice = () => talk(jumpy(), [[A, accuse(D, NERVOUS)], [B, accuse(D, NERVOUS)]])
   const thrice = () => talk(twice(), [[GUARD, accuse(D, NERVOUS)], [D, { type: 'deny', accuser: A, also: [B, GUARD] }], [SEER, accuse(A, { kind: 'gut' })]])

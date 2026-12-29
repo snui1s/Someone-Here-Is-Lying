@@ -17,7 +17,7 @@ import type {
   Winner,
 } from './types.ts'
 
-export const NAMES = ['ต้นกล้า', 'มะลิ', 'ภูผา', 'ใบเตย', 'ขุนเขา', 'ฟ้าใส', 'สายลม', 'น้ำหวาน', 'ตะวัน', 'ข้าวหอม'] as const
+export const NAMES = ['ต้นกล้า', 'มะลิ', 'แบงค์', 'พลอย', 'กวิน', 'ฟ้าใส', 'อาร์ม', 'น้ำหวาน', 'ตะวัน', 'สมศรี'] as const
 
 const villagers = (n: number) => Array<Role>(n).fill('villager')
 export const ROLE_SETS: Record<Mode, readonly Role[]> = {

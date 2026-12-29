@@ -4,8 +4,8 @@ import type { Phrases } from './phrases.ts'
  * What only one of them would say, for the moments that come up most: one list for each player, in the
  * order of their names. They follow the rules in phrases.ts, and say no more than the phrases next to them there.
  *
- * ต้นกล้า polite and unsure, มะลิ the youngest, ภูผา short, ใบเตย playful and always eating, ขุนเขา keeps
- * notes, ฟ้าใส loud, สายลม lazy, น้ำหวาน sees a play in everything, ตะวัน a game, ข้าวหอม is everyone's aunt.
+ * ต้นกล้า polite and unsure, มะลิ the youngest, แบงค์ short, พลอย playful and always eating, กวิน keeps
+ * notes, ฟ้าใส loud, อาร์ม lazy, น้ำหวาน sees a play in everything, ตะวัน a game, สมศรี is everyone's aunt.
  */
 type ByPlayer = readonly [Phrases, Phrases, Phrases, Phrases, Phrases, Phrases, Phrases, Phrases, Phrases, Phrases]
 
@@ -167,4 +167,18 @@ export const SUSPECT: ByPlayer = [
 ]
 export const CLAIM_MORE: ByPlayer = [
   ['{me}มีผลตรวจมาเพิ่ม'], ['{me}ตรวจมาอีกคนแล้ว'], ['ผลต่อไป'], ['ผลตรวจมาเสิร์ฟเพิ่มแล้ว'], ['ผลตรวจบรรทัดถัดไป'], ['ผลใหม่มาแล้วๆ'], ['มีผลอีกคน ฟังไว้ละกัน'], ['ผลตรวจตอนต่อไปมาแล้ว'], ['ได้มาอีกแต้ม'], ['{me}ตรวจมาให้อีกคน'],
+]
+/** Before several things about one player are pieced together. */
+export const STORY_OPEN: ByPlayer = [
+  ['{me}ลองเอาเรื่องมาต่อกันดูแล้ว'], ['{me}เพิ่งนึกออก ลองฟัง{me}นะ'], ['ฟัง'], ['{me}ต่อจิ๊กซอว์เสร็จแล้ว'], ['ขอเรียงตามที่จดไว้'],
+  ['ทุกคนนน {me}คิดออกแล้ว'], ['นอนคิดเล่นๆ แล้วมันต่อกันได้'], ['ละครเรื่องนี้{me}ดูออกแล้ว'], ['{me}อ่านเกมออกแล้ว ฟังดีๆ'], ['{me}นั่งเงียบๆ แต่จำหมดนะ.'],
+]
+/** What it all comes to. */
+export const STORY_CLOSE: ByPlayer = [
+  ['{me}ว่าไม่น่าบังเอิญแล้ว'], ['{me}ขนลุกเลย'], ['จบ {T}'], ['ภาพเต็มๆ คือ{T}'], ['สรุปได้ชื่อเดียว {T}'],
+  ['ชัดมากกก {T}'], ['มันก็ลงที่{T}'], ['ตัวร้ายคือ{T}'], ['รุกฆาต{T}'], ['ป้าว่าเป็น{T}นะลูก.'],
+]
+export const STORY_ANSWER: ByPlayer = [
+  ['เรื่องพวกนั้นไม่เกี่ยวกันเลย'], ['พูดเหมือนนิทานเลย'], ['จับแพะชนแกะ'], ['ต่อจิ๊กซอว์ผิดชิ้นแล้ว'], ['แต่ละข้อจริง แต่ข้อสรุปผิด'],
+  ['แต่งซะเป็นเรื่องเลย'], ['คิดได้ไงเนี่ย.'], ['เขียนบทเก่งนะ แต่ตัวร้ายผิดคน'], ['อ่านเกมเก่ง แต่อ่านผิดคน'], ['ฟังเพลินดี แต่ไม่ใช่{me}'],
 ]

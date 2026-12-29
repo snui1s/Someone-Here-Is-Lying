@@ -48,6 +48,8 @@ const FRAMES = 3.4
  * slow want to shut them up. When it is not, the sharp could not ask for more.
  */
 const WORD = { deters: 6, silences: 3.5, blames: 1.6 }
+/** Whom the victim voted for last is the first thing a clear head looks at. The sharp leave those who voted for the pack, and like those who voted for somebody else. */
+const LAST_VOTE = { ours: 1.4, theirs: 0.6 }
 /** Counted out loud what the votes and deaths add up to. A sharp wolf wants nobody at the table who can count. */
 const THINKER = 1.6
 /** How often a sharp wolf leaves a seer who has just spoken up for the next night. The cunning know that a clever bodyguard expects it. */
@@ -81,11 +83,20 @@ function worthOf(facts: Facts, { view, personality, rng }: Hunter, score: Suspic
     (clearedByProven(facts, id) !== null ? CLEARED : 0) +
     Math.max(hunts, rival ? 1 : 0) * (ON_OUR_TRAIL - (view.mode === 'easy' || wit < SHARP ? wit : wordsFail(facts, pack, id, yesterday) ? 0 : 1) * TOO_OBVIOUS) +
     (frameOf(facts, view, id) !== null ? FRAMES * Math.max(0, wit - 0.5) * 2 : 0) +
+    (view.mode === 'easy' ? 0 : voteWorth(facts, pack, id, yesterday) * Math.max(0, wit - 0.4) * 1.6) +
     wordWorth(facts, view, wit, id) -
     (id === facts.friendOf.get(view.self) ? FRIEND : 0) -
     (targetsOf(facts, view.self, yesterday).includes(id) ? POINTED_AT * wit * 2 : 0) +
     rng() * WHIM * (1.5 - wit)
   )
+}
+
+/** What killing this one tonight would make people think of whoever got their vote. */
+function voteWorth(facts: Facts, pack: readonly PlayerId[], id: PlayerId, day: number): number {
+  const target = facts.votes.find((v) => v.day === day && v.voter === id)?.target
+  if (target === undefined || !facts.alive.includes(target)) return 0
+  // Once the table believes them anyway, there is nothing left to hide.
+  return pack.includes(target) ? (wordsFail(facts, pack, id, day) ? 0 : -LAST_VOTE.ours) : facts.jesterClaimers.has(target) ? 0 : LAST_VOTE.theirs
 }
 
 /** The wolves this one went after on that day, in words or with a vote. */

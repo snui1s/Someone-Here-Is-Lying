@@ -615,6 +615,10 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     const hasCleared = facts.standing.some((c) => c.speaker === s.speaker && c.target === target && !c.isWolf && facts.said.findLastIndex((x) => x.speaker === c.speaker && x.intent.type === 'claim_result' && x.intent.target === target) > facts.said.indexOf(s))
     if (death && !hasCleared && !madeUpWith(facts, s.speaker, target)) reasons.push({ kind: 'victim_suspected', day: death.day, victim: death.victim })
   }
+  for (const { victim, day } of facts.victims) {
+    const isAfter = facts.votes.some((v) => v.voter === victim && v.day === day - 1 && v.target === target)
+    if (isAfter && !reasons.some((r) => r.kind === 'victim_suspected' && r.victim === victim)) reasons.push({ kind: 'victim_voted', day, victim })
+  }
   for (const s of facts.said) if (s.intent.type === 'bequeath' && s.intent.target === target && facts.victims.some((v) => v.victim === s.speaker && v.day === s.day + 1)) reasons.push({ kind: 'left_word', day: s.day, by: s.speaker })
   for (const s of facts.said) if (s.intent.type === 'spring' && s.intent.target === target && !wasWolf(s.speaker)) {
     const pushedBy = pusherOf(facts.said, target, s.day)
@@ -714,6 +718,18 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   return reasons
 }
 
+/** The wolf, voted out since, who had been after `id` with something to say against them. Null when there was none, or when only a guess lay behind it. */
+export function hunterOf(facts: Facts, id: PlayerId): PlayerId | null {
+  const hunt = facts.said.find(
+    ({ speaker, intent }) => facts.caught.has(speaker) && (intent.type === 'accuse' || intent.type === 'press' || intent.type === 'question') && intent.target === id && intent.reason.kind !== 'gut',
+  )
+  return hunt?.speaker ?? null
+}
+
+/** The story somebody else pieced together against `target` on that day, the latest first. */
+export const casesAgainst = (facts: Facts, target: PlayerId, day: number): readonly PlayerId[] =>
+  facts.said.flatMap((s) => (s.day === day && s.intent.type === 'accuse' && s.intent.target === target && s.intent.links ? [s.speaker] : [])).reverse()
+
 /** Two reasons with the same key describe the same misstep. Null for what only one player can be guilty of. */
 function misstep(reason: Reason): string | null {
   switch (reason.kind) {
@@ -734,6 +750,7 @@ function misstep(reason: Reason): string | null {
     case 'voted_with_wolf':
       return `${reason.kind}:${reason.wolf}`
     case 'victim_suspected':
+    case 'victim_voted':
       return `${reason.kind}:${reason.victim}`
     case 'seer_said':
     case 'left_word':

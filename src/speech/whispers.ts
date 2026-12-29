@@ -116,8 +116,9 @@ export class WhisperWriter {
 
     // Who writes first is a coin toss every night, so the order says nothing either.
     const [a, b] = this.rng() < 0.5 ? [wishes[0]!, wishes[1]!] : [wishes[1]!, wishes[0]!]
-    say(a.by, day === 1 && this.rng() < 0.5 ? FIRST_NIGHT : OPEN)
     const [mine, theirs] = [a.choices[0]!, b.choices[0]!]
+    // Whoever has a name to put forward lets the other one start.
+    say(theirs === target && mine !== theirs ? b.by : a.by, day === 1 && this.rng() < 0.5 ? FIRST_NIGHT : OPEN)
     if (mine === theirs) {
       want(b.by, target)
       const other = a.choices[1]
@@ -139,7 +140,7 @@ export class WhisperWriter {
       }
       say(b.by, YES, target)
     }
-    say(this.rng() < 0.5 ? a.by : b.by, CLOSE)
+    say(chat.at(-1)!.by === a.by ? b.by : a.by, CLOSE)
     return chat
   }
 

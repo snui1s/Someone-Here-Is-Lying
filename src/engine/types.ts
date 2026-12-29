@@ -22,6 +22,12 @@ export type Reason =
   | { readonly kind: 'voted_me'; readonly day: number }
   | { readonly kind: 'accused_me'; readonly day: number }
   | { readonly kind: 'victim_suspected'; readonly day: number; readonly victim: PlayerId }
+  /** The last vote of `victim` went to them, and the wolves killed `victim` that very night. */
+  | { readonly kind: 'victim_voted'; readonly day: number; readonly victim: PlayerId }
+  /** For them: `wolf` had been after them before a vote showed what `wolf` was. The pack seldom bites its own. */
+  | { readonly kind: 'hunted'; readonly wolf: PlayerId }
+  /** Whoever votes was won over by what `by` had pieced together that day. */
+  | { readonly kind: 'convinced'; readonly by: PlayerId }
   | { readonly kind: 'mismatch'; readonly day: number; readonly said: PlayerId; readonly voted: PlayerId }
   | { readonly kind: 'no_reason'; readonly day: number; readonly against: PlayerId }
   | { readonly kind: 'followed'; readonly day: number; readonly against: PlayerId }
@@ -135,7 +141,8 @@ export type SpeechIntent =
   /** Before the first night. Null keeps the role to oneself. */
   | { readonly type: 'introduce'; readonly role: ClaimedRole | null }
   /** `betrays` marks an attack on the speaker's own friend. `answers` is whoever had just asked what the speaker thinks. */
-  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true; readonly answers?: PlayerId }
+  /** `links` are further facts about the same player, pieced together with the reason into one story. */
+  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true; readonly answers?: PlayerId; readonly links?: readonly Reason[] }
   | { readonly type: 'question'; readonly target: PlayerId; readonly reason: Reason }
   | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
   /**

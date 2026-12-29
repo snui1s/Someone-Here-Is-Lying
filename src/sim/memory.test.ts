@@ -46,7 +46,7 @@ const defend = (target: PlayerId): SpeechIntent => ({ type: 'defend', target, re
 const stand = (intent: SpeechIntent, id: PlayerId) => strikes(intent, id) && !isMild(intent)
 
 describe('who went after someone first', () => {
-  // Game 4 of the read-through: มะลิ was the first to challenge ใบเตย, and the whole table told her the next day that she had only gone along.
+  // Game 4 of the read-through: มะลิ was the first to challenge พลอย, and the whole table told her the next day that she had only gone along.
   const pointed = ask(D, { kind: 'no_reason', day: 1, against: C })
   const crowd = [[B, accuse(D)], [C, accuse(D)], [A, accuse(D)]] as const
 
@@ -105,7 +105,7 @@ describe('what somebody really said', () => {
   })
 
   it('a reason given later in the day is a reason', () => {
-    // Game 3: สายลม had a hunch about ฟ้าใส, then voted for her because she had changed her story.
+    // Game 3: อาร์ม had a hunch about ฟ้าใส, then voted for her because she had changed her story.
     const hunch = talk(morning(), [A, accuse(D)])
     expect(kindsAgainst(hunch, B, A)).toContain('no_reason')
     expect(kindsAgainst(talk(hunch, [A, accuse(D, { kind: 'dodged', day: 1 })]), B, A)).not.toContain('no_reason')
@@ -118,7 +118,7 @@ describe('what somebody really said', () => {
   })
 
   it('whoever has given the name they kept is not asked for it', () => {
-    // Game 3: มะลิ had named ตะวัน three lines before ใบเตย asked her to come out with the name.
+    // Game 3: มะลิ had named ตะวัน three lines before พลอย asked her to come out with the name.
     const dares = (s: GameState) => lines(s, B).some((i) => i.type === 'question' && i.target === A && i.reason.kind === 'withheld')
     const kept = talk(morning(), [A, { type: 'withhold' }], [C, { type: 'remark' }])
     expect(dares(kept)).toBe(true)
@@ -216,7 +216,7 @@ const claimRole = (role: 'villager' | 'bodyguard'): SpeechIntent => ({ type: 'cl
 const vote = (target: PlayerId, reason: Reason): SpeechIntent => ({ type: 'vote', target, reason, from: null })
 
 describe('a result that was taken back', () => {
-  // Chat 6: ขุนเขา owned up to being a plain villager, and the table went on arguing with what he had "seen".
+  // Chat 6: กวิน owned up to being a plain villager, and the table went on arguing with what he had "seen".
   const s = talk(morning(), [A, result(B)], [C, accuse(B)], [A, claimRole('villager')])
 
   it('is no longer on the table', () => {
@@ -256,7 +256,7 @@ describe('a result that was taken back', () => {
 })
 
 describe('a vote for someone who left some other way', () => {
-  // Chat 4: ภูผา was told he had helped to vote out สายลม, who died at night.
+  // Chat 4: แบงค์ was told he had helped to vote out อาร์ม, who died at night.
   const s = nextMorning(morning(), JESTER, { [A]: JESTER })
   const out = (name: string) => new RegExp(`ทำให้${name}ออก|ช่วยโหวต${name}|โหวต${name}[^ ]*ออก`)
 
@@ -290,6 +290,12 @@ describe('one role claimed by two', () => {
 
   it('is left alone once two others have said so', () => {
     expect(lines(s, SEER).filter(makesIt)).toEqual([])
+  })
+
+  it('is no moment to call on the seer to come forward', () => {
+    const invites = (state: GameState) => render(state, SEER, { type: 'remark', note: 'cub_gone' }).filter((line) => line.includes('เปิดตัว'))
+    expect(invites(morning()).length).toBeGreaterThan(0)
+    expect(invites(talk(morning(), [A, { type: 'introduce', role: 'seer' }], [B, { type: 'introduce', role: 'seer' }]))).toEqual([])
   })
 
   /** Lines in the talk that say it again after two bystanders have, and votes that still spell it out. */

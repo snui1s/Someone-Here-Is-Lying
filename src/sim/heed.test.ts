@@ -146,7 +146,7 @@ describe('a friend who votes against a friend', () => {
   const voted = () => talk(endDiscussion(talk(morning(friends), [[C, accuse(A)], [A, { type: 'deny', accuser: C }]])), [[C, vote(A)], [B, vote(A)], [D, vote(A)]], 'ballot')
 
   it('hears about it', () => {
-    // Game 5: ต้นกล้า voted against ขุนเขา, who had stood up for him all day and had nothing to say to that.
+    // Game 5: ต้นกล้า voted against กวิน, who had stood up for him all day and had nothing to say to that.
     const next = often(voted(), A, decideArgument)
     expect(share(next.map((i) => peopleIn(i).includes(B)))).toBeGreaterThan(0.75)
     expect(share(next.map((i) => 'reason' in i && i.reason.kind === 'betrayed_me' && i.target === B))).toBeGreaterThan(0.6)

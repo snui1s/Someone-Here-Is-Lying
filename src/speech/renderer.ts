@@ -259,6 +259,7 @@ export class TemplateRenderer implements SpeechRenderer {
     const room = (attempt: number) => {
       // Long names and few words left leave nothing that short.
       if (thrownIn) return attempt < STUCK ? GASP : Infinity
+      if (intent.type === 'accuse' && intent.links) return Infinity
       const patience = Math.floor(attempt / SHORTER) + (this.length > LONG_LINE ? 0 : 2)
       return [AFTER_LONG, LONG_LINE, BREATH, BREATH][patience] ?? Infinity
     }
@@ -660,7 +661,12 @@ class Scene {
       case 'followed':
         return named(reason.against)
       case 'victim_suspected':
+      case 'victim_voted':
         return named(reason.victim)
+      case 'hunted':
+        return named(reason.wolf)
+      case 'convinced':
+        return named(reason.by)
       case 'mismatch':
         return named(reason.said, reason.voted)
       case 'moved_vote':
@@ -1153,11 +1159,30 @@ function naming({ target, reason, betrays }: Extract<SpeechIntent, { type: 'accu
   return [{ parts: [call, betrays ? say.NAMED_FRIEND : say.NAMED[scene.wanted(asker, context.speaker)], why], vars: scene.vars({ ...details, T: scene.name(target), t: 'เขา', who }), mood: 'muse', direct: true, called: call.length > 0 }]
 }
 
+/** Several things about one player, told as one story. Everything in it has been seen by all. */
+function piecing(target: PlayerId, reasons: readonly Reason[], scene: Scene): Plan {
+  const T = scene.name(target)
+  const told = reasons.map((reason, i) => {
+    // In a story, who and whom matter more than keeping it short.
+    const all = [...(reason.kind === 'mismatch' || reason.kind === 'victim_voted' ? say.NOTICED[reason.kind] : []), ...scene.again(reason, target).point].filter((phrase) => !isQuestion(phrase))
+    const named = all.filter((phrase) => phrase.includes('{x}'))
+    const facts = named.length > 0 ? named : all
+    return fill(pick(scene.rng, i === 0 ? clear(facts) : facts), scene.vars({ ...scene.details(reason, target), T, t: i === 0 ? T : 'เขา' }))
+  })
+  const [first, link, third] = told
+  // A wolf that is gone may have said more than it meant to.
+  const { caught, heard } = scene.context
+  const loose = heard.find(({ speaker, intent }) => caught.includes(speaker) && intent.type === 'deny' && intent.slip === 'we' && speaker !== target)?.speaker
+  const isTold = loose !== undefined && scene.context.heard.some(({ day, intent }) => day > 1 && intent.type === 'accuse' && intent.links !== undefined)
+  return { parts: [loose !== undefined && !isTold ? say.STORY.partner : say.STORY.open, ['{first}'], say.STORY.second, ...(third === undefined ? [] : [say.STORY.third]), say.STORY.close], extra: [], vars: scene.vars({ T, w: loose === undefined ? '' : scene.name(loose), first: first!, link: link!, ...(third !== undefined && { third }) }), mood: null }
+}
+
 function accusing(intent: Extract<SpeechIntent, { type: 'accuse' }>, scene: Scene): Plan[] {
   const { target, reason, betrays } = intent
   const { context, voice, rng } = scene
   const { speaker, personality } = context
   if (intent.answers !== undefined) return naming(intent, intent.answers, scene)
+  if (intent.links && intent.links.length > 0) return [piecing(target, [reason, ...intent.links], scene)]
   const T = scene.name(target)
   const base: Vars = { ...scene.details(reason, target), T }
   const [byName, asThey, toFace] = [T, 'เขา', voice.you].map((t) => scene.vars({ ...base, t }))
@@ -1352,6 +1377,7 @@ function denying({ accuser, also = [], clearedBy, slip, stung }: Extract<SpeechI
   if (stung) return [toThePoint({ ...reply(say.STUNG_BY), extra: [], mood: null })]
   if (attack?.type === 'snap' && attack.blurt === 'wolf' && also.length === 0) return [{ ...reply(say.SNAPPED_WOLF), mood: null, direct: false, extra: [] }]
   if (attack?.type === 'snap' && also.length === 0) return [{ ...reply(snappedAt), ...(scene.heated && { mood: null, direct: false }) }]
+  if (attack?.type === 'accuse' && attack.links && also.length === 0) return [{ ...reply([]), parts: [call, say.STORY_ANSWER, say.ANSWER[attack.reason.kind].filter((phrase) => !/^(แค่|ก็)/.test(phrase))], mood: null, extra: [] }]
   if (clearedBy !== undefined) return [snap(reply(say.WAS_CLEARED, { seer: scene.name(clearedBy) }, 'object'))].map(toThePoint)
   if (attack?.type === 'question' && attack.reason.kind === 'gut') {
     const after = scene.wanted(accuser, speaker)
@@ -1447,7 +1473,7 @@ function defending(target: PlayerId, reason: Reason, scene: Scene): Plan[] {
     const changed = scene.today.some((h) => h.speaker === speaker && attackedBy(h.intent) === target)
     return [{ parts: [changed ? say.CLEARED_NOW : say.NOTICED.cleared], vars: scene.vars({ ...scene.details(reason, target), t: T }), mood: null, sided: changed }]
   }
-  if (reason.kind === 'victim_suspected' || reason.kind === 'left_word') return [{ parts: [say.SET_UP], vars: scene.vars({ ...scene.details(reason, target), T }), mood: null }]
+  if (reason.kind === 'victim_suspected' || reason.kind === 'victim_voted' || reason.kind === 'left_word') return [{ parts: [say.SET_UP], vars: scene.vars({ ...scene.details(reason, target), T }), mood: null }]
   if (reason.kind === 'still_alive') return [{ parts: [say.SPARED], vars: scene.vars({ T }), mood: null }]
   if (reason.kind !== 'gut') return [{ parts: [noticed(reason, target, scene)], vars: scene.vars({ ...scene.details(reason, target), t: T }), mood: null }]
   const believing = takesAtTheirWord(target, scene)
@@ -1659,7 +1685,9 @@ function shockOf(intent: SpeechIntent): Shock {
 
 function remarking({ note }: Extract<SpeechIntent, { type: 'remark' }>, scene: Scene): Plan[] {
   const { speaker, living, wolves, day } = scene.context
-  if (note) return [{ parts: [say.WORKED_OUT[note]], vars: scene.vars({ n: ` ${living} `, w: ` ${wolves} ` }), mood: 'point' }]
+  /** With somebody claiming to be the seer already, nobody is left to call forward. */
+  const isSeerOut = [...heldRoles(scene.context.heard).values()].some(({ role }) => role === 'seer')
+  if (note) return [{ parts: [isSeerOut ? say.WORKED_OUT[note].filter((phrase) => !phrase.includes('เปิดตัว')) : say.WORKED_OUT[note]], vars: scene.vars({ n: ` ${living} `, w: ` ${wolves} ` }), mood: 'point' }]
   if (scene.today.slice(-4).some((h) => h.speaker !== speaker && h.intent.type === 'snap')) return [{ parts: [say.REMARK_SNAP], vars: scene.vars(), mood: null, tied: true }]
   const muse = (lines: readonly string[]): Plan => ({ parts: [lines], vars: scene.vars(), mood: 'muse' })
   const last = scene.today.at(-1)
@@ -1818,7 +1846,7 @@ function recallsFor(intent: SpeechIntent, scene: Scene): Bridge[] {
   if (intent.type !== 'accuse' && intent.type !== 'vote') return []
   const { target } = intent
   // Nobody has been after anyone since yesterday over what only came out today.
-  if (intent.reason.kind === 'victim_suspected' || intent.reason.kind === 'left_word' || intent.reason.kind === 'seer_said') return []
+  if (intent.reason.kind === 'victim_suspected' || intent.reason.kind === 'victim_voted' || intent.reason.kind === 'convinced' || intent.reason.kind === 'left_word' || intent.reason.kind === 'seer_said') return []
   // Hitting back is about what was just said.
   if (intent.type === 'accuse' && scene.provokedBy(target)) return []
   if (scene.today.some((h) => h.speaker === scene.context.speaker && strikes(h.intent, target))) return []
@@ -1879,7 +1907,7 @@ function plansFor(intent: SpeechIntent, context: SpeechContext, rng: Rng, heated
   return heated || MATTER_OF_FACT.includes(intent.type) || ('reason' in intent && GRIM.includes(intent.reason.kind)) ? nodding : nodding.map((plan) => ({ ...plan, extra: plan.extra ?? evening.tail[intent.type === 'deny' ? 'reply' : 'view'] }))
 }
 /** Nor over these, whatever the line. */
-const GRIM: readonly Reason['kind'][] = ['seer_said', 'victim_suspected', 'asked_victim', 'blurted_wolf', 'claimed_cub', 'betrayed_me']
+const GRIM: readonly Reason['kind'][] = ['seer_said', 'victim_suspected', 'victim_voted', 'asked_victim', 'blurted_wolf', 'claimed_cub', 'betrayed_me']
 /** Nobody trails off with a mood after these. */
 const MATTER_OF_FACT: readonly SpeechIntent['type'][] = ['introduce', 'claim_role', 'claim_result', 'claim_guard', 'threaten', 'withhold', 'float', 'bequeath', 'spring', 'unmask', 'set_right', 'snap', 'mourn', 'react', 'plead', 'refuse', 'credit', 'contest', 'question', 'press', 'vote', 'remark', 'defend', 'side', 'accept']
 

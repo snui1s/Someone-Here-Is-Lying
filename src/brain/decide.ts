@@ -47,6 +47,8 @@ import {
   UNIQUE_ROLES,
   type Facts,
   type Said,
+  casesAgainst,
+  hunterOf,
 } from './facts.ts'
 import { doubleActs } from './cops.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
@@ -134,7 +136,7 @@ function reasonFor(m: Mind, target: PlayerId): Reason {
 }
 
 /** What deserves to be brought up before odd manners do. */
-const WEIGHTY: readonly Reason['kind'][] = ['fake_seer', 'voted_seer', 'voted_with_wolf', 'false_claim', 'late_claim', 'same_role', 'retracted', 'defended_wolf', 'claimed_cub', 'victim_suspected', 'left_word', 'cleared_by_wolf', 'took_their_word', 'mismatch', 'slipped', 'false_alarm']
+const WEIGHTY: readonly Reason['kind'][] = ['fake_seer', 'voted_seer', 'voted_with_wolf', 'false_claim', 'late_claim', 'same_role', 'retracted', 'defended_wolf', 'claimed_cub', 'victim_suspected', 'victim_voted', 'left_word', 'cleared_by_wolf', 'took_their_word', 'mismatch', 'slipped', 'false_alarm']
 
 /** "They went after me" sounds petty next to anything else there is to say. */
 const PETTY: readonly Reason['kind'][] = ['accused_me', 'voted_me']
@@ -310,7 +312,7 @@ const hasNamedAnyone = (m: Mind, id: PlayerId) => m.facts.said.some((s) => s.day
 function askInTurn(m: Mind, eagerness = 0.6): Line | null {
   if (!chance(m, eagerness)) return null
   const unasked = peopleAtHand(m.facts, m.view.day).filter(
-    (id) => m.others.includes(id) && !hasNamedAnyone(m, id) && !m.facts.said.some((s) => s.day === m.view.day && s.intent.type === 'question' && s.intent.target === id && s.intent.reason.kind === 'gut'),
+    (id) => m.others.includes(id) && !sawWolf(m, id) && !hasNamedAnyone(m, id) && !m.facts.said.some((s) => s.day === m.view.day && s.intent.type === 'question' && s.intent.target === id && s.intent.reason.kind === 'gut'),
   )
   if (unasked.length === 0) return null
   const other = pick(m.rng, unasked)
@@ -534,12 +536,14 @@ function closeTrap(m: Mind): Line | null {
  */
 
 /** How often a sharp wolf brings up a death the pack arranged, before anyone has and after. The cunning leave the first word to others, for whoever is first looks eager, until they have spoken this often without anyone thinking of it. */
-const COLLECTS = { first: 0.95, after: 0.35, patience: 1 }
+const COLLECTS = { first: 0.95, after: 0.35, patience: 1, vote: 0.25 }
 /** The same reason as anybody would give, with the plan behind it. */
 function collectBlame(m: Mind): Line | null {
   const frame = isSharp(m) ? frameLaid(m.facts, m.view) : null
   if (frame === null || frame.onto === m.friend || hasBacked(m, frame.onto) || sawWolf(m, frame.onto) || doneToday(m, (i) => 'reason' in i && isBlameFor(i.reason, frame.victim)) > 0) return null
   const push = pushOn(m.facts, m.view.day, frame.onto)
+  // Everybody saw the votes, so there is less to be gained from bringing one up.
+  if (frame.reason.kind === 'victim_voted' && !chance(m, COLLECTS.vote)) return null
   const isCunning = m.p.wit >= CUNNING
   const hasWaited = doneToday(m, (i) => i.type !== 'vote') >= COLLECTS.patience
   if (push === null ? (isCunning && !hasWaited) || !chance(m, COLLECTS.first) : push.by === partnerOf(m) || !chance(m, COLLECTS.after)) return null
@@ -553,7 +557,7 @@ function collectBlame(m: Mind): Line | null {
 }
 /** Whether this is the pack's own work and nobody has mentioned it yet. A sharp wolf does so on purpose or not at all. */
 const isOwnWork = (m: Mind, reason: Reason): boolean => {
-  if (reason.kind !== 'victim_suspected' && reason.kind !== 'left_word') return false
+  if (reason.kind !== 'victim_suspected' && reason.kind !== 'victim_voted' && reason.kind !== 'left_word') return false
   const frame = isSharp(m) ? frameLaid(m.facts, m.view) : null
   return frame !== null && isBlameFor(reason, frame.victim) && pushOn(m.facts, m.view.day, frame.onto) === null
 }
@@ -1219,7 +1223,7 @@ function speech(m: Mind): Line {
   const usual = TALK[m.view.role](m)
   const asked = askedOfMe(m)
   if (asked) return replyTo(m, asked, usual, false)
-  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? setRight(m) ?? faceFriend(m) ?? pressing(m, usual) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? aboutTheSpared(m) ?? nameTheAct(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? faceRival(m) ?? joinIn(m) ?? usual
+  return lashOut(m) ?? answerPlea(m) ?? closeTrap(m) ?? setRight(m) ?? faceFriend(m) ?? pressing(m, usual) ?? (isWolf(m.view.role) ? null : connect(m)) ?? debunk(m) ?? grieve(m) ?? deduce(m) ?? standByFriend(m) ?? overnight(m) ?? aboutTheSpared(m) ?? nameTheAct(m) ?? playGoodCop(m) ?? layTrap(m) ?? discredit(m) ?? (isWolf(m.view.role) ? connect(m) : null) ?? faceRival(m) ?? joinIn(m) ?? usual
 }
 
 const rivalAmong = (m: Mind, ids: readonly PlayerId[]): PlayerId | null => (m.rival !== null && ids.includes(m.rival.id) ? m.rival.id : null)
@@ -1608,7 +1612,10 @@ const vouch = (m: Mind, target: PlayerId, why: string): Line | null =>
 /** Being cleared by a proven seer is the best reason there is. */
 function whyTrust(m: Mind, target: PlayerId): Reason {
   const seer = clearedByProven(m.facts, target)
-  return seer !== null && seer !== m.me && seer === m.trusted ? { kind: 'cleared', seer } : { kind: 'gut' }
+  if (seer !== null && seer !== m.me && seer === m.trusted) return { kind: 'cleared', seer }
+  const wolf = m.view.mode === 'easy' ? null : hunterOf(m.facts, target)
+  const isTold = m.facts.said.some((s) => s.intent.type === 'defend' && s.intent.target === target && s.intent.reason.kind === 'hunted')
+  return wolf !== null && !isTold ? { kind: 'hunted', wolf } : { kind: 'gut' }
 }
 /** Whether these two have already answered each other today. */
 const areQuarrelling = (m: Mind, attacker: PlayerId, target: PlayerId) =>
@@ -1861,6 +1868,61 @@ function deduce(m: Mind): Line | null {
   const isOpening = peopleAtHand(m.facts, m.view.day).length === 0
   if (note === undefined || (pressed && hot.kind === 'wolf_claim') || !chance(m, pressed ? 0.1 : isOpening ? 0.8 : 0.2)) return null
   return [{ type: 'remark', note }, isWolf(m.view.role) ? `${WORKED_OUT[note]} พูดให้ดูเหมือนช่วยคิด` : WORKED_OUT[note]]
+}
+
+/** What a link in a story is worth: how much more often it is true of a wolf than of anyone else, in games of ours. */
+const LINKS: Readonly<Partial<Record<Reason['kind'], number>>> = {
+  false_claim: 5, cleared_by_wolf: 5, took_their_word: 3, double_act: 3, changed_story: 3, mismatch: 2.5, switched: 2.5, victim_voted: 2, victim_suspected: 2, voted_with_wolf: 1.5, followed: 1.5, defended_wolf: 1, slipped: 1,
+}
+/** The wolves had every reason to be rid of a seer who had just voted for one of them. */
+const SEERS_LAST_VOTE = 4
+const worthOf = (m: Mind, r: Reason): number => (r.kind === 'victim_voted' && m.facts.claims.some((c) => c.speaker === r.victim) ? SEERS_LAST_VOTE : (LINKS[r.kind] ?? 0))
+/** One of them has to be strong, and together they must come to this. */
+const STORY = { best: 2.5, all: 4.5, most: 3 }
+/** It takes a clear head, though not the sharpest of all. */
+const JOINS_UP = 0.5
+const TELLS_STORY = { village: 0.8, wolf: 0.75 }
+/** So many of these a day, and no more, or nobody would listen any longer. */
+const STORIES_A_DAY = 2
+const linksTo = (m: Mind, id: PlayerId): Reason[] => {
+  const kinds = new Set<Reason['kind']>()
+  return reasonsAgainst(m.facts, m.me, id)
+    .filter((r) => LINKS[r.kind] !== undefined && !isOwnWork(m, r) && (r.kind !== 'double_act' || isSharp(m)))
+    // What the whole table has been over already joins nothing up.
+    .filter((r) => voicesFor(m, pointOf(m.facts, { type: 'accuse', target: id, reason: r }) ?? '').length < ENOUGH)
+    .sort((a, b) => worthOf(m, b) - worthOf(m, a))
+    .filter((r) => !kinds.has(r.kind) && kinds.add(r.kind) !== undefined)
+    .slice(0, STORY.most)
+}
+/** The sharp put together what everyone has seen and nobody has joined up. A wolf does it to somebody else, with things just as true. */
+function connect(m: Mind): Line | null {
+  const { view, facts } = m
+  if (view.mode === 'easy' || view.day < 2 || m.p.wit < JOINS_UP || view.role === 'jester' || hasConfessed(facts, m.me)) return null
+  // Whoever has told of a wolf they saw needs no other story, and somebody who owns up needs no working out.
+  if (m.others.some((id) => sawWolf(m, id) || hasConfessed(facts, id))) return null
+  // With a jester about to go, there are more pressing things to say.
+  if ([...facts.jesterClaimers].some((id) => isAlive(m, id) && voicesAgainst(facts, id, view.day) + (tallyOf(m).get(id) ?? 0) >= 2)) return null
+  const told = facts.said.filter((s) => s.intent.type === 'accuse' && s.intent.links)
+  if (told.filter((s) => s.day === view.day).length >= STORIES_A_DAY || told.some((s) => s.speaker === m.me && s.day === view.day)) return null
+  const worth = (links: readonly Reason[]) => links.reduce((sum, r) => sum + worthOf(m, r), 0)
+  const marks = m.prey.filter((id) => {
+    if (id === m.friend || facts.jesterClaimers.has(id) || hasBacked(m, id) || hasCleared(m, id) || m.score[id]! < -50 || told.some((s) => 'target' in s.intent && s.intent.target === id && s.day === view.day)) return false
+    const links = linksTo(m, id)
+    return links.length >= 2 && worthOf(m, links[0]!) >= STORY.best && worth(links) >= STORY.all
+  })
+  if (marks.length === 0) return null
+  const wolf = isWolf(view.role)
+  // A death the pack arranged is worth more said on its own, and said first.
+  const frame = wolf && isSharp(m) ? frameLaid(facts, view) : null
+  if (frame !== null && pushOn(facts, view.day, frame.onto) === null) return null
+  const target = wolf ? best(m, marks, (id) => worth(linksTo(m, id)) + heatOn(m, id)) : ranked(m.score, m.others)[0]!
+  // Whoever has somebody worse in mind does not waste a story on another.
+  if (!marks.includes(target) || !chance(m, wolf ? TELLS_STORY.wolf : TELLS_STORY.village)) return null
+  const [reason, ...links] = linksTo(m, target)
+  return [
+    { type: 'accuse', target, reason: reason!, links },
+    wolf ? `ทุกข้อเป็นเรื่องจริงทั้งนั้น แค่เอามาต่อให้มันชี้ไปที่ ${nameOf(m, target)} คนก็เชื่อแล้ว` : `ทีละเรื่องดูไม่มีอะไร แต่พอเอามาต่อกัน ทุกอย่างชี้ไปที่ ${nameOf(m, target)}`,
+  ]
 }
 
 /** What makes people say that a save sounds wrong: knowing whom the pack went for, and a suspicious mind. */
@@ -2140,6 +2202,9 @@ function reasonToVote(m: Mind, target: PlayerId, moving = false): Reason {
   if (isBroken(m)) return grudge(m, target)
   // Changing one's vote is no reason to blame someone else for the same thing.
   const reason = reasonFrom(m, unworn(m, target, reasonsAgainst(m.facts, m.me, target).filter((r) => (!moving || r.kind !== 'moved_vote') && !isForSomeoneWhoDroppedMe(m, r))), target)
+  // A story that hangs together moves more people than any one thing in it.
+  const teller = casesAgainst(m.facts, target, m.view.day).find((id) => id !== m.me && id !== target && !letGo(m, id))
+  if (teller !== undefined && reason.kind !== 'seer_said' && reason.kind !== 'claimed_cub' && !hasConfessed(m.facts, target) && !m.facts.said.some((s) => s.day === m.view.day && s.speaker === m.me && s.intent.type === 'accuse' && s.intent.target === target) && chance(m, 0.7)) return { kind: 'convinced', by: teller }
   const crowd = new Set(accusersOf(m.facts, target, m.view.day).filter((id) => id !== m.me)).size
   return reason.kind === 'gut' && crowd >= 2 ? { kind: 'crowd' } : reason
 }
@@ -2392,7 +2457,8 @@ function heed(m: Mind, line: Line): Line {
   const cub = m.others.find((id) => hasConfessed(m.facts, id) && (speaksFor(intent, id) || ('target' in intent && intent.target === id)))
   if (cub === undefined) return line
   if (speaksFor(intent, cub)) return callItABluff(m, cub) ?? keepTo(m, `${nameOf(m, cub)} บอกเองว่าเป็นลูกหมาป่า จะช่วยพูดให้ก็พูดไม่ออก`)
-  if (!('reason' in intent) || SINCE_THEN.includes(intent.reason.kind) || sawWolf(m, cub)) return line
+  const isSince = 'reason' in intent && SINCE_THEN.includes(intent.reason.kind) && (!('day' in intent.reason) || intent.reason.day === m.view.day)
+  if (!('reason' in intent) || isSince || sawWolf(m, cub)) return line
   if (m.view.pack?.includes(cub)) return callItABluff(m, cub) ?? keepTo(m, `${nameOf(m, cub)} พวกเราเอง พูดมากไปจะโดนมองด้วย`)
   return [{ type: 'accuse', target: cub, reason: { kind: 'claimed_cub' } }, `${nameOf(m, cub)} บอกเองว่าเป็นลูกหมาป่า เรื่องอื่นไม่ต้องพูดแล้ว`]
 }
@@ -2470,6 +2536,8 @@ function unworn(m: Mind, target: PlayerId, reasons: readonly Reason[]): readonly
 
 function varied(m: Mind, line: Line): Line {
   const [intent] = line
+  // A story is new, however often its parts were heard.
+  if (intent.type === 'accuse' && intent.links) return line
   const point = pointOf(m.facts, intent)
   const voices = point === null || claimsIt(m, m.me, point) ? [] : voicesFor(m, point)
   // Whoever saw it with their own eyes may say so as often as they like.

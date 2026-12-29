@@ -75,7 +75,7 @@ export function byName(line: string, name: string, mayRepeat: boolean): string |
   const leading = LEADING.exec(before)
   if (!leading) return null
   const call = before.slice(0, leading.index)
-  // "ใบเตย เมื่อวานโหวตใคร" and "ใบเตยโหวตใคร": whoever has just been called needs no other word.
+  // "พลอย เมื่อวานโหวตใคร" and "พลอยโหวตใคร": whoever has just been called needs no other word.
   if (leading[1] && call.endsWith(name)) return byName(before + after, name, mayRepeat)
   if (leading[0] === ' ' && call.split(' ').at(-1) === name && !after.startsWith('กับ')) return byName(call + after, name, mayRepeat)
   if (mayRepeat) return byName(before + name + after, name, mayRepeat)

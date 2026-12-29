@@ -66,7 +66,7 @@ describe('a pack that knows where the bodyguard stands', () => {
 
   it('says why, and comes back the night after', () => {
     const waiting = hunts(exposed(), [SMART]).filter((h) => h.target !== SEER)
-    for (const h of waiting) expect(h.thought).toMatch(/ใบเตย|เว้น/)
+    for (const h of waiting) expect(h.thought).toMatch(/พลอย|เว้น/)
     const later = vote(talk(night(exposed(), { kill: C, guard: SEER }), [[SEER, claim(B, false, 2)]]), JESTER === 4 ? B : B)
     expect(spares(later)).toBeLessThan(0.1)
   })

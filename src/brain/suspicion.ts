@@ -1,7 +1,7 @@
 import { createRng } from '../engine/rng.ts'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
-import { posedAfterBacking, uncheckedBy, cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { hunterOf, posedAfterBacking, uncheckedBy, cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
 import { doubleActs } from './cops.ts'
 import { habitsOf } from './habits.ts'
 import { bitesOn } from './lures.ts'
@@ -23,7 +23,7 @@ const BAD_COMPANY = 0.15
 /** Helped to vote out this viewer's innocent friend. */
 const GRUDGE = 0.3
 /** A seer nobody has contradicted. Wolves hardly ever dare. Voters on easy do not think that far. */
-const LONE_SEER = { easy: 0, normal: 1.4, hard: 1.4 }
+const LONE_SEER = { easy: 0, normal: 1.15, hard: 1.1 }
 /** Claims to be the seer and only ever clears people. Wolves pose to accuse. */
 const HARMLESS = 0.5
 /** Accuses someone as the seer after an earlier claimant has gone and can no longer object. */
@@ -51,6 +51,14 @@ const OWNED_UP = 0.7
 const MISMATCH = { easy: 0.8, normal: 0.5, hard: 0.5 }
 /** Was accused by someone the wolves then killed. They may well have done it to frame them. */
 const CONVENIENT = { easy: 1.2, normal: 0.9, hard: 0.9 }
+/** The victim's last vote was for them. The sharp know that this, too, can be meant to be seen. */
+const LAST_VOTE = { plain: 0.6, sharp: 0.5 }
+/** A wolf had been after them. The pack seldom bites its own. */
+const HUNTED = 0.6
+/** What it does to hear several things about one player put together, for each of them. It is no news to those who had seen it all themselves. */
+const STORY = 0.25
+/** Whoever told such a story, once a vote has shown whether it was right. */
+const STORYTELLER = { right: 0.6, wrong: 0.3 }
 /** Nobody else wants this one's role any more. */
 const UNRIVALLED = 0.9
 /** Someone who took my own role is lying, though not every liar is a wolf. */
@@ -190,6 +198,11 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
       hear(intent.target, 0.2)
       if (intent.target === me) add(speaker, 0.3 + personality.paranoia * 0.6)
       if (intent.reason.kind === 'gut') add(speaker, 0.25)
+      if (intent.links) {
+        if (!facts.caught.has(speaker)) hear(intent.target, STORY * (1 + intent.links.length))
+        if (facts.caught.has(intent.target)) add(speaker, -STORYTELLER.right)
+        else if (facts.notWolf.has(intent.target)) add(speaker, STORYTELLER.wrong)
+      }
     }
     if (intent.type === 'question') hear(intent.target, 0.2)
     // The word of a friend counts for less.
@@ -284,6 +297,8 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     }
   }
   if (view.mode !== 'easy') {
+    for (const p of view.players) if (!facts.caught.has(p.id) && hunterOf(facts, p.id) !== null) add(p.id, -HUNTED)
+    for (const { day, victim } of facts.victims) for (const v of facts.votes) if (v.voter === victim && v.day === day - 1) add(v.target, wit < SHARP ? LAST_VOTE.plain : LAST_VOTE.sharp)
     for (const { day } of facts.victims) {
       const push = pushOn(facts, day)
       if (push !== null && push.by !== me && isTooHandy(facts, push, day)) add(push.by, PUSHED * wit)

@@ -272,7 +272,9 @@ describe('plans over two days in real games', () => {
 
   it('are no wolf detector: a wolf is only somewhat likelier to be the first to blame someone for a death', () => {
     const first = { wolf: [0, 0], other: [0, 0] }
-    for (const level of PLAY) for (const g of games(level)) {
+    // It happens in one game out of three, so it takes many of them to tell.
+    const more = (level: Difficulty) => Array.from({ length: 200 }, (_, i) => playGame(`blame${i}`, level))
+    for (const level of PLAY) for (const g of [...games(level), ...more(level)]) {
       const facts = readFacts(publicGame(g.state))
       for (const { day } of facts.victims) {
         const push = pushOn(facts, day)
@@ -289,7 +291,7 @@ describe('plans over two days in real games', () => {
     const [wolf, other] = [first.wolf, first.other].map(([said, of]) => said! / of!) as [number, number]
     expect(wolf).toBeGreaterThan(other * 1.2)
     expect(wolf).toBeLessThan(other * 3)
-  })
+  }, 400_000)
 
   it('are doubted by a few people at most, and only once somebody has pushed them', () => {
     let doubted = 0

@@ -31,8 +31,8 @@ describe('answering an accusation', () => {
     const isRetort = (line: string) => EVENINGS.earnest.quarrel.reply.some((phrase) => line.replace(/[ก-๙]+ /, '').startsWith(phrase.replace(/[?.]$/, '').split('{')[0]!) || line.startsWith(phrase.replace(/[?.]$/, '').split('{')[0]!))
     for (const line of answers({ kind: 'quiet' }).filter((l) => !isRetort(l))) expect(line).toMatch(/ชี้/)
     for (const line of answers({ kind: 'mismatch', day: 1, said: 3, voted: 4 }).filter((l) => !isRetort(l))) expect(line).toMatch(/เปลี่ยนใจ/)
-    for (const line of answers({ kind: 'seer_said', by: 3 }).filter((l) => !isRetort(l))) expect(line).toMatch(/ใบเตย/)
-    for (const line of answers({ kind: 'voted_for', day: 1, against: 3 }).filter((l) => !isRetort(l))) expect(line).toMatch(/โหวต|ตอนนั้น|ใบเตย/)
+    for (const line of answers({ kind: 'seer_said', by: 3 }).filter((l) => !isRetort(l))) expect(line).toMatch(/พลอย/)
+    for (const line of answers({ kind: 'voted_for', day: 1, against: 3 }).filter((l) => !isRetort(l))) expect(line).toMatch(/โหวต|ตอนนั้น|พลอย/)
   })
 
   it('answers a question as well as an accusation', () => {
@@ -198,7 +198,7 @@ it('ends a question the way a question ends', () => {
 it('never breaks a name apart when it swaps in a pronoun', () => {
   const heard = [says(1, { type: 'accuse', target: 0, reason: { kind: 'gut' } })]
   for (const line of many({ type: 'accuse', target: 1, reason: { kind: 'voted_for', day: 1, against: 4 } }, 0, heard)) {
-    expect(line).toContain('ขุนเขา')
+    expect(line).toContain('กวิน')
   }
 })
 
@@ -242,9 +242,9 @@ describe('sounding like people talking', () => {
 
   it('refers back to a point everyone has heard instead of telling it again', () => {
     const accuse: SpeechIntent = { type: 'accuse', target: 1, reason: { kind: 'mismatch', day: 1, said: 3, voted: 4 } }
-    for (const line of many(accuse, 0)) expect(line).toContain('ขุนเขา')
+    for (const line of many(accuse, 0)) expect(line).toContain('กวิน')
     const later = many(accuse, 0, [says(5, accuse)])
-    expect(later.filter((l) => !l.includes('ขุนเขา')).length).toBe(later.length)
+    expect(later.filter((l) => !l.includes('กวิน')).length).toBe(later.length)
   })
 
   it('names whoever is being answered unless they spoke just before', () => {
@@ -280,8 +280,8 @@ it('always has something to say to two people, even when the topic is one of the
   for (const kind of ['same_role', 'seer_said', 'cosy', 'false_claim'] as const) {
     const reason = ({ same_role: { kind, role: 'seer', with: 3 }, seer_said: { kind, by: 3 }, cosy: { kind, with: 3 }, false_claim: { kind, about: 3 } } as const)[kind] as Reason
     for (const line of many({ type: 'deny', accuser: 1, also: [3] }, 0, [heard[0]!, says(1, { type: 'accuse', target: 0, reason })])) {
-      expect(line.replace(/มะลิ|ใบเตย|กับ| /g, '').length, line).toBeGreaterThan(5)
-      expect(line.split('ใบเตย').length, line).toBe(2)
+      expect(line.replace(/มะลิ|พลอย|กับ| /g, '').length, line).toBeGreaterThan(5)
+      expect(line.split('พลอย').length, line).toBe(2)
     }
   }
 })

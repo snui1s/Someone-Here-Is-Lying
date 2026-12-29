@@ -44,7 +44,7 @@ describe('an open question', () => {
 
 describe('what someone said earlier today', () => {
   it('about a jester keeps them from voting for one', () => {
-    // Game 1: ข้าวหอม warned the table about น้ำหวาน, then joined in the vote against her.
+    // Game 1: สมศรี warned the table about น้ำหวาน, then joined in the vote against her.
     const heat = [[JESTER, { type: 'claim_role', role: 'jester' }], [A, accuse(JESTER)], [B, accuse(JESTER)], [SEER, accuse(JESTER)]] as const
     const [quiet, warned] = [talk(morning(), heat), talk(morning(), [...heat, [C, { type: 'warn', target: JESTER }]])].map(endDiscussion)
     expect(votesFor(quiet!, C, JESTER)).toBeGreaterThan(0.05)
@@ -52,7 +52,7 @@ describe('what someone said earlier today', () => {
   })
 
   it('to let someone go keeps them from voting for that one out of nowhere', () => {
-    // Game 3: ภูผา was fine with what ใบเตย said, and voted for her four lines later without a reason.
+    // Game 3: แบงค์ was fine with what พลอย said, and voted for her four lines later without a reason.
     const asked = [[C, accuse(A)], [A, { type: 'deny', accuser: C }]] as const
     const [held, eased] = [talk(morning(), asked), talk(morning(), [...asked, [C, { type: 'accept', target: A }]])].map(endDiscussion)
     expect(votesFor(eased!, C, A)).toBeLessThan(votesFor(held!, C, A) / 2)
@@ -67,7 +67,7 @@ describe('what someone said earlier today', () => {
   })
 
   it('is not taken back by an inspection of their own', () => {
-    // Game 3: ใบเตย went after ภูผา twice, then said that she had found him to be no wolf.
+    // Game 3: พลอย went after แบงค์ twice, then said that she had found him to be no wolf.
     const seen: boolean[] = []
     for (const level of LEVELS) for (const { s, today, role } of lines(level)) {
       // The real one tells what they found, also of a rival who lies about the role and is no wolf.

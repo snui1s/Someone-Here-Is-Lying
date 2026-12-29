@@ -173,7 +173,7 @@ describe('two players on one role', () => {
   const claims: Parameters<typeof exchange>[1] = [[FIRST, { type: 'introduce', role: 'seer' }], [LATER, { type: 'contest', target: FIRST, role: 'seer' }]]
   const against = (target: number): Reason => ({ kind: 'same_role', role: 'seer', with: target === FIRST ? LATER : FIRST })
   /** Says that someone took the role from another, or came after them. */
-  const COPIED = /ซ้ำกับ|ตาม(ขุนเขา|ฟ้าใส|ผม|เรา)|เพิ่งมา|แล้ว.*จะเป็นได้|ขโมย|เอาบท|มาทีหลัง|ก็เป็นด้วย|ปล่อยให้.*พูดก่อน/
+  const COPIED = /ซ้ำกับ|ตาม(กวิน|ฟ้าใส|ผม|เรา)|เพิ่งมา|แล้ว.*จะเป็นได้|ขโมย|เอาบท|มาทีหลัง|ก็เป็นด้วย|ปล่อยให้.*พูดก่อน/
   const lastOf = (...turns: Parameters<typeof exchange>[1]) => many([...claims, ...turns], 1).map((lines) => lines.at(-1)!)
   const charges = (target: number): (readonly [string, Parameters<typeof exchange>[1]])[] => [
     ['accuse', [[WATCHER, { type: 'accuse', target, reason: against(target) }]]],
