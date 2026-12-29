@@ -60,11 +60,15 @@
   --motion-press: 120ms;
   --motion-ui: 160ms;
   --motion-enter: 200ms;
-  --motion-pop: 320ms;
+  --motion-exit: 130ms;
   --motion-shake: 360ms;
   --motion-reveal: 500ms;
   --motion-hop: 900ms;
+  /* From one typing dot to the next */
+  --motion-step: 150ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* For what is on screen already and goes from one place to another */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
   --body: 'Anuphan Variable', 'Noto Sans Thai', 'Leelawadee UI', sans-serif;
   /* Lets a folded part open to its own height */
@@ -98,6 +102,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .button.primary { background: var(--blue); color: var(--on-blue); font-weight: 700; }
 .button.primary:focus-visible { background: var(--deep); }
 .button.danger { background: var(--red-fill); color: var(--on-blue); }
+.button.danger:focus-visible { background: var(--red); }
 
 /* Avatars */
 .avatar { display: block; flex: none; width: 2.625rem; aspect-ratio: 1; border-radius: 50%; background: var(--tint); --tint: #d8d2b8; }
@@ -120,9 +125,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .fold summary::-webkit-details-marker { display: none; }
 .fold summary::after { content: ''; width: 0.5rem; height: 0.5rem; margin-right: 0.25rem; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
 .fold[open] summary::after { rotate: 225deg; translate: 0 0.25rem; }
-.fold summary:focus-visible { text-decoration: underline; text-underline-offset: 0.25em; }
-.fold::details-content { height: 0; overflow: clip; transition: height var(--motion-enter) var(--ease-out), content-visibility var(--motion-enter) allow-discrete; }
-.fold[open]::details-content { height: auto; }
+.fold summary:is(:focus-visible, :active) { text-decoration: underline; text-underline-offset: 0.25em; }
+.fold::details-content { height: 0; overflow: clip; transition: height var(--motion-exit) var(--ease-out), content-visibility var(--motion-exit) allow-discrete; }
+.fold[open]::details-content { height: auto; transition-duration: var(--motion-enter); }
 .role-list { display: grid; gap: 0.625rem; padding-bottom: 1rem; }
 .role-list dt { font-weight: 700; }
 .role-list dd { line-height: 1.55; }
@@ -135,7 +140,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .start-main > p { max-width: 32rem; margin: 0.375rem 0 1.25rem; font-size: 1.1875rem; }
 .start-form { max-width: 30rem; }
 .levels { display: grid; gap: 0.5rem; margin-bottom: 1.125rem; }
-.levels label { position: relative; display: flex; align-items: baseline; gap: 0.875rem; padding: 0.625rem 1.125rem; border-radius: 1rem; background: var(--deep); transition: background-color var(--motion-ui) var(--ease-out), color var(--motion-ui) var(--ease-out); }
+.levels label { position: relative; display: flex; align-items: baseline; gap: 0.875rem; padding: 0.625rem 1.125rem; border-radius: 1rem; background: var(--deep); transition: background-color var(--motion-ui) var(--ease-out), color var(--motion-ui) var(--ease-out), scale var(--motion-press) var(--ease-out); }
 .levels label:has(:checked) { background: var(--sun); color: var(--on-sun); }
 .levels b { flex: none; width: 3em; font-size: 1.1875rem; }
 .levels input, .speeds input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -182,7 +187,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 /* Members: a strip of faces on a phone, a list beside the chat where there is room */
 .members { grid-area: members; display: flex; gap: 0.25rem; padding: 0.375rem 0.5rem; overflow-x: auto; scrollbar-width: none; background: var(--card); }
 .members li { flex: none; }
-.members button { position: relative; display: grid; justify-items: center; width: 3.875rem; padding: 0.1875rem; border: 0; border-radius: var(--radius-l); background: none; transition: background-color var(--motion-ui) var(--ease-out), color var(--motion-ui) var(--ease-out); }
+.members button { position: relative; display: grid; justify-items: center; width: 3.875rem; padding: 0.1875rem; border: 0; border-radius: var(--radius-l); background: none; transition: scale var(--motion-press) var(--ease-out); }
 .members button:focus-visible { background: var(--wall); outline-offset: -3px; }
 .stress-dot { display: inline-block; width: 0.5rem; height: 0.5rem; margin-left: 0.3125rem; vertical-align: 0.0625rem; border-radius: 50%; background: var(--calm); transition: background-color var(--motion-reveal) var(--ease-out); }
 .stress-dot[data-mood='1'] { background: var(--tense); }
@@ -194,13 +199,15 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .members :is(small, .mood) { display: none; overflow: hidden; color: var(--ink-soft); font-size: 0.875rem; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .members [data-out] b { color: var(--ink-soft); font-weight: 400; text-decoration: line-through; }
 .members .guess { position: absolute; top: -0.125rem; padding: 0 0.375rem; border-radius: var(--radius-pill); background: var(--sun); color: var(--on-sun); font-size: 0.8125rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
-.members [data-speaking] { background: var(--blue); color: var(--on-blue); }
+/* Only the turn to speak fades in. A pointer sweeping down the list gets its answer at once. */
+.members [data-speaking] { background: var(--blue); color: var(--on-blue); transition: background-color var(--motion-ui) var(--ease-out), color var(--motion-ui) var(--ease-out), scale var(--motion-press) var(--ease-out); }
 .members [data-speaking]:focus-visible { background: var(--deep); }
 .members [data-speaking] :is(small, .mood) { color: var(--on-blue-soft); }
 
 .wall { grid-area: main; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: var(--wall); transition: background-color var(--motion-enter) var(--ease-out); }
 .wall:focus-visible { outline-offset: -3px; }
 .unread { grid-area: main; z-index: 1; place-self: end center; margin-bottom: 0.75rem; background: var(--card); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
+.unread:focus-visible { background: var(--wall); }
 .side { display: none; grid-area: main; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem; background: var(--card); }
 .watch[data-panel] .side { display: block; }
 .watch[data-panel] :is(.wall, .pin, .unread) { display: none; }
@@ -216,7 +223,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .controls p { flex: 0 1 auto; padding: 0 0.5rem; }
 .complaint { color: var(--red); font-weight: 700; }
 .speeds { display: flex; border-radius: var(--radius-pill); background: var(--wall); }
-.speeds label { position: relative; display: grid; place-items: center; min-width: 46px; min-height: 46px; padding: 0 0.5rem; border-radius: var(--radius-pill); font-weight: 500; transition: background-color var(--motion-ui) var(--ease-out), color var(--motion-ui) var(--ease-out); }
+.speeds label { position: relative; display: grid; place-items: center; min-width: 46px; min-height: 46px; padding: 0 0.5rem; border-radius: var(--radius-pill); font-weight: 500; transition: background-color var(--motion-ui) var(--ease-out), color var(--motion-ui) var(--ease-out), scale var(--motion-press) var(--ease-out); }
 .speeds label:has(:checked) { background: var(--ink); color: var(--card); }
 
 /* Chat */
@@ -225,7 +232,8 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .talk-roll { position: relative; padding: 1rem clamp(0.75rem, 4cqw, 2.75rem) 3rem; transition: transform var(--motion-enter) var(--ease-out); }
 .feed { display: grid; gap: 0.875rem; }
 .feed > li { transition: opacity var(--motion-enter) var(--ease-out); }
-@starting-style { .feed > li { opacity: 0; } }
+/* Only the newest. A whole chat that comes back would be a hundred fades at once. */
+@starting-style { .feed > li:last-child { opacity: 0; } }
 .speech { display: grid; grid-template-columns: 2.625rem minmax(0, 1fr); column-gap: 0.625rem; }
 /* What the group is told rather than what someone says */
 .speech h3, .moment h2 { width: fit-content; margin: 0.375rem auto; padding: 0.1875rem 1rem; border-radius: var(--radius-pill); background: var(--notice); font-size: 0.9375rem; font-weight: 400; }
@@ -264,9 +272,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .doubt[data-level='3'] { background: var(--doubt); color: var(--on-blue); }
 /* Who is about to write, where their message will land */
 .typing { position: absolute; bottom: 0.75rem; display: flex; align-items: center; gap: 0.1875rem; margin-left: 3.25rem; color: var(--ink-soft); font-size: 0.9375rem; opacity: 0; animation: appear var(--motion-ui) var(--ease-out) forwards; }
-.typing i { width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--blue); animation: pulse var(--motion-hop) infinite; }
-.typing i:nth-child(2) { animation-delay: 150ms; }
-.typing i:nth-child(3) { margin-right: 0.3125rem; animation-delay: 300ms; }
+.typing i { width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--blue); animation: pulse var(--motion-hop) var(--ease-in-out) infinite; }
+.typing i:nth-child(2) { animation-delay: var(--motion-step); }
+.typing i:nth-child(3) { margin-right: 0.3125rem; animation-delay: calc(2 * var(--motion-step)); }
 .watch[data-night] .typing i { background: var(--night-soft); }
 .typing[data-voice='2'] { right: clamp(0.75rem, 4cqw, 2.75rem); margin: 0 3.25rem 0 0; }
 @keyframes appear { to { opacity: 1; } }
@@ -360,20 +368,19 @@ body:has(.watch[data-night]) { background: var(--night); }
     radial-gradient(circle at 46% 9%, var(--night-soft) 1px, transparent 2px), var(--night);
   animation: nightfall var(--turn) linear both;
 }
-.orb { position: absolute; top: 0; left: 50%; width: clamp(5.5rem, 16cqmin, 8rem); aspect-ratio: 1; margin-left: calc(clamp(5.5rem, 16cqmin, 8rem) / -2); animation: cross-sky var(--turn) ease-in-out both; }
-.orb svg { position: relative; display: block; overflow: visible; }
-.orb .halo { border-radius: 50%; box-shadow: 0 0 0 0.875rem color-mix(in srgb, var(--sun) 32%, transparent), 0 0 0 2rem color-mix(in srgb, var(--sun) 16%, transparent); animation: halo var(--turn) linear both; }
-.orb .disc { animation: to-moon var(--turn) linear both; }
-.orb .bite { animation: bite var(--turn) ease-in-out both; }
-.sky[data-to='day'] :is(.halo, .disc, .bite) { animation-direction: reverse; }
+.orb { position: absolute; top: 0; left: 50%; width: clamp(5.5rem, 16cqmin, 8rem); aspect-ratio: 1; margin-left: calc(clamp(5.5rem, 16cqmin, 8rem) / -2); animation: cross-sky var(--turn) var(--ease-in-out) both; }
+.orb svg { position: relative; display: block; fill: var(--night-ink); }
+/* The sun lies over the moon and fades, which costs far less than redrawing one shape on every frame. */
+.orb .sun { position: absolute; inset: 0; border-radius: 50%; background: var(--sun); }
+.orb :is(.sun, .halo) { animation: sunset var(--turn) linear both; }
+.orb .halo { border-radius: 50%; box-shadow: 0 0 0 0.875rem color-mix(in srgb, var(--sun) 32%, transparent), 0 0 0 2rem color-mix(in srgb, var(--sun) 16%, transparent); }
+.sky[data-to='day'] :is(.sun, .halo) { animation-direction: reverse; }
 @keyframes halfway { to { visibility: hidden; } }
 @keyframes glow { 38%, 50% { opacity: 1; } 0%, 58%, 100% { opacity: 0; } }
 @keyframes nightfall { 0%, 24% { opacity: 0; } 46%, 60% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes daybreak { 0% { opacity: 0; } 42%, 60% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes cross-sky { 0%, 100% { transform: translateY(calc(-100% - 2.5rem)); } 44%, 58% { transform: translateY(calc(44cqh - 50%)); } }
-@keyframes halo { 0%, 40% { opacity: 1; } 54%, 100% { opacity: 0; } }
-@keyframes to-moon { 0%, 42% { fill: var(--sun); } 58%, 100% { fill: var(--night-ink); } }
-@keyframes bite { 0%, 40% { transform: translateX(110px); } 60%, 100% { transform: translateX(24px); } }
+@keyframes sunset { 0%, 42% { opacity: 1; } 58%, 100% { opacity: 0; } }
 
 /* What each role can do */
 .powers { max-width: 34rem; margin: 0 auto; }
@@ -398,7 +405,7 @@ body:has(.watch[data-night]) { background: var(--night); }
 /* Set apart from any line it happens to cross. */
 .thread .tip { fill: var(--doubt); stroke: var(--card); stroke-width: 1.5; stroke-dasharray: none; stroke-linejoin: round; paint-order: stroke; }
 .thread[data-kind='trust'] .tip { fill: var(--trust); }
-.web-face { position: absolute; translate: -50% -50%; display: grid; justify-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; font-size: 0.8125rem; line-height: 1.5; }
+.web-face { position: absolute; translate: -50% -50%; display: grid; justify-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: var(--radius-s); background: none; font-size: 0.8125rem; line-height: 1.5; transition: scale var(--motion-press) var(--ease-out); }
 .web-face .avatar { width: 2.5rem; }
 .web-face .avatar-cross { display: inline; }
 .web-face span { position: absolute; padding: 0 0.25rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--card) 82%, transparent); white-space: nowrap; }
@@ -458,7 +465,8 @@ body:has(.watch[data-night]) { background: var(--night); }
 /* Dialogs */
 .dialog { width: min(25rem, calc(100% - 1.5rem)); max-height: calc(100dvh - 1.5rem); padding: 0; overflow-y: auto; border: 0; border-radius: 26px; background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
 .dialog::backdrop { background: color-mix(in srgb, var(--night) 66%, transparent); }
-.dialog, .dialog::backdrop { transition: opacity var(--motion-enter) var(--ease-out), scale var(--motion-enter) var(--ease-out); }
+.dialog { transition: opacity var(--motion-enter) var(--ease-out), scale var(--motion-enter) var(--ease-out); }
+.dialog::backdrop { transition: opacity var(--motion-enter) var(--ease-out); }
 @starting-style { .dialog[open], .dialog[open]::backdrop { opacity: 0; } }
 .dialog-body { padding: 1.375rem; }
 .dialog header { display: flex; align-items: center; gap: 0.875rem; }
@@ -470,7 +478,7 @@ body:has(.watch[data-night]) { background: var(--night); }
 .traits dt { color: var(--ink-soft); font-size: 0.875rem; line-height: 1.5; }
 .traits dd { font-size: 1.125rem; font-weight: 700; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .role-choice { display: grid; gap: 0.4375rem; margin-top: 0.875rem; }
-.role-choice button { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 1rem; border: 0; border-radius: var(--radius-m); background: var(--wall); font-weight: 500; transition: background-color var(--motion-ui) var(--ease-out), scale var(--motion-press) var(--ease-out); }
+.role-choice button { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding: 0 1rem; border: 0; border-radius: var(--radius-m); background: var(--wall); font-weight: 500; transition: scale var(--motion-press) var(--ease-out); }
 .role-choice button:focus-visible { background: var(--wall-high); }
 .role-choice button[aria-pressed='true'] { background: var(--sun); color: var(--on-sun); font-weight: 700; }
 .role-choice small { font-variant-numeric: tabular-nums; }
@@ -494,6 +502,8 @@ body:has(.watch[data-night]) { background: var(--night); }
 .reveal-actions { display: flex; flex-wrap: wrap; gap: 0.625rem; margin: 1.125rem 0 0.5rem; }
 .reveal-actions .button { background: var(--deep); }
 .reveal-actions .button.primary { background: var(--on-blue); color: var(--deep); }
+.reveal-actions .button:not(.primary):focus-visible { background: var(--ink); }
+.reveal-actions .button.primary:focus-visible { background: var(--on-blue-soft); }
 .reveal > section { margin-top: 2.25rem; }
 .reveal > section:last-child { padding-bottom: 4rem; }
 .reveal h2 { font-size: 1.3125rem; }
@@ -568,20 +578,18 @@ body:has(.watch[data-night]) { background: var(--night); }
 
 /* Presses and movement. Without this block everything still fades and changes colour. */
 @media (prefers-reduced-motion: no-preference) {
-  .button:active, .face:active, .role-choice button:active { scale: 0.97; }
+  :is(.button, .face, .web-face, .members button, .role-choice button, .levels label, .speeds label):active { scale: 0.97; }
+  .fold summary::after { transition: rotate var(--motion-ui) var(--ease-out), translate var(--motion-ui) var(--ease-out); }
   @starting-style {
     .dialog[open], .reveal .score { scale: 0.97; }
     .result .poll-bar { transform: scaleX(0); }
   }
   .poll-bar { transform-origin: left; transition: transform var(--motion-reveal) var(--ease-out); }
   .speech[data-snapped] .bubble { animation: shake var(--motion-shake) var(--ease-out); }
-  /* Only on the newest line. The older ones come back into view every morning, and must not all jump again. */
-  .feed > li:last-child .bang { animation: pop var(--motion-pop) var(--ease-out) backwards; }
-  .feed > li:last-child .doubt { animation: pop var(--motion-pop) var(--ease-out) backwards; }
-  .feed > li:last-child .doubt[data-level='3'] { animation: pop var(--motion-pop) var(--ease-out) backwards, shake var(--motion-shake) var(--ease-out) var(--motion-pop); }
+  /* Marks arrive with their message, which moves already. Only the strongest doubt shakes, once it has landed, and only on the newest line: older ones come back into view every morning. */
+  .feed > li:last-child .doubt[data-level='3'] { animation: shake var(--motion-shake) var(--ease-out) var(--motion-enter); }
   @keyframes pulse { 40% { transform: translateY(-5px); } }
 }
-@keyframes pop { from { opacity: 0; scale: 0.3; } 55% { opacity: 1; scale: 1.2; } }
 @keyframes shake { 15% { translate: -6px 0; } 35% { translate: 6px 0; } 55% { translate: -4px 0; } 75% { translate: 3px 0; } }
 @media (prefers-reduced-motion: reduce) {
   .talk-roll, .fold::details-content { transition: none; }

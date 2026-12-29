@@ -23,10 +23,11 @@ export const Sky = ({ to, time, onCovered, onEnd }: Props) => (
       <svg viewBox="0 0 100 100">
         <mask id="bite">
           <rect width="100" height="100" fill="#fff" />
-          <circle className="bite" cx="50" cy="42" r="43" fill="#000" />
+          <circle cx="74" cy="42" r="43" fill="#000" />
         </mask>
-        <circle className="disc" cx="50" cy="50" r="49" mask="url(#bite)" />
+        <circle cx="50" cy="50" r="49" mask="url(#bite)" />
       </svg>
+      <i className="sun" />
     </div>
   </div>
 )
