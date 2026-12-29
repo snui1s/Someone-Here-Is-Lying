@@ -349,7 +349,7 @@ describe('leaving one subject for another', () => {
       [{ type: 'claim_role', role: 'bodyguard' }, say.REMARK_ON.role], [{ type: 'claim_result', night: 2, target: 3, isWolf: true }, say.REMARK_ON.result], [{ type: 'warn', target: 3 }, say.REMARK_ON.warning],
     ]
     for (const [intent, comments] of cases) {
-      const lines = [0.4, 0.45, 0.5, 0.55].flatMap((wit) => many([[6, intent], [8, { type: 'remark' }]], 2, wit).map((talk) => talk.at(-1)!))
+      const lines = Array.from({ length: 1000 }, (_, i) => exchange(i, [[6, intent], [8, { type: 'remark' }]], 2, 0.5).at(-1)!)
       expect(lines.filter((line) => holds(line, [...comments, ...EVENINGS.earnest.comment])).length / lines.length, `${intent.type}: ${lines[0]}`).toBeGreaterThan(0.6)
       for (const line of lines) expect(opensWith(line, BRIDGES), line).toBe(false)
     }
