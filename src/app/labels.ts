@@ -34,4 +34,7 @@ export const ROUND_LABEL: Readonly<Record<Round, string>> = {
   rebuttal: 'เถียงก่อนนับคะแนน',
   recount: 'ย้ายโหวต',
 }
-export const moodOf = (stress: number) => (stress < 35 ? 'นิ่ง' : stress < 65 ? 'กดดัน' : stress < 100 ? 'เครียดจัด' : 'สติแตก')
+const MOODS = ['นิ่ง', 'กดดัน', 'เครียดจัด', 'สติแตก'] as const
+/** From 0, at ease, to 3, out of control. */
+export const moodLevel = (stress: number): 0 | 1 | 2 | 3 => (stress < 35 ? 0 : stress < 65 ? 1 : stress < 100 ? 2 : 3)
+export const moodOf = (stress: number) => MOODS[moodLevel(stress)]

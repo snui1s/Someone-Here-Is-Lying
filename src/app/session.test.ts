@@ -87,18 +87,36 @@ describe('the wolves’ night chat', () => {
     })
   })
 
-  it('holds a gap where a name was, and nothing about who wrote it or whom it names', () => {
+  it('holds a gap where a name was, and nothing about who the wolves are or whom they name', () => {
     for (const seed of ['one', 'two', 'three']) {
       const { whispers, state } = truthOf(seed)
       const items = chat(seed)
       expect(items).toHaveLength(whispers.length)
       items.forEach(({ item }, i) => {
-        expect(Object.keys(item).sort()).toEqual(['alone', 'day', 'kind', 'words'])
+        expect(Object.keys(item).sort()).toEqual(['alone', 'day', 'kind', 'voice', 'words'])
         expect(item.words).toEqual(whispers[i]!.words.map((w) => (typeof w === 'number' ? null : w)))
         for (const { name } of state.players) expect(item.words.join('')).not.toContain(name)
       })
       expect(items.some(({ item }) => item.words.includes(null))).toBe(true)
     }
+  })
+
+  it('tells the two writers apart by a number they keep, which was drawn at random', () => {
+    const lowFirst = Array.from({ length: 14 }, (_, i) => {
+      const seed = `pair${i}`
+      const { whispers } = truthOf(seed)
+      const voices = new Map<number, unknown>()
+      chat(seed).forEach(({ item }, at) => {
+        const { by } = whispers[at]!
+        expect(voices.get(by) ?? item.voice).toBe(item.voice)
+        voices.set(by, item.voice)
+      })
+      expect([...voices.values()].sort()).toEqual([1, 2])
+      return voices.get(Math.min(...voices.keys())) === 1
+    })
+    // Were it always the first at the table, the number would say something about who it is.
+    expect(new Set(lowFirst).size).toBe(2)
+    for (const { item } of open('one', 'easy').feed.flatMap((i) => (i.kind === 'whisper' ? [{ item: i }] : []))) expect(item.voice).toBeNull()
   })
 
   it('says whether one wolf is left to write, which everyone can work out', () => {

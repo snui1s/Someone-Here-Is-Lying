@@ -1,7 +1,8 @@
 import type { Personality } from '../brain/personality.ts'
 import { stressOf } from '../brain/stress.ts'
 import { peopleIn, spokenOf } from '../brain/thread.ts'
-import { publicGame, ROLE_SETS } from '../engine/game.ts'
+import { isWolf, publicGame, ROLE_SETS } from '../engine/game.ts'
+import { createRng } from '../engine/rng.ts'
 import type { Difficulty, FriendPair, PlayerId, Role, Round, SpeechIntent, Vote, Winner } from '../engine/types.ts'
 import { curate, MAX_ATTEMPTS } from '../sim/curate.ts'
 import type { PlayedGame, Thought } from '../sim/play.ts'
@@ -11,6 +12,7 @@ import { duelsOf, feudOf, type Duel, type Feud } from './duel.ts'
 import { plansOf } from './plan.ts'
 import { doubtsOf, type Doubt } from './doubt.ts'
 import { tiesOf, type Tie } from './ties.ts'
+import { twistsOf, type Twist } from './twist.ts'
 
 /** What someone said as they left. Null stands where a name was, and must never be filled in here. */
 type LastWords = readonly (string | null)[] | null
@@ -18,8 +20,8 @@ type LastWords = readonly (string | null)[] | null
 /** One thing the audience sees happen. */
 export type FeedItem =
   | { readonly kind: 'meeting' }
-  /** A line of the night chat. Null stands where a name was. It must never say who wrote it or whom it names. */
-  | { readonly kind: 'whisper'; readonly day: number; readonly alone: boolean; readonly words: readonly (string | null)[] }
+  /** A line of the night chat. Null stands where a name was. It must never say who the wolves are or whom they name. `voice` only tells two of them apart, and is null where there is one. */
+  | { readonly kind: 'whisper'; readonly day: number; readonly alone: boolean; readonly voice: 1 | 2 | null; readonly words: readonly (string | null)[] }
   | { readonly kind: 'dawn'; readonly day: number; readonly died: PlayerId | null; readonly lastWords: LastWords }
   | {
       readonly kind: 'speech'
@@ -36,6 +38,8 @@ export type FeedItem =
       readonly snapped: boolean
       /** Whom this line casts suspicion on, as everyone could tell when it was said. */
       readonly doubts: Doubt | null
+      /** Why everyone looked up at this line, as far as they could tell when it was said. */
+      readonly twist: Twist | null
     }
   | { readonly kind: 'vote'; readonly day: number; readonly votes: readonly Vote[]; readonly eliminated: PlayerId | null; readonly guilty: boolean | null; readonly lastWords: LastWords }
   | { readonly kind: 'drag'; readonly day: number; readonly by: PlayerId; readonly victim: PlayerId; readonly lastWords: LastWords }
@@ -106,7 +110,7 @@ export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX
   if (!result.found) return result
   const { game } = result
   const roleCounts = roleCountsFor(difficulty)
-  const { feed, stress, heard } = showOf(game)
+  const { feed, stress, heard } = showOf(game, voicesOf(game, seed))
   let answered = false
 
   return {
@@ -150,8 +154,16 @@ interface Show {
   readonly heard: readonly number[]
 }
 
+/** Which wolf goes by which number at night. A coin decides, so the numbers follow neither the seats nor the roles. Empty for a wolf without a partner. */
+function voicesOf({ state }: PlayedGame, seed: string): ReadonlyMap<PlayerId, 1 | 2> {
+  const pack = state.players.flatMap(({ id, role }) => (isWolf(role) ? [id] : []))
+  if (pack.length < 2) return new Map()
+  const [first, second] = createRng(seed, 'night-voices')() < 0.5 ? pack : pack.toReversed()
+  return new Map([[first!, 1], [second!, 2]])
+}
+
 /** The night chat is no public event, so it goes in between without moving anyone's stress. */
-function showOf(game: PlayedGame): Show {
+function showOf(game: PlayedGame, voices: ReadonlyMap<PlayerId, 1 | 2>): Show {
   const levels = stressLevels(game)
   const items = feedOf(game, levels)
   const show = [{ item: { kind: 'meeting' } as FeedItem, heard: 0 }]
@@ -159,7 +171,7 @@ function showOf(game: PlayedGame): Show {
     if (item.kind === 'dawn') {
       const tonight = game.whispers.filter((w) => w.day === item.day)
       const alone = new Set(tonight.map((w) => w.by)).size === 1
-      for (const { words } of tonight) show.push({ item: { kind: 'whisper', day: item.day, alone, words: words.map((w) => (typeof w === 'number' ? null : w)) }, heard: index })
+      for (const { by, words } of tonight) show.push({ item: { kind: 'whisper', day: item.day, alone, voice: voices.get(by) ?? null, words: words.map((w) => (typeof w === 'number' ? null : w)) }, heard: index })
     }
     show.push({ item, heard: index + 1 })
   })
@@ -202,6 +214,7 @@ function answeredBy(before: readonly Said[], { day, speaker, intent }: Omit<Said
 function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (readonly number[])[]): FeedItem[] {
   const said: Said[] = []
   const doubts = doubtsOf(state.events)
+  const twists = twistsOf(state.events)
   const lastSpoke = new Map<PlayerId, number>()
   const riseOf = (speaker: PlayerId, now: number) => {
     const before = lastSpoke.get(speaker) ?? 0
@@ -227,6 +240,7 @@ function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (reado
           vote: event.intent.type === 'vote' ? event.intent.target : null,
           snapped: event.intent.type === 'snap',
           doubts: doubts[index] ?? null,
+          twist: twists[index] ?? null,
           rise: riseOf(event.speaker, stress[index + 1]![event.speaker]!),
         }
       }

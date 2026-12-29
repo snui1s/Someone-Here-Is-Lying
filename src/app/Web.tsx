@@ -15,8 +15,19 @@ interface Props {
 const SIZE = 360
 const MIDDLE = SIZE / 2
 const REACH = 138
-/** Threads lie over the faces and end just inside their edge. */
-const FACE = 18
+/** A thread begins at the edge of one face and stops short of the other, so its head is never lost against either. */
+const FACE = { from: 21, to: 24 }
+/** How far a thread swings out, so that there and back run apart. */
+const BEND = 30
+/** The head grows with the line behind it, or a thick line would swallow it. */
+const HEAD = { 1: { long: 10, wide: 9 }, 2: { long: 13, wide: 12 }, 3: { long: 16, wide: 16 } } as const
+/** Heads around one face keep at least this far apart, as an angle. */
+const APART = 0.5
+/** And this far from the name above or below the face. */
+const CLEAR = 0.75
+const TURN = 2 * Math.PI
+/** Which side of a face the name is on: away from the middle, where the threads run. */
+const isAbove = ([, y]: Point) => y < MIDDLE
 /** How many of the strongest ties are put into words when nobody is picked. */
 const TOP = 4
 
@@ -32,13 +43,54 @@ const seatOf = (id: PlayerId, count: number): Point => {
   return [MIDDLE + Math.cos(angle) * REACH, MIDDLE + Math.sin(angle) * REACH]
 }
 
-/** From one face to another, bent to its own right so that there and back do not overlap. */
-function threadPath(a: Point, b: Point, bend: number): string {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const [start, end] = [toward(a, b, FACE / length), toward(b, a, FACE / length)]
+const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
+/** The point so far from `a` on the way to `b`. */
+const along = (a: Point, b: Point, far: number): Point => toward(a, b, far / distance(a, b))
+
+/** The two strands of a friendship run straight from face to face. */
+const strandPath = (a: Point, b: Point) => `M${at(along(a, b, FACE.from))} L${at(along(b, a, FACE.from))}`
+
+/** Where a thread from one face to another turns, bent to its own right. */
+function bendOf(a: Point, b: Point): Point {
   const half = toward(a, b, 0.5)
-  const control: Point = [half[0] - ((b[1] - a[1]) / length) * bend, half[1] + ((b[0] - a[0]) / length) * bend]
-  return `M${at(start)} Q${at(control)} ${at(end)}`
+  const [dx, dy] = [(b[0] - a[0]) / distance(a, b), (b[1] - a[1]) / distance(a, b)]
+  return [half[0] - dy * BEND, half[1] + dx * BEND]
+}
+
+/** The angle at which each thread reaches the face it points at, with those around one face spread out enough to be told apart. */
+function arrivals(ties: readonly Tie[], seats: readonly Point[]): ReadonlyMap<Tie, number> {
+  const angles = new Map<Tie, number>()
+  for (const to of new Set(ties.map((tie) => tie.to))) {
+    const seat = seats[to]!
+    // Counted from the name, where no thread may end, so that the order never wraps round.
+    const label = isAbove(seat) ? -Math.PI / 2 : Math.PI / 2
+    const turned = (tie: Tie) => {
+      const bend = bendOf(seats[tie.from]!, seat)
+      const angle = (Math.atan2(bend[1] - seat[1], bend[0] - seat[0]) - label + 2 * TURN) % TURN
+      return Math.min(TURN - CLEAR, Math.max(CLEAR, angle))
+    }
+    const around = ties.filter((tie) => tie.to === to).map((tie) => ({ tie, angle: turned(tie) })).sort((x, y) => x.angle - y.angle)
+    const placed = around.map(({ angle }) => angle)
+    for (let i = 1; i < placed.length; i++) placed[i] = Math.max(placed[i]!, placed[i - 1]! + APART)
+    // What they were pushed along by, on average, is taken back from all of them, as far as the name allows.
+    const drift = placed.reduce((sum, angle, i) => sum + angle - around[i]!.angle, 0) / placed.length
+    const back = Math.min(placed[0]! - CLEAR, Math.max(drift, placed.at(-1)! - (TURN - CLEAR)))
+    around.forEach(({ tie }, i) => angles.set(tie, placed[i]! - back + label))
+  }
+  return angles
+}
+
+/** From one face to another, with a head that points at whoever it is about. */
+function arrow(a: Point, b: Point, strength: 1 | 2 | 3, angle: number): { readonly line: string; readonly head: string } {
+  const { long, wide } = HEAD[strength]
+  const out = (far: number, aside = 0): Point => [b[0] + Math.cos(angle) * far - Math.sin(angle) * aside, b[1] + Math.sin(angle) * far + Math.cos(angle) * aside]
+  const neck = FACE.to + long
+  const bend = bendOf(a, b)
+  return {
+    // The line goes a little way into the head, so that no gap shows between them.
+    line: `M${at(along(a, bend, FACE.from))} C${at(toward(a, bend, 0.8))} ${at(out(neck + distance(a, b) * 0.25))} ${at(out(neck - long * 0.2))}`,
+    head: `M${at(out(FACE.to))} L${at(out(neck, wide / 2))} L${at(out(neck, -wide / 2))}Z`,
+  }
 }
 
 export function Web({ players, friends, departures, ties }: Props) {
@@ -49,6 +101,7 @@ export function Web({ players, friends, departures, ties }: Props) {
   // Someone who has left still has a story, but only when asked for.
   const all = visibleTies(ties, picked === null || !departures.has(picked) ? living : [...living, picked])
   const shown = picked === null ? strongest(ties, living) : all.filter((t) => t.from === picked || t.to === picked)
+  const angles = arrivals(shown, seats)
   const pairs = friends.filter((pair) => picked === null || pair.includes(picked))
   const friendOf = (id: PlayerId) => friends.find((pair) => pair.includes(id))?.find((other) => other !== id)
 
@@ -58,33 +111,21 @@ export function Web({ players, friends, departures, ties }: Props) {
       <p className="web-note">มาจากคำพูดและโหวตที่ทุกคนได้ยิน ไม่ใช่ความคิดจริงของใคร</p>
       <div className="web-board">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
-          <defs>
-            {(['doubt', 'trust'] as const).map((kind) => (
-              <marker key={kind} id={`tip-${kind}`} viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto">
-                <path className={`tip-${kind}`} d="M0 0.5 8 4 0 7.5Z" />
-              </marker>
-            ))}
-          </defs>
           {pairs.map(([a, b]) => (
             <g key={`${a}-${b}`} className="thread" data-kind="friend" data-from={a} data-to={b}>
-              <path d={threadPath(seats[a]!, seats[b]!, 0)} />
-              <path d={threadPath(seats[a]!, seats[b]!, 0)} />
+              <path d={strandPath(seats[a]!, seats[b]!)} />
+              <path d={strandPath(seats[a]!, seats[b]!)} />
             </g>
           ))}
           {/* The strongest are drawn last, on top. */}
           {[...shown].reverse().map((tie) => {
             const { kind, strength } = feelingOf(tie)!
+            const { line, head } = arrow(seats[tie.from]!, seats[tie.to]!, strength, angles.get(tie)!)
             return (
-              <path
-                key={`${tie.from}-${tie.to}`}
-                className="thread"
-                data-kind={kind}
-                data-strength={strength}
-                data-from={tie.from}
-                data-to={tie.to}
-                markerEnd={`url(#tip-${kind})`}
-                d={threadPath(seats[tie.from]!, seats[tie.to]!, 18)}
-              />
+              <g key={`${tie.from}-${tie.to}`} className="thread" data-kind={kind} data-strength={strength} data-from={tie.from} data-to={tie.to}>
+                <path d={line} />
+                <path className="tip" d={head} />
+              </g>
             )
           })}
         </svg>
@@ -93,8 +134,7 @@ export function Web({ players, friends, departures, ties }: Props) {
             key={id}
             className="web-face"
             type="button"
-            // Away from the middle, where the threads run.
-            data-name={seats[id]![1] < MIDDLE ? 'above' : 'below'}
+            data-name={isAbove(seats[id]!) ? 'above' : 'below'}
             aria-label={`ดูเส้นของ ${name(id)}`}
             aria-pressed={picked === id}
             style={{ left: `${(seats[id]![0] / SIZE) * 100}%`, top: `${(seats[id]![1] / SIZE) * 100}%` }}
@@ -109,11 +149,12 @@ export function Web({ players, friends, departures, ties }: Props) {
         {(['doubt', 'trust', 'friend'] as const).map((kind) => (
           <li key={kind}>
             <svg viewBox="0 0 34 10" aria-hidden="true">
-              {kind === 'friend' ? <g className="thread" data-kind="friend"><path d="M1 5h32" /><path d="M1 5h32" /></g> : <path className="thread" data-kind={kind} data-strength="2" d="M1 5h32" />}
+              {kind === 'friend' ? <g className="thread" data-kind="friend"><path d="M1 5h32" /><path d="M1 5h32" /></g> : <g className="thread" data-kind={kind} data-strength="2"><path d="M1 5h24" /><path className="tip" d="M33 5 23 0v10Z" /></g>}
             </svg>
             {kind === 'friend' ? 'เพื่อนกัน' : FEELING[kind]}
           </li>
         ))}
+        <li>ลูกศรชี้ไปที่คนที่ถูกพูดถึง</li>
         <li>เส้นหนา = รุนแรง</li>
       </ul>
       <div className="web-detail" aria-live="polite">

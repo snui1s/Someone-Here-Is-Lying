@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Role } from '../engine/types.ts'
+import { openCase } from './session.ts'
 import { curate } from '../sim/curate.ts'
 import { App } from './App.tsx'
 import { doubtsOf } from './doubt.ts'
@@ -42,7 +43,7 @@ function truth() {
 async function startGame() {
   render(<App />)
   fireEvent.change(screen.getByLabelText(/รหัสเกม/), { target: { value: SEED } })
-  fireEvent.click(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' }))
+  fireEvent.click(screen.getByRole('button', { name: 'เริ่ม' }))
   await pass(60)
 }
 function watchToEnd(each: () => void = () => {}) {
@@ -187,7 +188,7 @@ describe('coming back after a reload', () => {
     fireEvent.click(screen.getByRole('button', { name: 'เลิกดู' }))
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เลิกดู' }))
     reload()
-    expect(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'เริ่ม' })).toBeTruthy()
   })
 
   it('does not allow a second answer', async () => {
@@ -197,13 +198,13 @@ describe('coming back after a reload', () => {
     fireEvent.click(submitButton())
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
     reload()
-    expect(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'เริ่ม' })).toBeTruthy()
   })
 
   it.each(['{', '{}', '{"seed":"x","difficulty":"normal","count":-1,"guesses":[],"texts":[]}'])('ignores damaged data %s', (data) => {
     localStorage.setItem('watched-game-23', data)
     render(<App />)
-    expect(screen.getByRole('button', { name: 'เข้ากลุ่มเงียบๆ' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'เริ่ม' })).toBeTruthy()
   })
 })
 
@@ -315,6 +316,30 @@ describe('the wolves’ night chat', () => {
     expect(document.querySelectorAll('.feed > .speech').length).toBeGreaterThan(0)
   })
 
+  it('keeps the day on screen until the sky has covered it', async () => {
+    Element.prototype.animate = vi.fn()
+    try {
+      await startGame()
+      const next = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+      while (!document.querySelector('.sky')) next()
+      expect(document.querySelector('.sky')!.getAttribute('data-to')).toBe('night')
+      expect(document.querySelector('.watch')!.hasAttribute('data-night')).toBe(false)
+      expect(chat()).toHaveLength(0)
+      // The simulated page only knows this event by its old name.
+      fireEvent(document.querySelector('.halfway')!, new Event('webkitAnimationEnd', { bubbles: true }))
+      expect(document.querySelector('.watch')!.hasAttribute('data-night')).toBe(true)
+      expect(chat()).toHaveLength(1)
+      // Whoever is in a hurry does not have to wait for it.
+      while (document.querySelector('.sky')?.getAttribute('data-to') !== 'day') next()
+      expect(document.querySelector('.watch')!.hasAttribute('data-night')).toBe(true)
+      next()
+      expect(document.querySelector('.sky')).toBeNull()
+      expect(document.querySelector('.watch')!.hasAttribute('data-night')).toBe(false)
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'animate')
+    }
+  })
+
   it('looks the same whoever writes', async () => {
     await startGame()
     watchToEnd()
@@ -325,7 +350,9 @@ describe('the wolves’ night chat', () => {
       copy.querySelector('p')!.innerHTML = ''
       return copy.outerHTML
     })
-    expect(new Set(shells).size).toBe(1)
+    // Two of them, told apart by a number and nothing else.
+    expect(new Set(shells).size).toBe(2)
+    expect(new Set(shells.map((shell) => shell.replace(/data-voice="\d"|หมาป่า \d/g, ''))).size).toBe(1)
   })
 })
 
@@ -575,7 +602,7 @@ describe('a member’s own page', () => {
     guess('มะลิ', 'หมาป่า')
     const mark = () => members().getByRole('button', { name: /^มะลิ/ }).querySelector('.guess')?.textContent
     expect(mark()).toBe('หมาป่า')
-    withMember('ภูผา', (member) => {
+    withMember('แบงค์', (member) => {
       expect(roleButton(member, 'หมาป่า').textContent).toBe('หมาป่า 1/2')
       expect(roleButton(member, 'ผู้หยั่งรู้').textContent).toBe('ผู้หยั่งรู้ 0/1')
     })
@@ -588,6 +615,24 @@ describe('a member’s own page', () => {
 })
 
 describe('the list of members', () => {
+  it('shows how stressed everyone is as the game goes on, until they leave', async () => {
+    const game = openCase(SEED, 'normal')
+    if (!game.found) throw new Error('expected a game')
+    const { stress, feed } = game.session
+    await startGame()
+    const moods = new Set<string | null>()
+    for (let count = 1; count < feed.length; count++) {
+      const dots = [...document.querySelectorAll('.members li')].map((row) => row.querySelector('.stress-dot'))
+      dots.forEach((dot, id) => {
+        if (dot === null) return expect(document.querySelectorAll('.members li')[id]!.querySelector('[data-out]')).not.toBeNull()
+        expect(dot.getAttribute('aria-label')).toContain(`ความเครียด ${stress[count - 1]![id]}% `)
+        moods.add(dot.getAttribute('data-mood'))
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    }
+    expect(moods.size).toBeGreaterThan(1)
+  })
+
   it('shows who is speaking, and leaves what they say to the chat', async () => {
     const { lines } = truth()
     await startGame()
@@ -660,8 +705,8 @@ describe('the dots before a message', () => {
     fireEvent.click(screen.getByRole('button', { name: 'เล่นต่อ' }))
     expect(dots()).not.toBeNull()
     while (!document.querySelector('.whisper')) next()
-    // More of the night, or the dawn, comes next. Neither is a member typing.
-    expect(dots()).toBeNull()
+    // At night it is a wolf without a name, and nobody types while the sun comes up.
+    for (; document.querySelector('.watch')!.hasAttribute('data-night'); next()) if (dots()) expect(dots()!.textContent).toMatch(/^หมาป่า [12]กำลังพิมพ์$/)
   })
 
   it('are left out at high speed, and never read aloud', async () => {
