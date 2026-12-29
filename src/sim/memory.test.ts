@@ -239,7 +239,9 @@ describe('a result that was taken back', () => {
           const reason = 'reason' in intent ? intent.reason : null
           const relies = (reason?.kind === 'seer_said' && reason.by === id) || (reason?.kind === 'cleared' && reason.seer === id)
           const name = nameIn(g, id)
-          const quotes = speaker !== id && new RegExp(`${name}(บอกว่า|จะ)?ตรวจ|ผล(ตรวจ)?(ของ)?${name}(?! ?(ไม่|เป็น))`).test(text) && !/โกหก|ปลอม|หลอก|อ้าง|ถอน|สารภาพ|มั่ว/.test(text)
+          const quotes = speaker !== id && new RegExp(`${name}(บอกว่า|จะ)?ตรวจ|ผล(ตรวจ)?(ของ)?${name}(?! ?(ไม่|เป็น))`).test(text) && !/โกหก|ปลอม|หลอก|อ้าง|ถอน|สารภาพ|มั่ว/.test(text) &&
+            // Nor is it relied on by whoever is asked about it and answers that.
+            !(intent.type === 'deny' && /น่ะเหรอ/.test(text))
           // Charging them with a result that proved wrong is about the lie itself.
           if (relies || (quotes && reason?.kind !== 'false_claim')) wrong.push(`${g.state.players[0]!.name} ${text}`)
         }

@@ -678,7 +678,7 @@ export const ANSWER_BEFORE_CLAIM: Phrases = [
 export const CALL_TWO: Phrases = ['{who}กับ{other}ฟังก่อน', '{who} {other}', 'นี่ {who}กับ{other}', 'ฟังหน่อย {who} {other}', 'โอเค {who} {other}']
 export const CALL_ALL: Phrases = ['ทุกคน', 'ทุกคนฟังก่อน', 'ขอตอบทุกคนเลย', 'นี่ ทุกคน', 'เอ้า ฟังกันหน่อย', 'ขอพูดกับทุกคนเลย', 'ตอบรวมเลยแล้วกัน']
 /** Before a line that asks for a hearing itself, or gives no answer. */
-export const HEY_TWO: Phrases = ['{who} {other}', 'เดี๋ยวนะ {who} {other}', 'ทั้ง{who}ทั้ง{other}เลย', '{who}กับ{other}เลยนะ', 'ทั้งคู่เลย {who} {other}']
+export const HEY_TWO: Phrases = ['{who} {other}', 'เดี๋ยวนะ {who} {other}', 'ทั้ง{who}ทั้ง{other}เลย', '{who}กับ{other}เลย', 'ทั้งคู่เลย {who} {other}']
 export const HEY_ALL: Phrases = ['ทุกคน', 'นี่ทุกคน', 'เดี๋ยวๆ ทุกคน', 'ทั้งวงเลย', 'ทุกคนเลย']
 export const ANSWER_ALL: Phrases = [
   ...saidBy(GENTLE, ['ใจเย็นก่อน ไม่ใช่{me}', 'ฟัง{me}ก่อนได้ไหม?', 'ค่อยๆ ถาม {me}ไม่หนีไปไหน']),
