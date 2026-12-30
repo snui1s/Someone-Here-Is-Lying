@@ -85,7 +85,7 @@ describe('voices', () => {
       for (const isWolf of [true, false]) {
         for (const line of many({ type: 'claim_result', night: 2, target: 7, isWolf }, speaker)) {
           expect(line).not.toMatch(/ไม่แน่ใจ|มั้ง|รู้สึก/)
-          expect(line).toContain('ผู้หยั่งรู้')
+          expect(line).toContain('จอมเวท')
           expect(line).toContain(isWolf ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า')
         }
       }
@@ -260,7 +260,7 @@ it('gives every character an outburst of their own', () => {
   const starts = outbursts.map((lines) => new Set(lines.map((l) => l.slice(0, 8))))
   for (let a = 0; a < NAMES.length; a++) for (let b = a + 1; b < NAMES.length; b++) expect([...starts[a]!].some((s) => starts[b]!.has(s))).toBe(false)
   for (const line of many({ type: 'snap', target: 1, blurt: 'wolf' }, 0, [], 1)) expect(line).toContain('หมาป่า')
-  for (const line of many({ type: 'snap', target: 1, blurt: 'seer' }, 0, [], 1)) expect(line).toContain('ผู้หยั่งรู้')
+  for (const line of many({ type: 'snap', target: 1, blurt: 'seer' }, 0, [], 1)) expect(line).toContain('จอมเวท')
 })
 
 it('does not claim to agree with someone who only asked a question', () => {
@@ -334,7 +334,7 @@ describe('stress in the voice', () => {
         if (/พลาดอีกทีคือจบ/.test(text)) expect(living - 2).toBeLessThanOrEqual(wolves * 2)
         const count = /เหลือกันแค่ (\d) คน/.exec(text)?.[1]
         if (count !== undefined) expect(Number(count)).toBe(living)
-        if (/ไม่มีใครช่วยตรวจแล้ว|เปิดตัวแล้วก็โดนฆ่า|เป็นผู้หยั่งรู้ก็ตายแล้ว/.test(text)) {
+        if (/ไม่มีใครช่วยตรวจแล้ว|เปิดตัวแล้วก็โดนฆ่า|เป็นจอมเวทก็ตายแล้ว/.test(text)) {
           seen++
           const died = state.events.findLast((e) => e.type === 'dawn' && e.day === event.day)
           expect(died?.type === 'dawn' && died.died !== null && text.includes(NAMES[died.died]!)).toBe(true)

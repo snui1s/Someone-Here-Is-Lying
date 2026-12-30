@@ -121,7 +121,7 @@ describe('what the wolves write to each other', () => {
       for (const name of NAMES) expect(line).not.toContain(name)
       expect(line).not.toMatch(/ครับ|ค่ะ|คะ( |$)|จ้ะ|จ๊ะ|ผม|หนู|ฉัน|กู|(?<!เ)ข้า|(?<!เ)ป้า|พี่|น้อง|เพื่อน|สนิท/)
       expect(line).not.toMatch(/(ว่า|โหวต|สงสัย|จ้อง|จับ)(เรา|พวกเรา)/)
-      expect(line).not.toMatch(/ในใจ|บทจริง|ชนะ|ผู้หยั่งรู้|หยั่งรู้|ตัวตลก|ลูกหมาป่า/)
+      expect(line).not.toMatch(/ในใจ|บทจริง|ชนะ|จอมเวท|หยั่งรู้|ตัวตลก|ลูกหมาป่า/)
     }
   })
 

@@ -23,7 +23,7 @@ const votesFor = (s: GameState, id: PlayerId, target: PlayerId) => share(often(s
 
 describe('an open question', () => {
   it('is not answered with a role', () => {
-    // "ใครน่าจะหอนเก่งสุดในวง", "ไม่ปิดก็ได้ พี่เป็นบอดี้การ์ด".
+    // "ใครน่าจะหอนเก่งสุดในวง", "ไม่ปิดก็ได้ พี่เป็นอัศวิน".
     const s = talk(morning(), [[A, accuse(GUARD)], [B, accuse(GUARD)], [C, { type: 'question', target: GUARD, reason: { kind: 'gut' } }]])
     for (const decide of [decideSpeech, decideArgument]) for (const i of often(s, GUARD, decide)) expect(['claim_role', 'claim_guard'], JSON.stringify(i)).not.toContain(i.type)
     // They will say so as soon as it is about them.

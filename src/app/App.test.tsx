@@ -135,13 +135,13 @@ describe('answering', () => {
   it('says which roles are over or short, and never asks for villagers', async () => {
     await startGame()
     watchToEnd()
-    guess('มะลิ', 'ผู้หยั่งรู้')
-    guess('กวิน', 'ผู้หยั่งรู้')
+    guess('มะลิ', 'จอมเวท')
+    guess('กวิน', 'จอมเวท')
     guess('พลอย', 'ชาวบ้าน')
     fireEvent.click(submitButton())
     const alert = screen.getByRole('alert').textContent
     expect(alert).toContain('หมาป่า ขาด 2')
-    expect(alert).toContain('ผู้หยั่งรู้ เกิน 1')
+    expect(alert).toContain('จอมเวท เกิน 1')
     expect(alert).not.toContain('ชาวบ้าน')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -821,11 +821,11 @@ describe('a member’s own page', () => {
     expect(mark()).toBe('หมาป่า')
     withMember('แบงค์', (member) => {
       expect(roleButton(member, 'หมาป่า').textContent).toBe('หมาป่า 1/2')
-      expect(roleButton(member, 'ผู้หยั่งรู้').textContent).toBe('ผู้หยั่งรู้ 0/1')
+      expect(roleButton(member, 'จอมเวท').textContent).toBe('จอมเวท 0/1')
     })
-    guess('มะลิ', 'ผู้หยั่งรู้')
-    expect(mark()).toBe('ผู้หยั่งรู้')
-    guess('มะลิ', 'ผู้หยั่งรู้')
+    guess('มะลิ', 'จอมเวท')
+    expect(mark()).toBe('จอมเวท')
+    guess('มะลิ', 'จอมเวท')
     expect(mark()).toBeUndefined()
   })
 

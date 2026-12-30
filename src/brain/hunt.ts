@@ -223,12 +223,12 @@ function tooLateFor(facts: Facts, hunter: Hunter, id: PlayerId): string | null {
 function reasonFor(facts: Facts, hunter: Hunter, target: PlayerId, worth: Suspicion): string {
   const { view, personality } = hunter
   const name = view.players[target]!.name
-  if (target === facts.provenSeer) return `${name} คือผู้หยั่งรู้ตัวจริง ปล่อยไว้ไม่ได้`
-  if (seerWorth(facts, target) > 0) return `กำจัด ${name} ที่อ้างเป็นผู้หยั่งรู้ สำคัญกว่าใคร`
+  if (target === facts.provenSeer) return `${name} คือจอมเวทตัวจริง ปล่อยไว้ไม่ได้`
+  if (seerWorth(facts, target) > 0) return `กำจัด ${name} ที่อ้างเป็นจอมเวท สำคัญกว่าใคร`
   if (target === view.lastAttack) return `เมื่อคืน ${name} รอดไปได้ คืนนี้กันซ้ำไม่ได้แล้ว ต้องเก็บให้จบ`
-  if (facts.held.get(target)?.role === 'bodyguard') return `${name} อ้างเป็นบอดี้การ์ด เก็บก่อนจะมากันใครได้อีก`
-  if (gaveAway(facts, view, target)) return `เมื่อคืนเราตี ${view.players[view.lastAttack!]!.name} แล้วไม่ตาย ${name} ก็ออกมาพูดให้ทันที คนนี้แหละบอดี้การ์ด`
-  if (personality.wit < CUNNING && facts.said.some((s) => s.day === view.day - 1 && s.speaker === target && s.intent.type === 'withhold')) return `${name} บอกว่ารู้แล้วว่าใคร อาจเป็นผู้หยั่งรู้ ปล่อยไว้ไม่ได้`
+  if (facts.held.get(target)?.role === 'bodyguard') return `${name} อ้างเป็นอัศวิน เก็บก่อนจะมากันใครได้อีก`
+  if (gaveAway(facts, view, target)) return `เมื่อคืนเราตี ${view.players[view.lastAttack!]!.name} แล้วไม่ตาย ${name} ก็ออกมาพูดให้ทันที คนนี้แหละอัศวิน`
+  if (personality.wit < CUNNING && facts.said.some((s) => s.day === view.day - 1 && s.speaker === target && s.intent.type === 'withhold')) return `${name} บอกว่ารู้แล้วว่าใคร อาจเป็นจอมเวท ปล่อยไว้ไม่ได้`
   if (target === facts.friendOf.get(view.self)) return `${name} เป็นเพื่อนเรา แต่คนนี้อันตรายที่สุดแล้ว ต้องตัดใจ`
   const late = tooLateFor(facts, hunter, target)
   if (late !== null) return late

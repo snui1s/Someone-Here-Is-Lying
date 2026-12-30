@@ -290,9 +290,9 @@ describe('a bodyguard who has said so already', () => {
       new TemplateRenderer(createRng(`again${i}`, 'speech'), MOODS[0]!).render({ type: 'claim_guard', night: 1, target: 5 }, { speaker: 3, personality, names: NAMES, day: 1, heard, stress: 0, living: 10, wolves: 2, died: null, gone: [], caught: [] }))
     for (const line of said([{ day: 1, speaker: 3, intent: { type: 'claim_role', role: 'bodyguard' } }])) {
       expect(line).toContain(NAMES[5]!)
-      expect(line).not.toContain('เป็นบอดี้การ์ด')
+      expect(line).not.toContain('เป็นอัศวิน')
     }
-    for (const line of said([])) expect(line).toContain('บอดี้การ์ด')
+    for (const line of said([])) expect(line).toContain('อัศวิน')
   })
 })
 
