@@ -482,7 +482,7 @@ seed=demo ระดับ=hard
   ตะวัน: seer
   สมศรี: villager
 
-solver: เหลือหมาป่าที่เป็นไปได้ 2 แบบ ห่างอันดับ 2 = 1.48
-  1. 18.10 bodyguard=ต้นกล้า jester=มะลิ wolf=กวิน cub=ฟ้าใส seer=ตะวัน  (ตรงกับความจริง)
-  2. 16.62 bodyguard=ต้นกล้า jester=มะลิ wolf=กวิน cub=อาร์ม seer=ตะวัน
-  3. 14.27 bodyguard=ต้นกล้า jester=มะลิ wolf=กวิน cub=ฟ้าใส seer=น้ำหวาน
+solver: เหลือหมาป่าที่เป็นไปได้ 2 แบบ ห่างอันดับ 2 = 1.41
+  1. 17.91 bodyguard=ต้นกล้า jester=มะลิ wolf=กวิน cub=ฟ้าใส seer=ตะวัน  (ตรงกับความจริง)
+  2. 16.49 bodyguard=ต้นกล้า jester=มะลิ wolf=กวิน cub=อาร์ม seer=ตะวัน
+  3. 14.04 bodyguard=ต้นกล้า jester=มะลิ wolf=กวิน cub=ฟ้าใส seer=น้ำหวาน
