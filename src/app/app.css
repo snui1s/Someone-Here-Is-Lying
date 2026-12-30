@@ -35,6 +35,8 @@
   --friend: #0b8a5c;
   /* The wolves' own chat */
   --night: #0a0b1c;
+  /* What the big scenes are drawn on */
+  --soot: #070304;
   --night-high: #262a5c;
   --night-ink: #eceeff;
   --night-soft: #b9bef0;
@@ -61,6 +63,7 @@
 
   --motion-press: 120ms;
   --motion-ui: 160ms;
+  --motion-grain: 720ms;
   --motion-enter: 200ms;
   --motion-open: 400ms;
   --motion-close: 250ms;
@@ -356,11 +359,23 @@ body:has(.watch[data-night]) { background: var(--night); }
 .watch[data-night] .stack .avatar { border-color: var(--night); }
 .watch[data-night] .whisper { padding-inline: 0; }
 
+/* The big scenes, drawn by scenes.js. The buttons below stay in reach. */
+.scene { grid-area: 1 / 1 / -2 / -1; z-index: 2; position: relative; overflow: clip; cursor: pointer; user-select: none; touch-action: manipulation; transition: opacity var(--motion-enter) var(--ease-out); }
+@starting-style { .scene { opacity: 0; } }
+.scene :is(.stage, .fill, .sky) { position: absolute; inset: 0; }
+.scene .sky { z-index: auto; }
+.scene .rig { background: var(--soot); transform-origin: 50% 60%; }
+.scene .print { width: 100%; height: 100%; }
+.scene .pic { position: absolute; top: 0; left: 0; }
+.scene .vignette { background: radial-gradient(ellipse at 50% 52%, transparent 38%, color-mix(in srgb, var(--soot) 85%, transparent) 100%); }
+.scene .grain { position: absolute; inset: -12rem; background: url('./grain.png'); animation: grain var(--motion-grain) steps(1) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 13% { transform: translate(5rem, -3rem); } 25% { transform: translate(-7rem, 6rem); } 38% { transform: translate(9rem, 4rem); } 50% { transform: translate(-3rem, -8rem); } 63% { transform: translate(7rem, 9rem); } 75% { transform: translate(-9rem, -2rem); } 88% { transform: translate(2rem, 7rem); } }
+
 /* Between day and night. Everything here happens within --turn, and Watch.tsx changes the chat halfway through, while nothing of it can be seen. */
 .sky { grid-area: 1 / 1 / -1 / -1; z-index: 2; position: relative; overflow: clip; pointer-events: none; }
 .sky :is(.glow, .stars, .dawn, .halo) { position: absolute; inset: 0; }
 /* The sky does the fading. Below it everything changes at once. */
-.watch:has(> .sky) :not(.sky, .sky *) { transition: none; }
+.watch:has(> :is(.sky, .scene)) :not(.sky, .sky *, .scene, .scene *) { transition: none; }
 .sky .halfway { position: absolute; animation: halfway calc(var(--turn) * 0.52); }
 .sky .glow { background: linear-gradient(to top, var(--glow-low), var(--glow-mid) 40%, var(--glow-high) 85%); animation: glow var(--turn) linear both; }
 .sky .dawn { background: linear-gradient(to top, var(--dawn-low), var(--dawn-mid) 40%, var(--dawn-high) 85%); }

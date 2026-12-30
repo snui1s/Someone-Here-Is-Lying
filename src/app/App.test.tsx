@@ -21,11 +21,21 @@ vi.mock('../sim/curate.ts', async (original) => {
   return { ...real, curate }
 })
 
+/** The simulated page cannot draw. What matters here is which scene is asked for, and when. */
+const drawing = vi.hoisted(() => ({ isReady: false, asked: [] as unknown[], played: [] as { scene: unknown; again: boolean; rate: number; onCovered: () => void; onEnd: () => void }[], released: 0 }))
+vi.mock('./scenes.js', () => ({
+  paint: (scene: unknown, width: number, height: number) => {
+    drawing.asked.push(scene)
+    return { width, height, isReady: drawing.isReady, play: (_: HTMLElement, how: object) => void drawing.played.push({ scene, ...how } as never), stop: () => {}, release: () => void drawing.released++ }
+  },
+}))
+
 const SEED = 'ui-test'
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const
 
 beforeEach(() => {
   localStorage.clear()
+  Object.assign(drawing, { isReady: false, asked: [], played: [], released: 0 })
   vi.useFakeTimers()
   window.scrollTo = vi.fn()
   // jsdom does not implement modal dialogs.
@@ -385,6 +395,91 @@ describe('the wolves’ night chat', () => {
     // Two of them, told apart by a number and nothing else.
     expect(new Set(shells).size).toBe(2)
     expect(new Set(shells.map((shell) => shell.replace(/data-voice="\d"|หมาป่า \d/g, ''))).size).toBe(1)
+  })
+})
+
+describe('scenes', () => {
+  const scene = () => document.querySelector('.scene')
+  const step = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+  /** Moves on one message at a time, and gives the drawing time to load. */
+  const until = async (done: () => boolean) => {
+    while (!done()) {
+      step()
+      await pass(0)
+    }
+  }
+  beforeEach(() => {
+    Element.prototype.animate = vi.fn()
+    drawing.isReady = true
+  })
+  afterEach(() => void Reflect.deleteProperty(Element.prototype, 'animate'))
+
+  it('play when somebody was voted out and when a night is over, but not before the first night', async () => {
+    await startGame()
+    await until(() => document.querySelector('.sky') !== null)
+    expect(drawing.played).toHaveLength(0)
+    await until(() => scene() !== null)
+    expect(drawing.played[0]!.scene).toHaveProperty('kind', 'night')
+    // The night stays until the scene has covered it.
+    expect(document.querySelector('.watch')!.hasAttribute('data-night')).toBe(true)
+    act(() => drawing.played[0]!.onCovered())
+    expect(document.querySelector('.watch')!.hasAttribute('data-night')).toBe(false)
+    expect(scene()).not.toBeNull()
+    act(() => drawing.played[0]!.onEnd())
+    expect(scene()).toBeNull()
+    expect(drawing.released).toBeGreaterThan(0)
+  })
+
+  it('end at a tap or at the button, without losing a message', async () => {
+    await startGame()
+    for (const skip of [() => fireEvent.click(scene()!), step]) {
+      await until(() => scene() !== null)
+      const isNight = document.querySelector('.watch')!.hasAttribute('data-night')
+      const before = drawing.played.length
+      skip()
+      expect(scene()).toBeNull()
+      expect(document.querySelector('.watch')!.hasAttribute('data-night')).toBe(!isNight)
+      expect(drawing.played).toHaveLength(before)
+    }
+  })
+
+  it('wait for themselves while the game runs, and then the chat goes on', async () => {
+    await startGame()
+    await until(() => scene() !== null)
+    const lines = () => document.querySelectorAll('.feed > li').length
+    act(() => drawing.played[0]!.onCovered())
+    const there = lines()
+    await pass(60_000)
+    expect(lines()).toBe(there)
+    act(() => drawing.played[0]!.onEnd())
+    await pass(20_000)
+    expect(lines()).toBeGreaterThan(there)
+  })
+
+  it('are shorter the second time, and take half as long when the game is fast', async () => {
+    await startGame()
+    fireEvent.click(screen.getByLabelText('เร็ว'))
+    const nights = () => drawing.played.filter(({ scene }) => (scene as { kind: string }).kind === 'night')
+    await until(() => nights().length === 2)
+    expect(nights()[0]).toMatchObject({ again: false, rate: 2 })
+    expect(nights()[1]!.again).toBe(true)
+    expect(nights()[1]!.rate).toBeGreaterThan(2)
+  })
+
+  it('leave it to the plain sky when the drawing is not ready', async () => {
+    drawing.isReady = false
+    await startGame()
+    await until(() => document.querySelector('.sky')?.getAttribute('data-to') === 'day')
+    expect(drawing.played).toHaveLength(0)
+  })
+
+  it('are not even loaded for those who dislike movement', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion'), addEventListener: () => {}, removeEventListener: () => {} }))
+    await startGame()
+    watchToEnd()
+    await pass(0)
+    expect(drawing.asked).toHaveLength(0)
+    expect(document.querySelector('.sky, .scene')).toBeNull()
   })
 })
 
