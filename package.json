@@ -1,5 +1,7 @@
 {
   "name": "find-the-wolf",
+  "description": "ตัวละคร 8–10 คนเล่นเกมหมาป่ากันเองในแชทกลุ่ม คุณดูแล้วทายบทให้ถูกครบทุกคน",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "scripts": {
