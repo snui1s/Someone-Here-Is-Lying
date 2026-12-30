@@ -43,8 +43,10 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
     const pal = facts.friendOf.get(speaker)
     let shielded = false
     for (const { intent } of lines) {
-      if (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'press') attacks.push(intent.target)
-      if (intent.type === 'accuse') accused.push(intent.target)
+      // A name given because one of two had to be says nothing about whom they are after.
+      const isForced = intent.type === 'accuse' && isMild(intent)
+      if (!isForced && (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'press')) attacks.push(intent.target)
+      if (!isForced && intent.type === 'accuse') accused.push(intent.target)
       if (intent.type !== 'vote' && !isMild(intent)) pointed.push(...struckBy(intent))
       const friend = intent.type === 'defend' ? intent.target : intent.type === 'side' ? intent.with : null
       if (friend !== null) favours.set(speaker, (favours.get(speaker) ?? new Set()).add(friend))

@@ -851,7 +851,8 @@ export function reasonsAgainst(facts: Facts, speaker: PlayerId, target: PlayerId
     (r) => !concerns(r, speaker) && !mine.has(misstep(r) ?? '') && !(r.kind === 'seer_said' && (!relies(r.by) || maligned(r.by))) && !shares(sideTaken(r)) && !joins(r) && !isSettled(r) && !votedToo(r) && !(r.kind === 'hid_role' && isHiding(facts, speaker)),
   )
   const friend = facts.friendOf.get(speaker)
-  const close = friend === target
+  /** Whoever turned on their friend first has not been betrayed when the friend hits back. */
+  const close = friend === target && facts.forsaken.has(speaker)
   // Nobody blames others for a vote they cast themselves.
   const lost = friend !== undefined && !facts.votes.some((v) => v.voter === speaker && v.target === friend) ? facts.expelled.get(friend) : undefined
   const grudge = lost !== undefined && facts.votes.some((v) => v.day === lost && v.voter === target && v.target === friend)
@@ -859,7 +860,7 @@ export function reasonsAgainst(facts: Facts, speaker: PlayerId, target: PlayerId
   /** Nobody complains about an attack they asked for. */
   const provoked = (day: number) => startedOn(facts, speaker, target, day)
   return [
-    ...facts.said.flatMap((s): Reason[] => (s.speaker === target && s.intent.type === 'accuse' && s.intent.target === speaker && !provoked(s.day) ? [{ kind: close ? 'betrayed_me' : 'accused_me', day: s.day }] : [])),
+    ...facts.said.flatMap((s): Reason[] => (s.speaker === target && s.intent.type === 'accuse' && !isMild(s.intent) && s.intent.target === speaker && !provoked(s.day) ? [{ kind: close ? 'betrayed_me' : 'accused_me', day: s.day }] : [])),
     ...facts.claims.flatMap((c): Reason[] => (c.speaker === target && c.target === speaker && c.isWolf && !provoked(c.day) ? [{ kind: close ? 'betrayed_me' : 'accused_me', day: c.day }] : [])),
     ...facts.votes.flatMap((v): Reason[] => (v.voter === target && v.target === speaker && !provoked(v.day) && !facts.votes.some((o) => o.day === v.day && o.voter === speaker && o.target === target) ? [{ kind: close ? 'betrayed_me' : 'voted_me', day: v.day }] : [])),
     ...(unchecked?.rest.includes(target) && relies(unchecked.seer) ? [{ kind: 'unchecked', seer: unchecked.seer } as const] : []),

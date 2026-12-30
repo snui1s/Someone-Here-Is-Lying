@@ -73,7 +73,8 @@ export function emptyThreat(facts: Facts): { readonly by: PlayerId; readonly who
 /** The friend who turned on `id` today without being provoked, and has not heard a word about it since. Once a day is enough. */
 export function jiltedBy(facts: Facts, id: PlayerId): PlayerId | null {
   const friend = facts.friendOf.get(id)
-  if (friend === undefined || !facts.alive.includes(friend)) return null
+  // Whoever turned on their friend first has nothing to complain about.
+  if (friend === undefined || !facts.alive.includes(friend) || !facts.forsaken.has(id)) return null
   const today = facts.said.filter((s) => s.day === facts.today)
   // Wondering about a role is not yet turning on anybody.
   const blow = today.findLastIndex((s) => s.speaker === friend && s.intent.type !== 'dispute' && turnsOn(s.intent, id))
