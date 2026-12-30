@@ -4,7 +4,7 @@ import { actsOf } from './cops.ts'
 import { pusherOf } from './lures.ts'
 import { isWolf, ROLE_SETS } from '../engine/game.ts'
 import type { ClaimedRole, Loss, PlayerId, PlayerView, PublicGame, Reason, SpeechIntent, Vote } from '../engine/types.ts'
-import { gaveReason, isOldNews, keepsName, madeUpWith, openedOn, startedOn, tookPart } from './record.ts'
+import { gaveReason, isOldNews, keepsName, madeUpWith, namedOn, startedOn, tookPart } from './record.ts'
 import { peopleIn, putTo } from './thread.ts'
 
 export interface Said {
@@ -673,7 +673,7 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     // Nor does it come out of nowhere from someone who was asked about that very name.
     const isPrompted = s.intent.answers !== undefined && pusherOf(facts.said.slice(0, facts.said.indexOf(s)), target, s.day) === s.intent.answers
     if (s.intent.reason.kind === 'gut' && !isExplained && !isPrompted && !gaveReason(facts, target, against, s.day)) reasons.push({ kind: 'no_reason', day: s.day, against })
-    const joined = openedOn(facts, target, against, s.day)
+    const joined = namedOn(facts, target, against, s.day)
     const others = new Set(facts.said.slice(0, joined).flatMap((o) => (o.day === s.day && o.intent.type === 'accuse' && !isMild(o.intent) && o.intent.target === against ? [o.speaker] : [])))
     // Joined in only after at least two others had already spoken up.
     if (others.size >= 2) reasons.push({ kind: 'followed', day: s.day, against })

@@ -65,7 +65,7 @@ function readHabits(facts: Facts): Map<PlayerId, Reason[]> {
     const [from] = accused
     const to = accused.at(-1)
     if (from !== undefined && to !== undefined && from !== to && pointed.indexOf(from) < pointed.indexOf(to)) note(speaker, { kind: 'switched', day, from, to })
-    if (accused.length === 0 && dodged(facts, speaker, day)) note(speaker, { kind: 'dodged', day })
+    if (!lines.some(({ intent }) => intent.type === 'accuse') && dodged(facts, speaker, day)) note(speaker, { kind: 'dodged', day })
   }
 
   for (const [id, friends] of favours) for (const friend of friends) if (friend !== facts.friendOf.get(id) && favours.get(friend)?.has(id) && !haveClashed(facts, id, friend)) note(id, { kind: 'cosy', with: friend })

@@ -115,6 +115,20 @@ describe('a name somebody was made to give', () => {
     expect(kindsAgainst(tell(morning(), [A, accuse(C)], [A, own]), D, A)).toContain('switched')
   })
 
+  it('is an answer all the same', () => {
+    const open = question(A)
+    const deny: SpeechIntent = { type: 'deny', accuser: B }
+    expect(kindsAgainst(tell(morning(), [B, open], [A, deny]), D, A)).toContain('dodged')
+    expect(kindsAgainst(tell(morning(), [B, choose], [A, chose(C, D)], [B, open], [A, deny]), D, A)).not.toContain('dodged')
+  })
+
+  it('shows that they were not just going along with the others later', () => {
+    // กวิน named พลอย when made to choose. Two others went after her, he came back to her, and was told he had only gone along.
+    const others = [[D, accuse(C)], [SEER, accuse(C)]] as const
+    expect(kindsAgainst(tell(morning(), [B, choose], [A, chose(C, D)], ...others, [A, accuse(C)]), B, A)).not.toContain('followed')
+    expect(kindsAgainst(tell(morning(), ...others, [A, accuse(C)]), B, A)).toContain('followed')
+  })
+
   it('is not held against them by whoever they named, nor counted as going on and on', () => {
     expect(kindsAgainst(tell(morning(), [B, choose], [A, chose(C, D)]), C, A)).not.toContain('accused_me')
     const again: SpeechIntent = { type: 'press', target: C, reason: { kind: 'gut' } }

@@ -9,6 +9,8 @@ import type { Difficulty, GameState, PlayerId, Role, SpeechIntent, Speech } from
 import { sharedGames, LEVELS, met, share, talk, tries, type Choice } from '../testing.ts'
 
 const games = sharedGames(300)
+/** For what comes up in only one game out of seven, so that a few of them do not decide the share. */
+const moreGames = sharedGames(600)
 
 const [WOLF, FRIEND, SEER, GUARD, JESTER, DOUBTER, ALLY, OTHER, QUIET, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const ROLES = ROLE_SETS.normal
@@ -460,7 +462,7 @@ describe('second thoughts about a jester', () => {
 
   it.each(LEVELS)('someone usually mentions the risk when a self-declared jester is about to go, in %s', (level) => {
     const warned: boolean[] = []
-    for (const { state } of games(level)) {
+    for (const { state } of moreGames(level)) {
       const jesters = new Set<PlayerId>()
       for (const [at, e] of state.events.entries()) {
         if (e.type === 'speech') {
@@ -477,7 +479,7 @@ describe('second thoughts about a jester', () => {
         }
       }
     }
-    expect(warned.length).toBeGreaterThan(20)
+    expect(warned.length).toBeGreaterThan(40)
     expect(share(warned)).toBeGreaterThan(0.6)
   })
 
