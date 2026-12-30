@@ -1,15 +1,17 @@
-# ใครคือหมาป่า _(find_the_wolf_among_ai)_
+# Find the Wolf _(find_the_wolf_among_ai)_
 
-![หน้าจอเกม: แชทกลุ่มตอนประกาศโหวต](docs/assets/banner.png)
+![The game screen: a group chat as the votes are announced](docs/assets/banner.png)
 
 [![CI](https://github.com/snui1s/find_the_wolf_among_ai/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/snui1s/find_the_wolf_among_ai/actions/workflows/ci.yml)
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 
-ตัวละคร 8–10 คนเล่นเกมหมาป่ากันเองในแชทกลุ่ม คุณดูแล้วทายบทให้ถูกครบทุกคน
+8–10 characters play werewolf among themselves in a group chat. You watch, then guess every role.
 
-คุณเป็นผู้ตัดสิน: ดูว่าใครพูดอะไร จับพิรุธ แล้วส่งคำตอบได้ครั้งเดียว ตัวละครคิดด้วยกฎที่เขียนไว้ทั้งหมด ไม่ได้ใช้ AI และทุกอย่างทำงานในเบราว์เซอร์ ไม่มีเซิร์ฟเวอร์
+You are the judge: follow who says what, spot what does not add up, and send your answer once. The characters think with hand-written rules, not AI, and everything runs in the browser with no server.
 
-ชื่อแพ็กเกจใน `package.json` คือ `find-the-wolf` เพราะชื่อเต็มของ repository ยาวเกินจำเป็น
+The game and the documents in `docs/` are in Thai. The game's Thai name is ใครคือหมาป่า ("Who is the wolf?").
+
+The package name in `package.json` is `find-the-wolf`, because the full repository name is longer than it needs to be.
 
 ## Table of Contents
 
@@ -24,27 +26,29 @@
 
 ## Background
 
-อยากให้การดูเกมหมาป่าสนุกเหมือนดูคนฉลาดสองฝั่งอ่านใจกัน ตัวละครจึงโกหก วางกับดัก จำเรื่องวันก่อน และพลาดได้ โดยคนดูเห็นแค่สิ่งที่ทุกคนในวงเห็น
+Watching a game of werewolf should feel like watching two clever sides read each other's minds. So the characters lie, set traps, remember earlier days and make mistakes, while you see only what everyone in the group can see.
 
 ### Levels
 
-| ระดับ | ผู้เล่น | บท |
+| Level | Players | Roles |
 |---|---|---|
-| ง่าย | 8 คน | หมาป่า 1, ผู้หยั่งรู้, ตัวตลก, ชาวบ้าน 5 |
-| ปกติ | 10 คน | หมาป่า 2, ผู้หยั่งรู้, บอดี้การ์ด, ตัวตลก, ชาวบ้าน 5 |
-| โหด | 10 คน | หมาป่า 1, ลูกหมาป่า, ผู้หยั่งรู้, บอดี้การ์ด, ตัวตลก, ชาวบ้าน 5 |
+| Easy (ง่าย) | 8 | 1 wolf, 1 seer, 1 jester, 5 villagers |
+| Normal (ปกติ) | 10 | 2 wolves, 1 seer, 1 bodyguard, 1 jester, 5 villagers |
+| Hard (โหด) | 10 | 1 wolf, 1 wolf cub, 1 seer, 1 bodyguard, 1 jester, 5 villagers |
 
-โหมดโหดตัวละครฉลาดกว่า วางกับดักใส่กันบ่อยกว่า และเบาะแสชี้ขาดน้อยกว่า
+On hard, the characters are smarter, set traps for each other more often, and leave fewer decisive clues.
 
 ### See Also
 
-- [กติกาและเกณฑ์คัดเกม](docs/rules-decisions.md)
-- [ศึกอ่านใจ: กับดักทั้งหมด สิ่งที่ลองแล้วตัดทิ้ง และสิ่งที่จะทำต่อ](docs/mind-games.md)
-- [ตัวอย่างเกมพร้อมเฉลย](docs/samples)
+These are in Thai.
+
+- [Rules, and how games are selected](docs/rules-decisions.md)
+- [Battles of wits: every trap, what was tried and dropped, and what comes next](docs/mind-games.md)
+- [Sample games with their answers](docs/samples)
 
 ## Install
 
-ต้องมี [Node.js](https://nodejs.org) 24
+You need [Node.js](https://nodejs.org) 24.
 
 ```sh
 npm ci
@@ -56,50 +60,50 @@ npm ci
 npm run dev
 ```
 
-เปิดลิงก์ที่ขึ้นในเทอร์มินัล เลือกระดับ แล้วกดเริ่ม
+Open the link shown in the terminal, pick a level and start.
 
-รหัสเกมเดียวกันในระดับเดียวกันได้เกมเดียวกันเสมอ จึงส่งรหัสให้เพื่อนเล่นแข่งกันได้ แต่ถ้าโค้ดเปลี่ยนพฤติกรรมตัวละคร รหัสเดิมจะได้เกมใหม่
+The same game code on the same level always gives the same game, so you can send a code to a friend and compete. If a code change alters how the characters behave, old game codes give new games.
 
 ### CLI
 
 ```sh
-npm run build        # ตรวจ type แล้วสร้างไฟล์พร้อมขึ้นเว็บใน dist/
-npm run test:quick   # เทสต์ชุดเร็ว ราว 2 นาที เป็นชุดเดียวกับที่ CI รัน
-npm test             # เทสต์ทั้งหมด ราวครึ่งชั่วโมง
-npm run report       # จำลอง 1,000 เกมต่อระดับ ดูอัตราชนะและอัตราผ่านการคัด
-npm run fit          # ฝึกน้ำหนักของตัวแก้เกมใหม่
+npm run build        # check types, then build the site into dist/
+npm run test:quick   # the quick tests, about 2 minutes, the same set CI runs
+npm test             # every test, about half an hour
+npm run report       # simulate 1,000 games per level: win rates and selection rate
+npm run fit          # refit the solver's weights
 
-# พิมพ์เกมทั้งเกมพร้อมบทจริงและความคิดในใจ ระดับคือ easy, normal หรือ hard
+# Print a whole game with the real roles and private thoughts. Levels: easy, normal, hard
 node scripts/print-game.ts demo hard --thoughts --curated
 ```
 
 ## Changing the characters
 
-ตัวแก้เกมเรียนจากเกมจำลอง แก้พฤติกรรมตัวละครเมื่อไรต้องทำตามนี้
+The solver learns from simulated games. Whenever you change how the characters behave:
 
-1. `npm run fit`
-2. `npm run report` ดูว่าไม่มีฝ่ายไหนชนะขาด และเกมที่ผ่านการคัดไม่น้อยกว่า 5%
-3. สร้างตัวอย่างใน `docs/samples/` ใหม่ด้วย `scripts/print-game.ts`
-4. ถ้าเกมที่เล่นค้างไว้จะไม่ตรงกับของเดิม ให้เปลี่ยน `KEY` ใน `src/app/saved.ts`
-5. `npm test`
+1. Run `npm run fit`.
+2. Run `npm run report`. Check that no side wins too often and that at least 5% of games pass selection.
+3. Rebuild the samples in `docs/samples/` with `scripts/print-game.ts`.
+4. If games in progress would no longer match, change `KEY` in `src/app/saved.ts`.
+5. Run `npm test`.
 
 ## Project structure
 
-| โฟลเดอร์ | หน้าที่ |
+| Folder | What it does |
 |---|---|
-| `src/engine` | กติกา, RNG และ `PlayerView` |
-| `src/brain` | นิสัย ความสงสัย กับดัก และการตัดสินใจ |
-| `src/speech` | แปลงสิ่งที่ตั้งใจพูดเป็นข้อความ ประโยคกลางอยู่ใน `phrases.ts` ประโยคประจำตัวอยู่ใน `signatures.ts` น้ำเสียงอยู่ใน `voices.ts` |
-| `src/solver` | ให้คะแนนการจัดบททุกแบบจากสิ่งที่ทุกคนเห็น |
-| `src/sim` | เล่นเกมจนจบ และคัดเฉพาะเกมที่เบาะแสพอให้ทายได้ |
-| `src/app` | หน้าเว็บ |
+| `src/engine` | Rules, RNG and `PlayerView` |
+| `src/brain` | Personality, suspicion, traps and decisions |
+| `src/speech` | Turns what a character means to say into text. Shared lines are in `phrases.ts`, personal lines in `signatures.ts`, tones of voice in `voices.ts` |
+| `src/solver` | Scores every possible set of roles from what everyone can see |
+| `src/sim` | Plays games to the end and keeps only those with enough clues to solve |
+| `src/app` | The website |
 
 ### Rules that must hold
 
-- สมองของตัวละครเห็นแค่ `PlayerView` ของตัวเอง ไม่เห็นบทของคนอื่น
-- ตัวแต่งบทพูดไม่รู้บทจริงและไม่รู้ความคิดในใจ
-- ก่อนส่งคำตอบ บทจริงและความคิดในใจต้องไม่โผล่ในหน้าเว็บ DOM หรือ console ความลับอยู่ใน closure ของ `Session`
-- สุ่มผ่าน RNG ที่มี seed เท่านั้น
+- A character's brain sees only its own `PlayerView`, never anyone else's role.
+- The code that writes dialogue knows neither the real roles nor private thoughts.
+- Before the answer is sent, real roles and private thoughts must not appear on the page, in the DOM or in the console. The secrets stay in the closure of `Session`.
+- All randomness goes through the seeded RNG.
 
 ## Maintainers
 
@@ -107,13 +111,13 @@ node scripts/print-game.ts demo hard --thoughts --curated
 
 ## Contributing
 
-มีคำถามหรือเจอเกมที่แปลก เปิด [issue](https://github.com/snui1s/find_the_wolf_among_ai/issues) ได้ พร้อมบอกรหัสเกมกับระดับ รับ PR
+Have a question, or found a strange game? Open an [issue](https://github.com/snui1s/find_the_wolf_among_ai/issues) with the game code and the level. PRs are accepted.
 
-ก่อนเปิด PR
+Before you open a PR:
 
-- รัน `npm test` ให้ผ่าน เพราะ CI ตรวจแค่ type, build และเทสต์ชุดเร็ว
-- ถ้าแก้พฤติกรรมตัวละคร ทำตาม [Changing the characters](#changing-the-characters) ให้ครบ
-- ถ้าแก้ README ให้เป็นไปตาม [standard-readme](https://github.com/RichardLitt/standard-readme)
+- Make sure `npm test` passes, because CI only checks types, the build and the quick tests.
+- If you changed how the characters behave, follow every step in [Changing the characters](#changing-the-characters).
+- If you edit the README, keep it in line with [standard-readme](https://github.com/RichardLitt/standard-readme).
 
 ## License
 

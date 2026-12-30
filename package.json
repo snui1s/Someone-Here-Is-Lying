@@ -1,6 +1,6 @@
 {
   "name": "find-the-wolf",
-  "description": "ตัวละคร 8–10 คนเล่นเกมหมาป่ากันเองในแชทกลุ่ม คุณดูแล้วทายบทให้ถูกครบทุกคน",
+  "description": "8–10 characters play werewolf among themselves in a group chat. You watch, then guess every role.",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
