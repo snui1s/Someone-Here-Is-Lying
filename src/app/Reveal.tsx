@@ -2,7 +2,9 @@ import { useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
 import type { Beat, Duel, Feud } from './duel.ts'
 import { DIFFICULTY_LABEL, moodOf, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
+import { canMove } from './movement.ts'
 import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
+import { Truth } from './Truth.tsx'
 
 interface Props {
   headingRef: RefObject<HTMLHeadingElement | null>
@@ -17,6 +19,7 @@ const ALMOST = 70
 export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   const { players } = session
   const [copyStatus, setCopyStatus] = useState('')
+  const [isPlayed, setPlayed] = useState(canMove)
   const copySeed = async () => {
     try {
       await navigator.clipboard.writeText(session.seed)
@@ -35,6 +38,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
 
   return (
     <main className="reveal">
+      {isPlayed && <Truth names={players.map((p) => p.name)} roles={reveal.roles} guess={reveal.guess} points={reveal.points} onEnd={() => setPlayed(false)} />}
       <header>
         <div className="reveal-head">
           <p className="score">

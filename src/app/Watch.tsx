@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { friendIn } from '../engine/game.ts'
 import type { PlayerId, Role, Vote } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
@@ -7,10 +7,14 @@ import { Feed, wolfName } from './Feed.tsx'
 import { DIFFICULTY_LABEL, KEY_ROLES, ROLE_LABEL } from './labels.ts'
 import { MemberDialog } from './MemberDialog.tsx'
 import { Members } from './Members.tsx'
+import { canMove, loadScenes } from './movement.ts'
 import { withGuess, withText, type Notes } from './notes.ts'
 import { Poll } from './Poll.tsx'
 import { RoleList } from './RoleList.tsx'
 import { saveGame, type SavedGame } from './saved.ts'
+import { sceneAhead, scenesOf, type Staged } from './scene.ts'
+import type { Painted } from './scenes.js'
+import { SceneView } from './SceneView.tsx'
 import { countRoles, type FeedItem, type Session } from './session.ts'
 import { Sky } from './Sky.tsx'
 import { Web } from './Web.tsx'
@@ -66,8 +70,8 @@ const TYPING_FOR = 700
 
 /** How long the sun takes to come down and leave as the moon. Those who read fast get it in half the time. */
 const TURN_FOR = 2600
-/** Without movement, night simply falls. */
-const canMove = () => typeof Element.prototype.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+/** A scene seen before in the game starts later and runs a little faster, which leaves about five seconds of its eight. */
+const AGAIN_RATE = 1.25
 
 /** Where a panel has room beside the chat. The same width is written out in app.css. */
 const WIDE = '(min-width: 67.5rem)'
@@ -121,28 +125,74 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const turnTime = TURN_FOR * (SPEEDS[speed]!.factor < 1 ? 0.5 : 1)
   /** How much the chat has caught up with. Between day and night it waits until the sky covers it. */
   const [settled, setSettled] = useState(count)
-  const turning = turns && count === settled + 1 && readTo === null
-  /** Which message the sky is changing for. */
-  const [sky, setSky] = useState<number | null>(null)
+  const ends = count === feed.length && canMove()
+  const turning = (turns || ends) && count === settled + 1 && readTo === null
+  const scenes = useMemo(() => scenesOf(feed, players.length), [feed, players])
+  /** The next scene, painted while the chat goes on. */
+  const painted = useRef<{ readonly at: number; readonly painted: Painted } | null>(null)
+  const frame = useRef<HTMLDivElement>(null)
+  const controls = useRef<HTMLElement>(null)
+  const roomForScene = () => ({ width: frame.current!.clientWidth, height: frame.current!.clientHeight - controls.current!.offsetHeight })
+  /** A scene that is ready and fits the window. Without one the plain sky does, so nobody ever waits for a drawing. */
+  const readyScene = (n: number): (Staged & { readonly painted: Painted }) | null => {
+    const staged = scenes.get(n)
+    if (staged === undefined || painted.current?.at !== n || !painted.current.painted.isReady) return null
+    const { width, height } = roomForScene()
+    return painted.current.painted.width === width && painted.current.painted.height === height ? { ...staged, painted: painted.current.painted } : null
+  }
+  /** Which message the sky is changing for, and the scene that is played for it, if any. */
+  const [sky, setSky] = useState<{ readonly at: number; readonly scene: ReturnType<typeof readyScene> } | null>(null)
+  /** The last message that had a scene. */
+  const [staged, setStaged] = useState<number | null>(null)
   useLayoutEffect(() => {
-    if (!turning) {
+    const scene = turning ? readyScene(count) : null
+    // The end has no sky of its own, so without its scene the chat simply goes on.
+    if (!turning || (!turns && !scene)) {
       setSettled(count)
-      setSky((old) => (old === count ? old : null))
+      setSky((old) => (old?.at === count ? old : null))
       return
     }
-    setSky(count)
+    setSky({ at: count, scene })
+    if (scene) setStaged(count)
   }, [turning, count])
+  const isPlayed = sky?.at === count && sky.scene !== null
+  const endScene = () => {
+    painted.current?.painted.release()
+    setSettled(count)
+    setSky(null)
+  }
+
+  const ahead = isPlayed ? null : sceneAhead(feed, scenes, count)
+  useEffect(() => {
+    if (canMove()) void loadScenes().catch(() => undefined)
+  }, [])
+  useEffect(() => {
+    if (ahead === null || !canMove()) return
+    let isWanted = true
+    loadScenes().then(
+      ({ paint }) => {
+        if (!isWanted) return
+        painted.current?.painted.release()
+        const { width, height } = roomForScene()
+        painted.current = { at: ahead, painted: paint(scenes.get(ahead)!.scene, width, height) }
+      },
+      // Offline, or an old page after an update. The plain sky needs nothing more.
+      () => undefined,
+    )
+    return () => void (isWanted = false)
+  }, [ahead, scenes])
+  useEffect(() => () => painted.current?.painted.release(), [])
 
   const at = turning ? settled : count
   const shown = feed.slice(0, at)
-  const over = count === feed.length
+  const over = at === feed.length
   const out = departures(shown)
   const now = shown.at(-1)!
   const votes = openVotes(shown)
   // A dialog covers the chat, so the game waits.
-  const running = playing && !over && dialog === null && opened === null
+  const running = playing && !over && dialog === null && opened === null && !isPlayed
 
-  const wait = readingTime(feed[count - 1]!) * SPEEDS[speed]!.factor + (turns ? turnTime : 0)
+  const wait = readingTime(feed[count - 1]!) * SPEEDS[speed]!.factor + (turns && staged !== count ? turnTime : 0)
   // At high speed the dots would only flicker.
   const next = running && wait > 2 * TYPING_FOR ? feed[count]! : null
   const typing =
@@ -253,6 +303,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const showNext = () => {
     backToGame()
     follow()
+    if (isPlayed) return endScene()
     setCount((n) => Math.min(n + 1, feed.length))
   }
   const stepBack = () => {
@@ -267,7 +318,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
 
   return (
     <main className="watch-frame">
-      <div className="watch" data-night={night || undefined} data-panel={panel ?? undefined}>
+      <div className="watch" ref={frame} data-night={night || undefined} data-panel={panel ?? undefined}>
         <header className="watch-head">
           <div className="stack" aria-hidden="true">
             {players.slice(-3).map(({ id }) => (
@@ -376,7 +427,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           )}
         </aside>
 
-        <footer className="controls">
+        <footer className="controls" ref={controls}>
           {over ? (
             <>
               {complaint ? (
@@ -417,7 +468,19 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           )}
         </footer>
 
-        {sky === count && <Sky key={count} to={isNight(count) ? 'night' : 'day'} time={turnTime} onCovered={() => setSettled(count)} onEnd={() => setSky(null)} />}
+        {isPlayed && (
+          <SceneView
+            key={count}
+            painted={sky.scene!.painted}
+            lifts={!turns}
+            again={sky.scene!.again}
+            rate={(sky.scene!.again ? AGAIN_RATE : 1) * (SPEEDS[speed]!.factor < 1 ? 2 : 1)}
+            onCovered={() => setSettled(count)}
+            onEnd={endScene}
+            onSkip={endScene}
+          />
+        )}
+        {sky?.at === count && !isPlayed && <Sky key={count} to={isNight(count) ? 'night' : 'day'} time={turnTime} onCovered={() => setSettled(count)} onEnd={() => setSky(null)} />}
 
         {dialog === 'submit' && (
           <Dialog title="ส่งคำตอบนี้ใช่ไหม" onClose={() => setDialog(null)}>
