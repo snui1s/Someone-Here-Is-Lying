@@ -1,43 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { decideArgument, decideSpeech } from '../brain/decide.ts'
-import { attackedBy, claimedIn, holdersOf, readFacts, speaksFor, struckBy, unanswered, UNIQUE_ROLES, type Facts } from '../brain/facts.ts'
-import { createPersonalities } from '../brain/personality.ts'
+import { attackedBy, claimedIn, holdersOf, readFacts, speaksFor, struckBy, unanswered, UNIQUE_ROLES } from '../brain/facts.ts'
 import { topicsOf, weighedIn } from '../brain/topic.ts'
-import { createGameWithRoles, endDiscussion, endIntro, NAMES, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { endDiscussion, NAMES, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
+import { LEVELS, gamesOf, speechesOf, factsBefore, share, talk, met, tries, type Choice } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`claims${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
-/** What the table knew just before event number `at`. */
-function factsAt({ state }: PlayedGame, at: number): Facts {
-  const events = state.events.slice(0, at)
-  const gone = new Set(events.flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : e.type === 'drag' ? [e.victim] : [])))
-  return readFacts({ ...publicGame(state), players: publicGame(state).players.map((p) => ({ ...p, alive: !gone.has(p.id) })), events })
-}
+const games = gamesOf('claims', 300)
 
 const [WOLF, , SEER, GUARD, FAKE, A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
-const morning = () => {
-  const met = ROLES.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: 'villager' }), createGameWithRoles('normal', ROLES))
-  return resolveNight(endIntro(met), { kill: VICTIM, guard: GUARD, inspect: WOLF })
-}
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((state, [who, intent]) => say(state, who, 1, intent), s)
+const morning = () => resolveNight(met(), { kill: VICTIM, guard: GUARD, inspect: WOLF })
 /** A pretender comes first, the real seer calls them a fake and names a wolf, and the wolf hits back with the same claim. */
 const FAKE_FIRST: readonly (readonly [PlayerId, SpeechIntent])[] = [[FAKE, { type: 'claim_result', night: 1, target: A, isWolf: false }]]
 const THEN_REAL = [...FAKE_FIRST, [SEER, { type: 'claim_result', night: 1, target: WOLF, isWolf: true, rival: FAKE }]] as const
 const THEN_WOLF = [...THEN_REAL, [WOLF, { type: 'claim_result', night: 1, target: SEER, isWolf: true, rival: SEER }]] as const
-const often = <T,>(s: GameState, id: PlayerId, decide: (view: ReturnType<typeof playerView>, p: ReturnType<typeof createPersonalities>[number], rng: ReturnType<typeof createRng>) => T): T[] =>
-  Array.from({ length: 150 }, (_, i) => decide(playerView(s, id), createPersonalities(`c${i}`, 'normal')[id]!, createRng(`c${i}`, 'mood')))
+const often = <T,>(s: GameState, id: PlayerId, decide: Choice<T>): T[] => tries('c', s, id, decide, 150)
 const factsOf = (s: GameState) => readFacts(publicGame(s))
 
 describe('a second claim to the same role', () => {
@@ -58,7 +35,7 @@ describe('a second claim to the same role', () => {
 
   it('says whom it calls a liar, in the words as well as in the meaning', () => {
     let named = 0
-    for (const level of LEVELS) for (const g of games(level)) speeches(g).forEach(({ intent, speaker }, i) => {
+    for (const level of LEVELS) for (const g of games(level)) speechesOf(g).forEach(({ intent, speaker }, i) => {
       if (intent.type !== 'claim_result') return
       const text = g.lines[i]!.text
       const others = NAMES.filter((name, id) => id !== intent.target && id !== speaker && text.includes(name))
@@ -74,7 +51,7 @@ describe('a second claim to the same role', () => {
   /** Every time someone claims to be the seer while another living player already does, before the votes. */
   const doubles = (level: Difficulty) => games(level).flatMap((g) => g.state.events.flatMap((e, at) => {
     if (e.type !== 'speech' || e.day === 0 || !([1, 2, 'clash'] as const).includes(e.round as 1) || claimedIn(e.intent) !== 'seer') return []
-    const facts = factsAt(g, at)
+    const facts = factsBefore(g, at)
     const holders = holdersOf(facts, 'seer').filter((id) => id !== e.speaker)
     if (facts.held.get(e.speaker)?.role === 'seer' || holders.length !== 1) return []
     const rest = g.state.events.slice(at + 1).filter((x): x is Speech => x.type === 'speech' && x.day === e.day && (x.round === 1 || x.round === 2 || x.round === 'clash'))
@@ -100,7 +77,7 @@ describe('a second claim to the same role', () => {
 it('nobody picks up a story again after owning up to having made it up', () => {
   let seen = 0
   for (const level of LEVELS) for (const g of games(level)) {
-    const all = speeches(g)
+    const all = speechesOf(g)
     all.forEach((s, i) => {
       if (s.intent.type !== 'claim_role' || s.intent.role !== 'villager') return
       seen++
@@ -130,10 +107,10 @@ describe('once the real seer is known', () => {
   it.each(['normal', 'hard'] as const)('somebody else takes the pretender to task the same day, in %s', (level) => {
     const dealt = games(level).flatMap((g) => g.state.events.flatMap((e, at) => {
       if (e.type !== 'dawn') return []
-      const facts = factsAt(g, at + 1)
+      const facts = factsBefore(g, at + 1)
       const fakes = holdersOf(facts, 'seer').filter((id) => id !== facts.provenSeer)
       if (facts.provenSeer === null || facts.provenOn !== e.day - 1 || fakes.length === 0) return []
-      const today = speeches(g).filter((s) => s.day === e.day && s.intent.type !== 'vote' && !fakes.includes(s.speaker) && s.speaker !== facts.provenSeer)
+      const today = speechesOf(g).filter((s) => s.day === e.day && s.intent.type !== 'vote' && !fakes.includes(s.speaker) && s.speaker !== facts.provenSeer)
       return today.length === 0 ? [] : [today.some((s) => fakes.some((id) => attackedBy(s.intent) === id || (s.intent.type === 'warn' && s.intent.target === id)))]
     }))
     expect(dealt.length).toBeGreaterThan(8)
@@ -147,7 +124,7 @@ describe('once the real seer is known', () => {
         if (e.type !== 'speech') return
         const { text } = g.lines[line++]!
         if (e.intent.type !== 'remark' || !/ผู้หยั่งรู้/.test(text) || !/กันแน่|พิสูจน์|คนไหนจริง|กี่คน|ใครล่ะ/.test(text)) return
-        expect(factsAt(g, at).provenSeer, text).toBeNull()
+        expect(factsBefore(g, at).provenSeer, text).toBeNull()
       })
     }
   })
@@ -159,8 +136,8 @@ describe('whoever holds a role knows who is lying about it', () => {
       if (e.type !== 'speech' || e.day === 0) return
       const role = g.state.players[e.speaker]!.role
       if (role === 'wolf' || !UNIQUE_ROLES.includes(role)) return
-      const liars = [...factsAt(g, at).held].flatMap(([id, h]) => (id !== e.speaker && h.role === role ? [id] : []))
-      for (const id of liars) expect(speaksFor(e.intent, id), g.lines[speeches(g).indexOf(e)]!.text).toBe(false)
+      const liars = [...factsBefore(g, at).held].flatMap(([id, h]) => (id !== e.speaker && h.role === role ? [id] : []))
+      for (const id of liars) expect(speaksFor(e.intent, id), g.lines[speechesOf(g).indexOf(e)]!.text).toBe(false)
     })
   })
 

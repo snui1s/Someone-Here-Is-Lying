@@ -3,11 +3,11 @@ import { publicGame } from '../engine/game.ts'
 import { solve } from '../solver/solver.ts'
 import { curate, GAP_RANGE, judge } from './curate.ts'
 import { playGame } from './play.ts'
+import { LEVELS } from '../testing.ts'
 
-const DIFFICULTIES = ['easy', 'normal', 'hard'] as const
 
 describe('judge', () => {
-  it.each(DIFFICULTIES)('passes a %s game only when every rule holds', (difficulty) => {
+  it.each(LEVELS)('passes a %s game only when every rule holds', (difficulty) => {
     let passed = 0
     for (let i = 0; i < 150; i++) {
       const { state } = playGame(`j${i}`, difficulty)
@@ -32,7 +32,7 @@ describe('judge', () => {
 })
 
 describe('curate', () => {
-  it.each(DIFFICULTIES)('finds a passing %s game and always the same one', (difficulty) => {
+  it.each(LEVELS)('finds a passing %s game and always the same one', (difficulty) => {
     const first = curate('hello', difficulty)
     expect(first.found).toBe(true)
     expect(curate('hello', difficulty)).toEqual(first)

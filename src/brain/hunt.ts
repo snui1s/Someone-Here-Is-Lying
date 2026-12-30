@@ -1,7 +1,7 @@
 import type { Rng } from '../engine/rng.ts'
 import type { PlayerId, PlayerView } from '../engine/types.ts'
 import type { Ploy } from './decide.ts'
-import { accusersOf, clearedByProven, freshSeer, guardIsGone, namedSave, pointsAt, readFacts, seerWorth, targetsOf, type Facts } from './facts.ts'
+import { accusersOf, chasedBy, clearedByProven, freshSeer, guardIsGone, namedSave, packOf, pointsAt, readFacts, seerWorth, targetsOf, type Facts } from './facts.ts'
 import { CUNNING, SHARP, type Personality } from './personality.ts'
 import { rivalOf } from './rival.ts'
 import { frameOf, wordOn } from './plans.ts'
@@ -64,7 +64,7 @@ const GAVE_AWAY = 9
 const WHIM = 0.8
 
 function worthOf(facts: Facts, { view, personality, rng }: Hunter, score: Suspicion, id: PlayerId): number {
-  const pack = [view.self, ...(view.pack ?? [])]
+  const pack = packOf(view)
   const yesterday = view.day - 1
   const rival = rivalOf(view, facts, personality)?.id === id
   const hunts = chasedBy(facts, pack, id, yesterday).length
@@ -98,10 +98,6 @@ function voteWorth(facts: Facts, pack: readonly PlayerId[], id: PlayerId, day: n
   // Once the table believes them anyway, there is nothing left to hide.
   return pack.includes(target) ? (wordsFail(facts, pack, id, day) ? 0 : -LAST_VOTE.ours) : facts.jesterClaimers.has(target) ? 0 : LAST_VOTE.theirs
 }
-
-/** The wolves this one went after on that day, in words or with a vote. */
-export const chasedBy = (facts: Facts, pack: readonly PlayerId[], id: PlayerId, day: number): PlayerId[] =>
-  pack.filter((wolf) => accusersOf(facts, wolf, day).includes(id) || facts.votes.some((v) => v.day === day && v.voter === id && v.target === wolf))
 
 /** With this many others behind it, a charge is no longer one person's word. */
 const BELIEVED = 2
@@ -164,7 +160,7 @@ function schemeOf(facts: Facts, view: PlayerView, hunters: readonly Hunter[], ta
 function toSpare(facts: Facts, hunters: readonly Hunter[]): PlayerId | null {
   const { view, personality, rng } = hunters.reduce((a, b) => (b.personality.wit > a.personality.wit ? b : a))
   if (view.mode === 'easy' || personality.wit < SHARP) return null
-  const pack = [view.self, ...(view.pack ?? [])]
+  const pack = packOf(view)
   const seer = freshSeer(facts, view.day, pack)
   if (seer === null || seer === view.lastAttack) return null
   // Someone who has one of the pack has to go at once.
@@ -213,12 +209,12 @@ function waitingFor(facts: Facts, { players, self, pack }: PlayerView, seer: Pla
 
 /** Whether this one is after the pack, in the eyes of a wolf that plays with a plan. Small talk before the first night puts nobody on its trail. */
 const isFoe = (facts: Facts, { view, personality }: Hunter, id: PlayerId): boolean =>
-  view.mode !== 'easy' && view.day > 1 && personality.wit >= SHARP && (chasedBy(facts, [view.self, ...(view.pack ?? [])], id, view.day - 1).length > 0 || rivalOf(view, facts, personality)?.id === id)
+  view.mode !== 'easy' && view.day > 1 && personality.wit >= SHARP && (chasedBy(facts, packOf(view), id, view.day - 1).length > 0 || rivalOf(view, facts, personality)?.id === id)
 
 /** Why the one after the pack has to die after all, now that talking has done what it can. */
 function tooLateFor(facts: Facts, hunter: Hunter, id: PlayerId): string | null {
   const { view } = hunter
-  const failed = isFoe(facts, hunter, id) ? wordsFail(facts, [view.self, ...(view.pack ?? [])], id, view.day - 1) : null
+  const failed = isFoe(facts, hunter, id) ? wordsFail(facts, packOf(view), id, view.day - 1) : null
   if (failed === null) return null
   const [name, wolf] = [view.players[id]!.name, failed.wolf === view.self ? 'เรา ' : ` ${view.players[failed.wolf]!.name} `]
   return failed.why === 'right' ? `${name} เคยชี้${wolf}ถูกมาแล้ว ใครๆ ก็เชื่อ ใส่ร้ายยังไงก็ไม่ขึ้น ต้องเก็บ` : `เมื่อวาน ${name} จี้${wolf}แล้วคนเริ่มเอาด้วย พูดแก้ไม่ทันแล้ว ต้องเก็บคืนนี้`
@@ -240,6 +236,6 @@ function reasonFor(facts: Facts, hunter: Hunter, target: PlayerId, worth: Suspic
   if (countsAloud(facts, target) && personality.wit > 0.6) return `${name} นับเกมเป็น ปล่อยไว้เดี๋ยวก็ไล่มาถึงเรา`
   // Someone they would have gone for tonight, had it not been so plain who was behind it.
   const foe = ranked(worth, facts.alive.filter((id) => id !== target && id in worth && isFoe(facts, hunter, id))).find((id) => worth[id]! + TOO_OBVIOUS > worth[target]!)
-  if (foe !== undefined && !wordsFail(facts, [view.self, ...(view.pack ?? [])], foe, view.day - 1)) return `${view.players[foe]!.name} ไล่พวกเราอยู่ แต่ถ้าตายคืนนี้คนจะหันมามองเราทันที พรุ่งนี้ทำให้คนเลิกเชื่อก่อน คืนนี้เก็บ ${name}`
+  if (foe !== undefined && !wordsFail(facts, packOf(view), foe, view.day - 1)) return `${view.players[foe]!.name} ไล่พวกเราอยู่ แต่ถ้าตายคืนนี้คนจะหันมามองเราทันที พรุ่งนี้ทำให้คนเลิกเชื่อก่อน คืนนี้เก็บ ${name}`
   return `คนในวงไว้ใจ ${name} เก็บคนนี้แล้วหมู่บ้านอ่อนลงที่สุด`
 }

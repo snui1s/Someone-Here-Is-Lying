@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { PublicEvent, SpeechIntent } from '../engine/types.ts'
+import type { PublicEvent } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { feelingOf, strongest, tiesOf, type Tie } from './ties.ts'
+import { accuse, defend, says } from '../testing.ts'
 
-const says = (speaker: number, intent: SpeechIntent, day = 1): PublicEvent => ({ type: 'speech', day, round: 1, speaker, intent })
 const between = (ties: readonly Tie[], from: number, to: number) => ties.find((t) => t.from === from && t.to === to)
-const accuse = (target: number): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'quiet' } })
-const vouch = (target: number): SpeechIntent => ({ type: 'defend', target, reason: { kind: 'gut' } })
+const suspect = (target: number) => accuse(target, { kind: 'quiet' })
 
 describe('the web of doubt and trust', () => {
   it('starts out empty', () => {
@@ -14,7 +13,7 @@ describe('the web of doubt and trust', () => {
   })
 
   it('runs one way, from whoever spoke to whomever they spoke about', () => {
-    const ties = tiesOf([says(0, accuse(1)), says(2, vouch(1))])
+    const ties = tiesOf([says(0, suspect(1)), says(2, defend(1))])
     expect(feelingOf(between(ties, 0, 1)!)).toMatchObject({ kind: 'doubt' })
     expect(feelingOf(between(ties, 2, 1)!)).toMatchObject({ kind: 'trust' })
     expect(between(ties, 1, 0)).toBeUndefined()
@@ -28,8 +27,8 @@ describe('the web of doubt and trust', () => {
 
   it('grows with every attack, and a vote weighs more than a word', () => {
     const doubt = (...events: PublicEvent[]) => between(tiesOf(events), 0, 1)!.doubt
-    expect(doubt(says(0, accuse(1)), says(0, accuse(1)))).toBeGreaterThan(doubt(says(0, accuse(1))))
-    expect(doubt(says(0, { type: 'vote', target: 1, reason: { kind: 'gut' }, from: null }))).toBeGreaterThan(doubt(says(0, accuse(1))))
+    expect(doubt(says(0, suspect(1)), says(0, suspect(1)))).toBeGreaterThan(doubt(says(0, suspect(1))))
+    expect(doubt(says(0, { type: 'vote', target: 1, reason: { kind: 'gut' }, from: null }))).toBeGreaterThan(doubt(says(0, suspect(1))))
   })
 
   it('moves along when a vote does', () => {
@@ -41,8 +40,8 @@ describe('the web of doubt and trust', () => {
 
   it('fades overnight, so what people say today counts most', () => {
     const night: PublicEvent = { type: 'dawn', day: 2, died: null }
-    expect(between(tiesOf([says(0, accuse(1)), night]), 0, 1)!.doubt).toBeLessThan(between(tiesOf([says(0, accuse(1))]), 0, 1)!.doubt)
-    const turned = tiesOf([says(0, accuse(1)), night, says(0, vouch(1), 2)])
+    expect(between(tiesOf([says(0, suspect(1)), night]), 0, 1)!.doubt).toBeLessThan(between(tiesOf([says(0, suspect(1))]), 0, 1)!.doubt)
+    const turned = tiesOf([says(0, suspect(1)), night, says(0, defend(1), 2)])
     expect(feelingOf(between(turned, 0, 1)!)!.kind).toBe('trust')
   })
 

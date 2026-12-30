@@ -1054,7 +1054,6 @@ export const UNMASK: Phrases = [
   'จริงๆ {me}กัน{y}ไว้ต่างหาก พูดชื่อ{x}เพื่อลองใจ {T}รู้ได้ไงว่าไม่ใช่?', '{me}จงใจพูดชื่อผิด คนที่รู้ว่าไม่ใช่{x}มีแต่หมาป่า แล้ว{T}รู้ได้ไง?',
   'ที่บอกว่า{x}น่ะ {me}โกหก คนที่กันไว้คือ{y} {T}ทักเหมือนรู้อยู่แล้วเลยนะ.', 'เมื่อคืน{me}กัน{y} ไม่ใช่{x} มีแต่คนตีเท่านั้นแหละที่จะทักแบบ{T}',
 ]
-/** Named {x} on purpose, and nobody took it up. It was {y}. */
 /** Piecing several things about {T} into one story: how it begins, what joins the second and the third thing to the first, and what it comes to. */
 export const STORY = {
   open: byPlayer(own.STORY_OPEN),
@@ -1066,6 +1065,7 @@ export const STORY = {
 } as const satisfies Record<string, Phrases>
 /** What someone says first when a whole story was told against them. */
 export const STORY_ANSWER: Phrases = byPlayer(own.STORY_ANSWER)
+/** Named {x} on purpose, and nobody took it up. It was {y}. */
 export const SET_RIGHT: Phrases = [
   'ที่บอกว่ากัน{x}ไว้ {me}พูดผิดไว้ลองใจ จริงๆ กัน{y}', 'ไม่มีใครทักเลยแฮะ งั้นบอกก็ได้ คนที่{me}กันไว้คือ{y} ไม่ใช่{x}', 'ขอแก้เรื่องเดียว {night}{me}กัน{y} ที่พูดชื่อ{x}เพราะอยากดูว่าใครจะทัก',
   'เรื่อง{x} {me}แกล้งพูดผิดไว้เอง คนที่รอดเพราะ{me}จริงๆ คือ{y}', 'รอดูตั้งนานว่าใครจะทักเรื่อง{x} ไม่มีเลย จริงๆ {me}กัน{y}ไว้ต่างหาก', 'จำใหม่ด้วยนะ {night}{me}กัน{y} ชื่อ{x}แค่เอาไว้ล่อ',

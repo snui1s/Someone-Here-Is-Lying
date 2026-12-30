@@ -1,6 +1,6 @@
 import { accusersOf, readFacts, UNIQUE_ROLES, type Facts } from '../brain/facts.ts'
 import type { Hunt } from '../brain/hunt.ts'
-import type { Rng } from '../engine/rng.ts'
+import { pick, type Rng } from '../engine/rng.ts'
 import type { PlayerId, PublicGame } from '../engine/types.ts'
 
 /*
@@ -94,7 +94,7 @@ export class WhisperWriter {
     const want = (by: PlayerId, id: PlayerId) => {
       if (id === missed) return say(by, AGAIN, id)
       const known = traitsOf(facts, id, day).filter((trait): trait is Exclude<Trait, 'doubted'> => trait !== 'doubted' && fits(trait))
-      const trait = known.length > 0 && this.rng() < 0.6 ? known[Math.floor(this.rng() * known.length)]! : null
+      const trait = known.length > 0 && this.rng() < 0.6 ? pick(this.rng, known) : null
       return say(by, trait ? WANT_FOR[trait] : WANT, id, null, trait)
     }
     const rather = (by: PlayerId, id: PlayerId, other: PlayerId) => {
@@ -147,7 +147,7 @@ export class WhisperWriter {
   private choose(lines: Lines): string {
     const least = Math.min(...lines.map((line) => this.uses.get(line) ?? 0))
     const fresh = lines.filter((line) => (this.uses.get(line) ?? 0) === least)
-    const line = fresh[Math.floor(this.rng() * fresh.length)]!
+    const line = pick(this.rng, fresh)
     this.uses.set(line, least + 1)
     return line
   }

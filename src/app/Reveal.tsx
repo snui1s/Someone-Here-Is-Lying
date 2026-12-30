@@ -344,7 +344,7 @@ function Entry({ entry, name }: { entry: TimelineEntry; name: (id: number) => st
   const mark = entry.clue && <span className="clue-mark">เบาะแส</span>
   if (entry.player === null) {
     return (
-      <li className="milestone" data-clue={entry.clue || undefined}>
+      <li className="milestone">
         {describe(entry, name)} {mark}
         <LastWords words={entry.lastWords} />
       </li>
@@ -352,7 +352,7 @@ function Entry({ entry, name }: { entry: TimelineEntry; name: (id: number) => st
   }
   const night = entry.kind === 'kill' || entry.kind === 'guard' || entry.kind === 'inspect'
   return (
-    <li data-clue={entry.clue || undefined}>
+    <li>
       <Avatar id={entry.player} />
       <div>
         <b>{name(entry.player)}</b> {night && <small>กลางคืน</small>} {mark}

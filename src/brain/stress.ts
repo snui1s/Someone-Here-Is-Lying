@@ -1,3 +1,4 @@
+import { friendIn } from '../engine/game.ts'
 import type { PlayerId, PublicGame, SpeechIntent } from '../engine/types.ts'
 import { attackedBy, strikes } from './facts.ts'
 import type { Personality } from './personality.ts'
@@ -46,8 +47,7 @@ export function stressOf(game: PublicGame, id: PlayerId, { boldness, paranoia, t
   let snapped = false
   let living = game.players.length
   const seers = new Set<PlayerId>()
-  const pair = game.friends.find((p) => p.includes(id))
-  const friend = pair && (pair[0] === id ? pair[1] : pair[0])
+  const friend = friendIn(game.friends, id)
   // The closer to breaking point, the less each new blow adds.
   const add = (to: number, amount: number) => Math.min(BREAKING_POINT, to + (1 - to) * Math.min(1, amount * nerves))
   const strain = (amount: number) => {

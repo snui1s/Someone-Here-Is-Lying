@@ -133,6 +133,9 @@ export type Reason =
   /** Helped to vote out the speaker's friend, who was no wolf. */
   | { readonly kind: 'voted_out_friend'; readonly day: number; readonly friend: PlayerId }
 
+/** Everyone but the plain villagers. */
+export type KeyRole = Exclude<Role, 'villager'>
+
 /** Roles people say out loud that they hold, true or not. */
 export type ClaimedRole = Exclude<Role, 'wolf'>
 
@@ -225,8 +228,11 @@ export type SpeechIntent =
  */
 export type Round = 'intro' | 'chat' | 1 | 2 | 'clash' | 'ballot' | 'rebuttal' | 'recount'
 
+/** Something said out loud. */
+export type Speech = { readonly type: 'speech'; readonly day: number; readonly round: Round; readonly speaker: PlayerId; readonly intent: SpeechIntent }
+
 export type PublicEvent =
-  | { readonly type: 'speech'; readonly day: number; readonly round: Round; readonly speaker: PlayerId; readonly intent: SpeechIntent }
+  | Speech
   | { readonly type: 'dawn'; readonly day: number; readonly died: PlayerId | null }
   | {
       readonly type: 'vote'

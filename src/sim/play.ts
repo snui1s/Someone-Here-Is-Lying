@@ -1,4 +1,4 @@
-import { readFacts, strikes, struckBy } from '../brain/facts.ts'
+import { readFacts, strikes, struckBy, votesOn } from '../brain/facts.ts'
 import { isNews } from '../brain/thread.ts'
 import { TABLES, tableMoodOf } from '../brain/table.ts'
 import { stressOf } from '../brain/stress.ts'
@@ -6,7 +6,7 @@ import { decideArgument, decideBallot, decideChat, decideDrag, decideIntroductio
 import { hunt } from '../brain/hunt.ts'
 import { createPersonalities, type Personality } from '../brain/personality.ts'
 import type { Suspicion } from '../brain/suspicion.ts'
-import { createGame, endDiscussion, endIntro, isWolf, livingPack, playerView, publicGame, resolveDrag, resolveNight, resolveVote, ROLE_SETS, say, speakingOrder } from '../engine/game.ts'
+import { createGame, endDiscussion, endIntro, friendIn, isWolf, livingPack, playerView, publicGame, resolveDrag, resolveNight, resolveVote, ROLE_SETS, say, speakingOrder } from '../engine/game.ts'
 import { createRng, type Rng } from '../engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, Reaction, Role, Round, SpeechIntent } from '../engine/types.ts'
 import { argumentLength, freeToArgue, isLeftHanging, justAsked, nextSpeaker, stillOwing } from './argue.ts'
@@ -108,14 +108,13 @@ export function playGame(
     if (id !== undefined) speak(round, id, decideReaction(playerView(state, id), personalities[id]!, rng, what, to))
   }
   const livingBut = (...left: readonly PlayerId[]) => state.players.filter((p) => p.alive && !left.includes(p.id)).map((p) => p.id)
-  const friendOf = (id: PlayerId | null) => state.friends.find((pair) => pair.some((one) => one === id))?.find((one) => one !== id)
 
   /** Whoever still has their turn in this round. */
   const waiting = new Set<PlayerId>()
   /** Now and then somebody gasps at big news, or teases a friend who had nothing to say. */
   const chime = (round: Round, speaker: PlayerId, words: SpeechIntent) => {
     if (state.day === 0 || (round !== 1 && round !== 2 && round !== 'clash')) return
-    const friend = friendOf(speaker)
+    const friend = friendIn(state.friends, speaker)
     const isIdle = (words.type === 'remark' && !words.note) || (words.type === 'deny' && words.accuser === null)
     const what = isNews(words) ? 'news' : isIdle && friend !== undefined ? 'tease' : null
     const rng = createRng(seed, `chime:${state.events.length}`)
@@ -133,7 +132,7 @@ export function playGame(
     const died = state.events.findLast((e) => e.type === 'dawn')?.died ?? null
     const rng = createRng(seed, `morning:${state.day}`)
     const what = died === null ? 'nobody_died' : 'died'
-    const mourner = friendOf(died)
+    const mourner = friendIn(state.friends, died)
     const among = livingBut(...(mourner === undefined ? [] : [mourner]))
     exclaim(1, among, rng, what, null)
     if (rng() < table.gasps) exclaim(1, among.filter((id) => id !== lines.at(-1)!.speaker), rng, what, null)
@@ -244,10 +243,7 @@ export function playGame(
       const change = decideRecount(playerView(state, id), personalities[id]!, brainRng(id, 'recount'))
       if (change) speak('recount', id, change)
     }
-    const today = state.day
-    const final = new Map(
-      state.events.flatMap((e) => (e.type === 'speech' && e.day === today && e.intent.type === 'vote' ? [[e.speaker, e.intent.target] as const] : [])),
-    )
+    const final = votesOn(readFacts(publicGame(state)).said, state.day)
     state = resolveVote(state, [...final].map(([voter, target]) => ({ voter, target })))
     if (state.phase === 'drag') {
       const cub = state.players.find((p) => p.role === 'cub')!.id

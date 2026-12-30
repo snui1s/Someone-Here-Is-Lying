@@ -21,7 +21,7 @@ export const SIZE = 360
 const MIDDLE = SIZE / 2
 const REACH = 138
 /** The faces as they are on a small screen, where they take up the most of the board. */
-export const FACE_SIZE = 21
+const FACE_SIZE = 21
 /** A thread begins at the edge of one face and stops short of the other, so its head is never lost against either. */
 export const EDGE = { from: 21, to: 24 } as const
 /** The head grows with the line behind it, or a thick line would swallow it. */

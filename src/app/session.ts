@@ -13,6 +13,7 @@ import { plansOf } from './plan.ts'
 import { tricksOf } from './trick.ts'
 import { doubtsOf, type Doubt } from './doubt.ts'
 import { pointsFor } from './score.ts'
+import { spokenIn } from './spoken.ts'
 import { tiesOf, type Tie } from './ties.ts'
 import { twistsOf, type Twist } from './twist.ts'
 
@@ -108,7 +109,7 @@ export function countRoles(roles: readonly (Role | null)[]): Record<Role, number
   return counts
 }
 
-export const roleCountsFor = (difficulty: Difficulty) => countRoles(ROLE_SETS[difficulty])
+const roleCountsFor = (difficulty: Difficulty) => countRoles(ROLE_SETS[difficulty])
 
 export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX_ATTEMPTS): OpenedCase {
   const result = curate(seed, difficulty, maxAttempts)
@@ -270,12 +271,12 @@ function revealOf(game: PlayedGame, guess: readonly Role[], difficulty: Difficul
 const chatOf = ({ state, whispers }: PlayedGame): Reveal['chat'] =>
   whispers.map(({ day, by, words }) => ({ day, by, text: words.map((w) => (typeof w === 'number' ? state.players[w]!.name : w)).join('') }))
 
-function timelineOf({ state, lines, thoughts, lastWords }: PlayedGame, clues: readonly Clue[]): TimelineEntry[] {
+function timelineOf(game: PlayedGame, clues: readonly Clue[]): TimelineEntry[] {
+  const { state, thoughts, lastWords } = game
   const marked = new Set(clues.flatMap((c) => c.events))
   const entries: TimelineEntry[] = []
   let line = 0
-  // Lines and the thoughts behind them were recorded together, in the same order.
-  const spoken = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
+  const spoken = spokenIn(game)
   const wordsAt = (index: number, day: number): string | null => {
     const last = lastWords.find((l) => l.event === index)
     if (!last) return null
@@ -292,7 +293,7 @@ function timelineOf({ state, lines, thoughts, lastWords }: PlayedGame, clues: re
       entries.push({ kind: 'dawn', day: event.day, player: null, target: event.died, text: null, thought: null, lastWords: wordsAt(index, event.day), stress: null, clue })
     }
     if (event.type === 'speech') {
-      push(spoken[line]!, clue, lines[line]!.text)
+      push(spoken[line]!.mind, clue, spoken[line]!.text)
       line++
     }
     if (event.type === 'drag') for (const t of thoughts) if (t.kind === 'drag' && t.day === event.day) push(t, clue, null, wordsAt(index, event.day))

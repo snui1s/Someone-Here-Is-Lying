@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { decideSpeech } from '../brain/decide.ts'
-import { accusersOf, readFacts, strikes } from '../brain/facts.ts'
+import { accusersOf, readFacts, strikes, votesOn } from '../brain/facts.ts'
 import { hunt } from '../brain/hunt.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
+import type { GameState, PlayerId, PublicEvent, Speech } from '../engine/types.ts'
 import { playGame } from './play.ts'
+import { share, tell, tieVote } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 /** Every line a wolf said while the other one was still in, with what everyone knew at that moment. */
 interface Moment {
   readonly line: Speech
@@ -38,7 +38,7 @@ const factsAt = ({ state, before }: Moment) => readFacts({ ...publicGame(state),
 const givenAway = (m: Moment) => {
   const facts = factsAt(m)
   const { day } = m.line
-  const votes = new Map(facts.said.flatMap((s) => (s.day === day && s.intent.type === 'vote' ? [[s.speaker, s.intent.target] as const] : [])))
+  const votes = votesOn(facts.said, day)
   const after = accusersOf(facts, m.partner, day)
   const against = m.living.filter((id) => !isWolf(m.state.players[id]!.role) && (votes.has(id) ? votes.get(id) === m.partner : after.includes(id)))
   return against.length > 2 || facts.provenSeer !== null && facts.claims.some((c) => c.speaker === facts.provenSeer && c.isWolf && c.target === m.partner)
@@ -79,22 +79,15 @@ describe('two wolves', () => {
   })
 })
 
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, , GUARD, , A, B, , D] = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const
-const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
 const temper = (i: number, id: PlayerId, wit: number) => ({ ...createPersonalities(`c${i}`, 'normal')[id]!, wit })
 const [SMART, DULL] = [0.75, 0.3]
 const lines = (s: GameState, id: PlayerId, wit: number, n = 300) => Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), temper(i, id, wit), createRng(`c${i}`, 'mood')))
-const share = (all: readonly boolean[]) => all.filter(Boolean).length / all.length
 const quietMorning = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: B, guard: B, inspect: A })
-const tie = (s: GameState) => {
-  const open = endDiscussion(s)
-  const living = open.players.filter((p) => p.alive).map((p) => p.id)
-  return resolveVote(open, living.map((voter, i) => ({ voter, target: living[(i + 1) % living.length]! })))
-}
 
 describe('good cop, bad cop', () => {
-  const pressed = () => talk(quietMorning(), [PARTNER, { type: 'accuse', target: A, reason: { kind: 'gut' } }])
+  const pressed = () => tell(quietMorning(), [PARTNER, { type: 'accuse', target: A, reason: { kind: 'gut' } }])
   const helps = (s: GameState, id: PlayerId, wit: number) => share(lines(s, id, wit).map((d) => d.value.type === 'defend' && d.value.target === A && d.ploy?.move === 'set'))
 
   it('is played by a sharp wolf when the other one has somebody by the throat', () => {
@@ -104,7 +97,7 @@ describe('good cop, bad cop', () => {
   })
 
   it('works, because people think better of whoever stood up for them, the sharp less so', () => {
-    const s = talk(pressed(), [WOLF, { type: 'defend', target: A, reason: { kind: 'gut' } }])
+    const s = tell(pressed(), [WOLF, { type: 'defend', target: A, reason: { kind: 'gut' } }])
     const trust = (state: GameState, wit: number) => {
       const view = playerView(state, A)
       return Array.from({ length: 100 }, (_, i) => suspicionOf(view, readFacts(view), temper(i, A, wit))[WOLF]!).reduce((a, b) => a + b, 0) / 100
@@ -118,7 +111,7 @@ describe('good cop, bad cop', () => {
 describe('the hunt for the bodyguard', () => {
   const night = (s: GameState, wit: number) =>
     Array.from({ length: 200 }, (_, i) => hunt([WOLF, PARTNER].map((id) => ({ view: playerView(s, id), personality: temper(i, id, wit), rng: createRng(`c${i}`, `kill${id}`) }))).target)
-  const hinted = () => tie(talk(quietMorning(), [GUARD, { type: 'defend', target: B, reason: { kind: 'no_death', day: 1 } }]))
+  const hinted = () => tieVote(tell(quietMorning(), [GUARD, { type: 'defend', target: B, reason: { kind: 'no_death', day: 1 } }]))
 
   it('follows a word that only the bodyguard could have meant, if the pack is sharp', () => {
     const [sharp, dull] = [SMART, DULL].map((wit) => share(night(hinted(), wit).map((t) => t === GUARD)))
@@ -132,9 +125,9 @@ describe('the hunt for the bodyguard', () => {
   })
 
   it('may be drawn off by someone who says they know, whom the cunning do not take at their word', () => {
-    const told = tie(talk(quietMorning(), [D, { type: 'withhold' }]))
+    const told = tieVote(tell(quietMorning(), [D, { type: 'withhold' }]))
     const went = (wit: number) => share(night(told, wit).map((t) => t === D))
-    expect(went(DULL)).toBeGreaterThan(share(night(tie(quietMorning()), DULL).map((t) => t === D)) + 0.2)
+    expect(went(DULL)).toBeGreaterThan(share(night(tieVote(quietMorning()), DULL).map((t) => t === D)) + 0.2)
     expect(went(0.95)).toBeLessThan(went(DULL) - 0.1)
   })
 })

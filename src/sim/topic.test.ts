@@ -1,19 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { attackedBy, mayBeSeer, readFacts, strikes } from '../brain/facts.ts'
 import { putTo } from '../brain/thread.ts'
-import type { Difficulty, PublicEvent, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { Difficulty, SpeechIntent, Speech } from '../engine/types.ts'
+import { LEVELS, gamesOf, talkOf, share } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 400 }, (_, i) => playGame(`topic${i}`, level))
-  cache.set(level, known)
-  return known
-}
-/** Everything said, apart from a gasp or a joke here and there: nobody takes those up. */
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
+const games = gamesOf('topic', 400)
 const mentions = (i: SpeechIntent): (number | null | undefined)[] => [
   'target' in i ? i.target : null, 'against' in i ? i.against : null, 'with' in i ? i.with : null,
   ...(i.type === 'deny' ? [i.accuser, ...(i.also ?? [])] : []),
@@ -23,12 +14,11 @@ const claims = (i: SpeechIntent) => i.type === 'claim_result' || i.type === 'cla
 const answers = (s: Speech, target: number, attacker: number) =>
   s.speaker === target &&
   ((s.intent.type === 'deny' && mentions(s.intent).includes(attacker)) || (s.intent.type === 'accuse' && s.intent.answers === attacker) || (s.intent.type !== 'vote' && attackedBy(s.intent) === attacker) || claims(s.intent))
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
 
 describe('keeping to the subject', () => {
   it.each(LEVELS)('people answer what is said against them the same day in %s', (level) => {
     const answered = games(level).flatMap((g) => {
-      const all = speeches(g)
+      const all = talkOf(g)
       return all.flatMap((s, i) => {
         const { intent } = s
         if ((intent.type !== 'accuse' && intent.type !== 'question') || s.day === 0) return []
@@ -43,7 +33,7 @@ describe('keeping to the subject', () => {
     const reply: boolean[] = []
     const settled: boolean[] = []
     for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach((s, i) => {
         const { intent } = s
         if (intent.type !== 'claim_result' || !intent.isWolf) return
@@ -66,7 +56,7 @@ describe('keeping to the subject', () => {
 
   it.each(LEVELS)('nobody forgets overnight who was called a wolf in %s', (level) => {
     const remembered = games(level).flatMap((g) => {
-      const all = speeches(g)
+      const all = talkOf(g)
       return all.flatMap(({ intent, speaker, day }) => {
         if (intent.type !== 'claim_result' || !intent.isWolf) return []
         // Once the one who said it is exposed as a liar, repeating it would be the odd thing to do.
@@ -87,7 +77,7 @@ describe('keeping to the subject', () => {
     for (const g of games(level)) {
       for (const e of g.state.events) {
         if (e.type !== 'vote') continue
-        const talk = speeches(g).filter((s) => s.day === e.day && (s.intent.type === 'accuse' || s.intent.type === 'question'))
+        const talk = talkOf(g).filter((s) => s.day === e.day && (s.intent.type === 'accuse' || s.intent.type === 'question'))
         accused.push(new Set(talk.map((s) => ('target' in s.intent ? s.intent.target : -1))).size)
         const top = Math.max(...e.votes.map((v) => e.votes.filter((o) => o.target === v.target).length))
         agreed.push(top >= e.votes.length - 1)
@@ -103,7 +93,7 @@ describe('keeping to the subject', () => {
   it.each(LEVELS)('moves on from a small matter instead of circling it all day in %s', (level) => {
     const largest: number[] = []
     for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       const named = new Set(all.flatMap((s) => (s.intent.type === 'claim_result' && s.intent.isWolf ? [`${s.day}`, `${s.day + 1}`] : [])))
       for (const day of new Set(all.map((s) => s.day))) {
         // A named wolf is worth a whole day.
@@ -118,7 +108,7 @@ describe('keeping to the subject', () => {
 
   it.each(LEVELS)('nobody stands up for someone they went after earlier the same day in %s', (level) => {
     for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach((s, i) => {
         // An inspection is news, and news may change a mind.
         if (s.intent.type !== 'defend' || s.intent.reason.kind === 'cleared') return
@@ -132,7 +122,7 @@ describe('keeping to the subject', () => {
   it('answers a crowd in one go, naming only people who really spoke against them', () => {
     let crowds = 0
     for (const g of games('normal')) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach((s, i) => {
         if (s.intent.type !== 'deny' || !s.intent.also?.length) return
         crowds++
@@ -148,7 +138,7 @@ describe('keeping to the subject', () => {
 describe('things to argue about on the first day', () => {
   const reasons = (level: Difficulty) =>
     games(level).flatMap((g) =>
-      speeches(g).flatMap(({ day, intent }) =>
+      talkOf(g).flatMap(({ day, intent }) =>
         day === 1 && (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'press') ? [intent.reason.kind] : [],
       ),
     )
@@ -165,7 +155,7 @@ describe('things to argue about on the first day', () => {
 
   it.each(LEVELS)('drops a hidden role or a vague answer once it was explained, apart from whoever asked, in %s', (level) => {
     for (const kind of ['hid_role', 'dodged']) for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach(({ speaker, intent }, i) => {
         if (!('reason' in intent) || intent.reason.kind !== kind) return
         const { target } = intent

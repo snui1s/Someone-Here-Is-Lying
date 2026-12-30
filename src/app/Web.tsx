@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { friendIn } from '../engine/game.ts'
 import type { FriendPair, PlayerId } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import type { Session } from './session.ts'
@@ -50,7 +51,7 @@ export function Web({ players, friends, departures, ties }: Props) {
     const [count, friendships, threads] = JSON.parse(wanted) as [number, FriendPair[], Thread[]]
     return layThreads(Array.from({ length: count }, (_, id) => seatOf(id, count)), friendships, threads)
   }, [wanted])
-  const friendOf = (id: PlayerId) => friends.find((pair) => pair.includes(id))?.find((other) => other !== id)
+  const friend = friendIn(friends, picked)
 
   return (
     <section className="web">
@@ -114,7 +115,7 @@ export function Web({ players, friends, departures, ties }: Props) {
         ) : (
           <>
             <h3>{name(picked)}</h3>
-            <p>{friendOf(picked) === undefined ? 'ไม่ได้สนิทกับใครมาก่อน' : `เพื่อนกับ${name(friendOf(picked)!)}`}</p>
+            <p>{friend === undefined ? 'ไม่ได้สนิทกับใครมาก่อน' : `เพื่อนกับ${name(friend)}`}</p>
             {shown.length === 0 ? <p>ยังไม่มีเส้นกับใคร</p> : <Ties ties={shown} name={name} />}
           </>
         )}

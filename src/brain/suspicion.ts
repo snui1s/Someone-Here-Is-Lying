@@ -64,7 +64,7 @@ const STORYTELLER = { right: 0.6, wrong: 0.3 }
 const WENT_ALONG = { mine: 1.1, theirs: 0.6 }
 /** Put it right at once, as whoever has nothing to hide would. */
 const PUT_RIGHT = 0.25
-/** Made it up. */
+/** The one who had put those words in their mouth. Counts double with whoever they did it to. */
 const MADE_UP = 0.15
 /** Took credit for what I did, and believed them. */
 const THIEF = 1.5
@@ -160,7 +160,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   }
   if (trusted !== null && trusted !== me) {
     add(trusted, -PROVEN)
-    for (const p of view.players) if (p.id !== trusted && facts.held.get(p.id)?.role === 'seer') add(p.id, view.role === 'seer' ? KNOWN_LIE : IMPOSTOR)
+    for (const p of view.players) if (p.id !== trusted && facts.held.get(p.id)?.role === 'seer') add(p.id, IMPOSTOR)
   }
   if (facts.provenSeer !== null && facts.provenSeer === trusted) {
     for (const v of facts.votes) if (v.target === trusted) add(v.voter, CROSSED.voted)
@@ -240,7 +240,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   for (const [wolf, day] of facts.caught) {
     for (const v of facts.votes) if (v.day === day && v.target === wolf) add(v.voter, -0.6)
     const friends = facts.said.flatMap((s) =>
-      s.day <= day && ((s.intent.type === 'defend' && s.intent.target === wolf) || (s.intent.type === 'side' && s.intent.with === wolf)) ? [s.speaker] : [],
+      s.day <= day && speaksFor(s.intent, wolf) ? [s.speaker] : [],
     )
     for (const id of new Set(friends)) add(id, 1.1)
   }
@@ -285,7 +285,6 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (speaker === me || intent.type !== 'snap') continue
     add(speaker, intent.blurt === 'wolf' ? 0.2 + personality.paranoia * 0.7 : (personality.paranoia - 0.5) * 0.6)
   }
-  // Calling oneself the cub is either the truth or a reckless lie.
   if (!isWolf(view.role)) {
     const few = uncheckedBy(facts, me, 1)
     if (few) for (const id of few.rest) add(id, few.rest.length <= facts.wolves - facts.caught.size ? (few.sure ? UNCHECKED.sure : UNCHECKED.last) : UNCHECKED.few)
@@ -294,6 +293,7 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
     if (facts.claims.some((c) => c.target === p.id && !c.isWolf && facts.caught.has(c.speaker))) add(p.id, COVERED)
     if (facts.held.get(p.id)?.role === 'seer' && p.id !== facts.provenSeer && posedAfterBacking(facts.said, p.id) !== null) add(p.id, TURNCOAT)
   }
+  // Calling oneself the cub is either the truth or a reckless lie.
   for (const id of facts.threats.keys()) add(id, facts.dragged.size === 0 ? 1.2 : 0.4)
 
   for (const p of view.players) {

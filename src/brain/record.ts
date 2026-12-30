@@ -8,7 +8,7 @@ import { peopleIn } from './thread.ts'
  */
 
 /** Goes after somebody, in whatever way. A pointed question is as good as an accusation. */
-export const goesAfter = (intent: SpeechIntent, id: PlayerId): boolean => strikes(intent, id) && !isMild(intent)
+const goesAfter = (intent: SpeechIntent, id: PlayerId): boolean => strikes(intent, id) && !isMild(intent)
 
 /** Where in the talk `by` first went after `id` that day. -1 when they never did. */
 export const openedOn = (facts: Facts, by: PlayerId, id: PlayerId, day: number): number => facts.said.findIndex((s) => s.day === day && s.speaker === by && goesAfter(s.intent, id))

@@ -5,29 +5,24 @@ import { tricksOf } from '../app/trick.ts'
 import { decideSpeech } from '../brain/decide.ts'
 import { readFacts } from '../brain/facts.ts'
 import { bitesOn, lureOn } from '../brain/lures.ts'
-import { createPersonalities, SHARP } from '../brain/personality.ts'
-import { createGameWithRoles, endIntro, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
+import { SHARP } from '../brain/personality.ts'
+import { createGameWithRoles, endIntro, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
+import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
+import { share, tell, tries } from '../testing.ts'
 
 /* In a hard game a trap seldom passes without a word, and whoever sees through one is looked at in turn. */
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const ROLES: Role[] = ['wolf', 'cub', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
 const [WOLF, , , , , A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const morning = (mode: Difficulty) => resolveNight(endIntro(createGameWithRoles(mode, mode === 'hard' ? ROLES : ROLES.map((r) => (r === 'cub' ? 'wolf' : r)))), { kill: E, guard: 3, inspect: A })
-const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
-const lines = (s: GameState, id: PlayerId, wit: number, n = 400): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), { ...createPersonalities(`b${i}`, s.mode)[id]!, wit }, createRng(`b${i}`, 'mood')).value)
-const share = (all: readonly SpeechIntent[], test: (i: SpeechIntent) => boolean) => all.filter(test).length / all.length
+const morning = (mode: Difficulty) => resolveNight(endIntro(createGameWithRoles(mode, ROLE_SETS[mode])), { kill: E, guard: 3, inspect: A })
+const lines = (s: GameState, id: PlayerId, wit: number, n = 400) => tries('b', s, id, decideSpeech, n, { wit, mode: s.mode }).map((d) => d.value)
 
 const HELD: SpeechIntent = { type: 'withhold' }
 const dare = (target: PlayerId): SpeechIntent => ({ type: 'question', target, reason: { kind: 'withheld', day: 1 } })
 const readsBack = (i: SpeechIntent) => (i.type === 'question' || i.type === 'accuse') && i.reason.kind === 'read_bait'
 
 describe('whoever sees through a trap', () => {
-  const asked = (mode: Difficulty) => talk(morning(mode), [A, HELD], [B, dare(A)])
+  const asked = (mode: Difficulty) => tell(morning(mode), [A, HELD], [B, dare(A)])
 
   it('is asked in turn how they knew, by a sharp player in a hard game', () => {
     const all = lines(asked('hard'), A, 0.8)
@@ -38,14 +33,14 @@ describe('whoever sees through a trap', () => {
   })
 
   it('is let off when they were not the first to ask, or when somebody has jumped', () => {
-    expect(share(lines(talk(morning('hard'), [A, HELD], [B, dare(A)], [A, { type: 'deny', accuser: B }], [C, dare(A)]), A, 0.8), (i) => readsBack(i) && 'target' in i && i.target === C)).toBe(0)
-    expect(share(lines(talk(morning('hard'), [A, HELD], [D, { type: 'deny', accuser: null }], [B, dare(A)]), A, 0.8), readsBack)).toBe(0)
+    expect(share(lines(tell(morning('hard'), [A, HELD], [B, dare(A)], [A, { type: 'deny', accuser: B }], [C, dare(A)]), A, 0.8), (i) => readsBack(i) && 'target' in i && i.target === C)).toBe(0)
+    expect(share(lines(tell(morning('hard'), [A, HELD], [D, { type: 'deny', accuser: null }], [B, dare(A)]), A, 0.8), readsBack)).toBe(0)
   })
 
   it('answers for it', () => {
-    const s = talk(asked('hard'), [A, { type: 'question', target: B, reason: { kind: 'read_bait', day: 1, by: A } }])
+    const s = tell(asked('hard'), [A, { type: 'question', target: B, reason: { kind: 'read_bait', day: 1, by: A } }])
     for (const id of [B]) expect(share(lines(s, id, 0.8), (i) => (i.type === 'deny' && i.accuser === A) || ('target' in i && i.target === A))).toBeGreaterThan(0.9)
-    const wolf = talk(morning('hard'), [A, HELD], [WOLF, dare(A)], [A, { type: 'question', target: WOLF, reason: { kind: 'read_bait', day: 1, by: A } }])
+    const wolf = tell(morning('hard'), [A, HELD], [WOLF, dare(A)], [A, { type: 'question', target: WOLF, reason: { kind: 'read_bait', day: 1, by: A } }])
     expect(share(lines(wolf, WOLF, 0.8), (i) => (i.type === 'deny' && i.accuser === A) || ('target' in i && i.target === A))).toBeGreaterThan(0.9)
   })
 })

@@ -38,6 +38,10 @@ function drawFriends(seed: string, mode: Mode): FriendPair[] {
   return Array.from({ length: FRIEND_PAIRS[mode] }, (_, i) => [seats[i * 2]!, seats[i * 2 + 1]!])
 }
 
+/** The one somebody came with. Undefined for those who came alone. */
+export const friendIn = (friends: readonly FriendPair[], id: PlayerId | null): PlayerId | undefined =>
+  friends.find((pair) => pair.some((one) => one === id))?.find((one) => one !== id)
+
 export function createGameWithRoles(mode: Mode, roles: readonly Role[], friends: readonly FriendPair[] = []): GameState {
   return {
     mode,
@@ -71,7 +75,7 @@ function requireLiving(s: GameState, id: PlayerId): Player {
 }
 
 /** Who carries out the pack's kill. A grown wolf does while there is one. */
-export const packLeader = (s: GameState) => livingRole(s, 'wolf') ?? livingRole(s, 'cub')
+const packLeader = (s: GameState) => livingRole(s, 'wolf') ?? livingRole(s, 'cub')
 /** Every living wolf, the leader first. */
 export const livingPack = (s: GameState): PlayerId[] => {
   const leader = packLeader(s)?.id

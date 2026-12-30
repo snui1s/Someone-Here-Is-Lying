@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest'
 import type { PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { doubtsOf } from './doubt.ts'
+import { accuse, says } from '../testing.ts'
 
 const TARGET = 9
 const quiet: Reason = { kind: 'quiet' }
-const says = (speaker: number, intent: SpeechIntent, day = 1): PublicEvent => ({ type: 'speech', day, round: 1, speaker, intent })
-const accuse = (target = TARGET): SpeechIntent => ({ type: 'accuse', target, reason: quiet })
+const suspect = (target = TARGET) => accuse(target, quiet)
 const press = (target = TARGET): SpeechIntent => ({ type: 'press', target, reason: quiet })
 const inspection = (isWolf: boolean, rival?: number): SpeechIntent => ({ type: 'claim_result', night: 1, target: TARGET, isWolf, ...(rival === undefined ? {} : { rival }) })
 const levels = (...events: PublicEvent[]) => doubtsOf(events).map((doubt) => doubt?.level ?? null)
 
 describe('which lines carry a mark', () => {
   it.each<SpeechIntent>([
-    accuse(),
+    suspect(),
     { type: 'accuse', target: TARGET, reason: { kind: 'gut' } },
     press(),
     { type: 'dispute', target: TARGET, role: 'seer' },
@@ -39,7 +39,7 @@ describe('which lines carry a mark', () => {
     { type: 'remark' },
     inspection(false),
   ])('$type does not, and does not count towards a later mark', (intent) => {
-    expect(levels(says(0, intent), says(1, accuse()))).toEqual([null, 1])
+    expect(levels(says(0, intent), says(1, suspect()))).toEqual([null, 1])
   })
 
   it('leaves out kinds of lines it has never heard of', () => {
@@ -47,42 +47,42 @@ describe('which lines carry a mark', () => {
   })
 
   it('has a place for every event, and marks nothing but speech', () => {
-    expect(levels({ type: 'dawn', day: 1, died: null }, says(0, accuse()), { type: 'gameOver', day: 1 })).toEqual([null, 1, null])
+    expect(levels({ type: 'dawn', day: 1, died: null }, says(0, suspect()), { type: 'gameOver', day: 1 })).toEqual([null, 1, null])
   })
 
   it('never marks people who doubt themselves', () => {
-    expect(doubtsOf([says(TARGET, accuse())])).toEqual([null])
-    expect(levels(says(TARGET, accuse()), says(0, accuse()))).toEqual([null, 1])
+    expect(doubtsOf([says(TARGET, suspect())])).toEqual([null])
+    expect(levels(says(TARGET, suspect()), says(0, suspect()))).toEqual([null, 1])
   })
 })
 
 describe('the level', () => {
   it('grows with every new person, up to three', () => {
-    expect(levels(says(0, accuse()), says(1, press()), says(2, accuse()), says(3, accuse()))).toEqual([1, 2, 2, 3])
+    expect(levels(says(0, suspect()), says(1, press()), says(2, suspect()), says(3, suspect()))).toEqual([1, 2, 2, 3])
   })
 
   it('does not grow when the same person goes on', () => {
-    expect(levels(says(0, accuse()), says(0, press()), says(0, accuse()))).toEqual([1, 1, 1])
+    expect(levels(says(0, suspect()), says(0, press()), says(0, suspect()))).toEqual([1, 1, 1])
   })
 
   it('is counted for each target apart', () => {
-    expect(levels(says(0, accuse(5)), says(1, accuse(6)), says(2, accuse(5)))).toEqual([1, 1, 2])
+    expect(levels(says(0, suspect(5)), says(1, suspect(6)), says(2, suspect(5)))).toEqual([1, 1, 2])
   })
 
   it('starts over the next day, with or without a dawn in between', () => {
-    expect(levels(says(0, accuse()), says(1, accuse()), says(2, accuse(), 2))).toEqual([1, 2, 1])
-    expect(levels(says(0, inspection(true)), { type: 'dawn', day: 2, died: null }, says(2, accuse(), 2))).toEqual([2, null, 1])
+    expect(levels(says(0, suspect()), says(1, suspect()), says(2, suspect(), 2))).toEqual([1, 2, 1])
+    expect(levels(says(0, inspection(true)), { type: 'dawn', day: 2, died: null }, says(2, suspect(), 2))).toEqual([2, null, 1])
   })
 
   it('counts double for an inspection, and does not fall again that day', () => {
-    expect(levels(says(0, inspection(true)), says(0, press()), says(1, accuse()), says(2, accuse()))).toEqual([2, 2, 2, 2])
-    expect(levels(says(0, accuse()), says(1, accuse()), says(2, inspection(true)))).toEqual([1, 2, 2])
+    expect(levels(says(0, inspection(true)), says(0, press()), says(1, suspect()), says(2, suspect()))).toEqual([2, 2, 2, 2])
+    expect(levels(says(0, suspect()), says(1, suspect()), says(2, inspection(true)))).toEqual([1, 2, 2])
   })
 })
 
 describe('a line that doubts two people', () => {
   it('marks the one said to be a wolf, and still counts against the other', () => {
-    expect(doubtsOf([says(0, inspection(true, 4)), says(1, accuse(4))])).toEqual([
+    expect(doubtsOf([says(0, inspection(true, 4)), says(1, suspect(4))])).toEqual([
       { target: TARGET, level: 2 },
       { target: 4, level: 2 },
     ])

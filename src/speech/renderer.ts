@@ -1,6 +1,6 @@
-import { attackedBy, claimedIn, heldRoles, isMild, reliesOn, rolePoint, speaksFor, strikes, struckBy, UNIQUE_ROLES } from '../brain/facts.ts'
+import { attackedBy, claimedIn, heldRoles, isMild, reliesOn, rolePoint, speaksFor, strikes, struckBy, UNIQUE_ROLES, votesOn } from '../brain/facts.ts'
 import { pusherOf } from '../brain/lures.ts'
-import type { Personality } from '../brain/personality.ts'
+import { SHARP, SLOW, type Personality } from '../brain/personality.ts'
 import { clashesBetween, type Clash } from '../brain/rival.ts'
 import type { TableMood } from '../brain/table.ts'
 import { isNews, linkOf, peopleIn } from '../brain/thread.ts'
@@ -385,9 +385,9 @@ export class TemplateRenderer implements SpeechRenderer {
     this.ending = ''
     /** A nod right before a name would seem to be for whoever is named. */
     const callsFirst = nods && /^\{[Tt]\}( |\.?$)/.test(chosen[0]!)
-    if (callsFirst) this.opener = null
-    else if (opening === 'heated' && short && (mood || direct) && this.rng() < OUTBURST) openWith(voice.hot.openers)
-    else if (opening === 'calm' && mood && short && this.rng() < OPENING[mood]) openWith(this.rng() < CATCHING ? caughtUp(mood, this.evening) ?? openersFor(mood, voice) : openersFor(mood, voice), mood === 'muse' && called ? 1 : 0)
+    const start = callsFirst ? null : opening
+    if (start === 'heated' && short && (mood || direct) && this.rng() < OUTBURST) openWith(voice.hot.openers)
+    else if (start === 'calm' && mood && short && this.rng() < OPENING[mood]) openWith(this.rng() < CATCHING ? caughtUp(mood, this.evening) ?? openersFor(mood, voice) : openersFor(mood, voice), mood === 'muse' && called ? 1 : 0)
     const body = tidy(words.join(' '))
     if (last.endsWith('.')) return body
     // A rough particle loses its bite when it comes twice.
@@ -983,7 +983,7 @@ class Scene {
 
   /** Someone the speaker helped to vote out yesterday, who was no wolf. */
   misjudged(): PlayerId | null {
-    const votes = new Map(this.yesterday.flatMap(({ speaker, intent }) => (intent.type === 'vote' ? [[speaker, intent.target] as const] : [])))
+    const votes = votesOn(this.yesterday, this.context.day - 1)
     const against = (id: PlayerId) => [...votes.values()].filter((target) => target === id).length
     const mine = votes.get(this.context.speaker)
     const isOut = mine !== undefined && [...votes.values()].every((id) => id === mine || against(id) < against(mine))
@@ -1142,8 +1142,8 @@ class Scene {
 }
 
 /** Wit shows in the way people talk, as it does in how they play. */
-const isSharp = (wit: number) => wit >= 0.6
-const isSlow = (wit: number) => wit < 0.35
+const isSharp = (wit: number) => wit >= SHARP
+const isSlow = (wit: number) => wit < SLOW
 
 const noticed = (reason: Reason, target: PlayerId, scene: Scene): say.Phrases =>
   reason.kind === 'gut' && scene.hasScreamedAt(target) ? say.FED_UP :
@@ -1416,7 +1416,7 @@ function denying({ accuser, also = [], clearedBy, slip, stung }: Extract<SpeechI
     const answer = reply(main, role)
     // Calming someone down asks for a hearing already.
     const point = toThePoint(snap(attack?.type === 'snap' ? { ...answer, parts: [hey, ...answer.parts.slice(1)] } : answer))
-    const moody: Plan[] = scene.isCub() || scene.heated ? [] : [{ ...waving(hey), parts: [hey, scene.evening.quarrel.reply], mood: null, direct: false, tied: true }]
+    const moody: Plan[] = scene.heated ? [] : [{ ...waving(hey), parts: [hey, scene.evening.quarrel.reply], mood: null, direct: false, tied: true }]
     const wave = [...(also.length > 1 ? [snap(waving(hey)), snap(waving([]))] : [snap(waving(hey))]), ...moody]
     const isRoleDoubted = attack?.type === 'dispute' && also.every((id) => scene.attack(id, speaker)?.intent.type === 'dispute')
     if (isRoleDoubted && fitting(main).length > 0) return [point]
@@ -1438,10 +1438,10 @@ function denying({ accuser, also = [], clearedBy, slip, stung }: Extract<SpeechI
   /** The same answer without wasting any breath on it. */
   const brief = words && fitting(words).length > 0 ? [toThePoint({ ...reply(words), extra: [], mood: null })] : []
   // Asked the same thing again, someone at the end of their tether has little left but that.
-  if (explained) return [...(scene.isCub() || scene.heated || isSmall ? [] : [{ ...reply(scene.evening.quarrel.reply), mood: null, direct: false, extra: [], tied: true }]), ...[[...say.ALREADY_SAID, ...own.alreadySaid], own.alreadySaid].map((body) => ({ ...vague(reply(body)), extra: [] })), direct, ...outburst, ...outburst]
+  if (explained) return [...(scene.heated || isSmall ? [] : [{ ...reply(scene.evening.quarrel.reply), mood: null, direct: false, extra: [], tied: true }]), ...[[...say.ALREADY_SAID, ...own.alreadySaid], own.alreadySaid].map((body) => ({ ...vague(reply(body)), extra: [] })), direct, ...outburst, ...outburst]
   /** What the mood of the evening makes of it. It stands alone: no answer fits behind a retort. A charge that rests on nothing gets no other. */
   const retort: Plan = { ...reply(scene.evening.quarrel.reply), mood: null, direct: false, extra: [], tied: true }
-  const inTheMood: Plan[] = scene.isCub() || isSmall || isPersonal(attack.reason) || attack.type === 'question' ? [] : [attack.reason.kind === 'gut' ? toThePoint(retort) : retort]
+  const inTheMood: Plan[] = isSmall || isPersonal(attack.reason) || attack.type === 'question' ? [] : [attack.reason.kind === 'gut' ? toThePoint(retort) : retort]
   if (attack.type === 'vote') return [direct, voted, general, ...arguing, ...inTheMood, ...outburst, ...lost]
   // Anger takes more words than that.
   return [direct, direct, direct, ...brief, ...(scene.heated ? [] : brief), ...inTheMood, ...lost, ...lost]

@@ -2,32 +2,23 @@ import { describe, expect, it } from 'vitest'
 import { decideBallot, decideNightTarget, decideRecount, decideSpeech } from '../brain/decide.ts'
 import { attackedBy, readFacts, strikes } from '../brain/facts.ts'
 import { hunt } from '../brain/hunt.ts'
-import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
+import { createPersonalities, SHARP } from '../brain/personality.ts'
 import { leaned, tableMoodOf } from '../brain/table.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, Mode, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
+import type { Difficulty, GameState, Mode, PlayerId, PublicEvent, SpeechIntent, Speech } from '../engine/types.ts'
 import { WhisperWriter } from '../speech/whispers.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { playGame } from './play.ts'
+import { LEVELS, gamesOf, share, talk, tries, type Choice } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`wit${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
+const games = gamesOf('wit', 300)
 const isSpeech = (e: PublicEvent): e is Speech => e.type === 'speech'
 
 const [WOLF, PARTNER, SEER, GUARD, JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const rolesFor = (mode: Mode): Role[] => ['wolf', mode === 'hard' ? 'cub' : 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
+const rolesFor = (mode: Mode) => ROLE_SETS[mode === 'hard' ? 'hard' : 'normal']
 const morning = (mode: Mode, night: { kill: PlayerId; guard?: PlayerId; inspect?: PlayerId }) => resolveNight(endIntro(createGameWithRoles(mode, rolesFor(mode))), { guard: GUARD, inspect: A, ...night })
 /** The same choice by many temperaments that share one level of wit. */
-const often = <T,>(s: GameState, id: PlayerId, wit: number, decide: (view: ReturnType<typeof playerView>, p: Personality, rng: ReturnType<typeof createRng>) => T): T[] =>
-  Array.from({ length: 150 }, (_, i) => decide(playerView(s, id), { ...createPersonalities(`t${i}`, 'normal')[id]!, wit }, createRng(`t${i}`, 'mood')))
+const often = <T,>(s: GameState, id: PlayerId, wit: number, decide: Choice<T>): T[] => tries('t', s, id, decide, 150, { wit })
 
 describe('wit', () => {
   it('is drawn apart from every other trait, and higher the harder the game', () => {
@@ -72,7 +63,7 @@ describe('wit', () => {
         }
       })
     }
-    const [slow, middling, sharp] = hits.map(share) as [number, number, number]
+    const [slow, middling, sharp] = hits.map((list) => share(list)) as [number, number, number]
     expect(hits[0]!.length).toBeGreaterThan(1000)
     // They are bound by whom they went after earlier that day, which their wit had no part in here,
     // and a sharp jester plays on the very signs they look for. Over 780 games: 35.2%, 36.7%, 37.5%.

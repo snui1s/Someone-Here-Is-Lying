@@ -3,32 +3,24 @@ import { decideSpeech } from '../brain/decide.ts'
 import { isNews } from '../brain/thread.ts'
 import { attackedBy, claimedIn, heldRoles, isMild, readFacts, reasonsAgainst, speaksFor, strikes, struckBy, turnsOn } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
-import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import { ROLE_NAME } from '../speech/phrases.ts'
 import { TemplateRenderer } from '../speech/renderer.ts'
-import type { Difficulty, FriendPair, GameState, PlayerId, PublicEvent, Reason, Role, SpeechIntent } from '../engine/types.ts'
+import type { Difficulty, FriendPair, GameState, PlayerId, Reason, SpeechIntent } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
+import { LEVELS, gamesOf, talkOf, tell, tries, accuse, question, defend } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 120 }, (_, i) => playGame(`memory${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const speeches = ({ state }: PlayedGame) => state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
+const games = gamesOf('memory', 120)
 /** Every line that holds something against someone, with everything said before it. Pressing on repeats a point that was checked when it was made. */
 const charges = (level: Difficulty) =>
   games(level).flatMap((g) =>
-    speeches(g).flatMap(({ day, speaker, intent }, i, all) =>
+    talkOf(g).flatMap(({ day, speaker, intent }, i, all) =>
       'reason' in intent && (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'vote') ? [{ g, day, speaker, target: intent.target, reason: intent.reason, past: all.slice(0, i) }] : []))
 
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.normal
 const [WOLF, , SEER, GUARD, JESTER, A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const morning = (friends: readonly FriendPair[] = []) => resolveNight(endIntro(createGameWithRoles('normal', ROLES, friends)), { kill: VICTIM, guard: GUARD, inspect: WOLF })
-const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
 /** The table votes the bodyguard out, apart from those who choose otherwise, and somebody dies at night. */
 const nextMorning = (s: GameState, kill: PlayerId = JESTER, votes: Readonly<Record<number, PlayerId>> = {}) => {
   const list = s.players.filter((p) => p.alive).map(({ id }) => ({ voter: id, target: votes[id] ?? (id === GUARD ? JESTER : GUARD) }))
@@ -36,36 +28,32 @@ const nextMorning = (s: GameState, kill: PlayerId = JESTER, votes: Readonly<Reco
   return resolveNight(resolveVote(declared, list), { kill, inspect: 1 })
 }
 const kindsAgainst = (s: GameState, speaker: PlayerId, target: PlayerId) => reasonsAgainst(readFacts(playerView(s, speaker)), speaker, target).map((r) => r.kind)
-const lines = (s: GameState, id: PlayerId, n = 300): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), createPersonalities(`y${i}`, 'normal')[id]!, createRng(`y${i}`, 'mood')).value)
-const accuse = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'accuse', target, reason })
-const ask = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'question', target, reason })
-const defend = (target: PlayerId): SpeechIntent => ({ type: 'defend', target, reason: { kind: 'gut' } })
+const lines = (s: GameState, id: PlayerId, n = 300) => tries('y', s, id, decideSpeech, n).map((d) => d.value)
 
 /** Went after them in so many words. A pointed question will do. */
 const stand = (intent: SpeechIntent, id: PlayerId) => strikes(intent, id) && !isMild(intent)
 
 describe('who went after someone first', () => {
   // Game 4 of the read-through: มะลิ was the first to challenge พลอย, and the whole table told her the next day that she had only gone along.
-  const pointed = ask(D, { kind: 'no_reason', day: 1, against: C })
+  const pointed = question(D, { kind: 'no_reason', day: 1, against: C })
   const crowd = [[B, accuse(D)], [C, accuse(D)], [A, accuse(D)]] as const
 
   it('is not told the next day that they waited for the others', () => {
-    const [led, joined] = [[[A, pointed] as const, ...crowd], [[A, ask(D)] as const, ...crowd]].map((said) => nextMorning(talk(morning(), ...said)))
+    const [led, joined] = [[[A, pointed] as const, ...crowd], [[A, question(D)] as const, ...crowd]].map((said) => nextMorning(tell(morning(), ...said)))
     expect(kindsAgainst(led!, SEER, A)).not.toContain('followed')
     // Asking someone what they think is no challenge.
     expect(kindsAgainst(joined!, SEER, A)).toContain('followed')
   })
 
   it('cannot complain that the other one came after them', () => {
-    const s = talk(morning(), [A, ask(B, { kind: 'dodged', day: 1 })], [B, accuse(A)])
+    const s = tell(morning(), [A, question(B, { kind: 'dodged', day: 1 })], [B, accuse(A)])
     expect(kindsAgainst(s, A, B)).not.toContain('accused_me')
-    expect(kindsAgainst(talk(morning(), [B, accuse(A)], [A, accuse(B)]), A, B)).toContain('accused_me')
+    expect(kindsAgainst(tell(morning(), [B, accuse(A)], [A, accuse(B)]), A, B)).toContain('accused_me')
   })
 
   it('is the one who turned on their friend, whatever the friend said afterwards', () => {
     const friends: FriendPair[] = [[A, B]]
-    const s = talk(morning(friends), [A, accuse(B)], [B, accuse(A)])
+    const s = tell(morning(friends), [A, accuse(B)], [B, accuse(A)])
     expect(kindsAgainst(s, C, A)).not.toContain('friend_doubts')
     expect(kindsAgainst(s, C, B)).toContain('friend_doubts')
     expect(kindsAgainst(s, A, B)).not.toContain('betrayed_me')
@@ -100,19 +88,19 @@ describe('what somebody really said', () => {
   it('standing up for someone nobody was after is not coming to their defence', () => {
     // Game 1: "ใครว่าต้นกล้า เธอก็ออกมาแก้ตัวแทน", though nobody had said a word against ต้นกล้า.
     const claim: SpeechIntent = { type: 'claim_result', night: 1, target: C, isWolf: false }
-    expect(kindsAgainst(talk(morning(), [SEER, claim], [A, defend(SEER)]), B, A)).not.toContain('vouched')
-    expect(kindsAgainst(talk(morning(), [SEER, claim], [C, { type: 'dispute', target: SEER, role: 'seer' }], [A, defend(SEER)]), B, A)).toContain('vouched')
+    expect(kindsAgainst(tell(morning(), [SEER, claim], [A, defend(SEER)]), B, A)).not.toContain('vouched')
+    expect(kindsAgainst(tell(morning(), [SEER, claim], [C, { type: 'dispute', target: SEER, role: 'seer' }], [A, defend(SEER)]), B, A)).toContain('vouched')
   })
 
   it('a reason given later in the day is a reason', () => {
     // Game 3: อาร์ม had a hunch about ฟ้าใส, then voted for her because she had changed her story.
-    const hunch = talk(morning(), [A, accuse(D)])
+    const hunch = tell(morning(), [A, accuse(D)])
     expect(kindsAgainst(hunch, B, A)).toContain('no_reason')
-    expect(kindsAgainst(talk(hunch, [A, accuse(D, { kind: 'dodged', day: 1 })]), B, A)).not.toContain('no_reason')
+    expect(kindsAgainst(tell(hunch, [A, accuse(D, { kind: 'dodged', day: 1 })]), B, A)).not.toContain('no_reason')
   })
 
   it('nobody blames a hunch they went along with', () => {
-    const next = nextMorning(talk(morning(), [A, accuse(D)]), JESTER, { [C]: D })
+    const next = nextMorning(tell(morning(), [A, accuse(D)]), JESTER, { [C]: D })
     expect(kindsAgainst(next, C, A)).not.toContain('no_reason')
     expect(kindsAgainst(next, SEER, A)).toContain('no_reason')
   })
@@ -120,14 +108,14 @@ describe('what somebody really said', () => {
   it('whoever has given the name they kept is not asked for it', () => {
     // Game 3: มะลิ had named ตะวัน three lines before พลอย asked her to come out with the name.
     const dares = (s: GameState) => lines(s, B).some((i) => i.type === 'question' && i.target === A && i.reason.kind === 'withheld')
-    const kept = talk(morning(), [A, { type: 'withhold' }], [C, { type: 'remark' }])
+    const kept = tell(morning(), [A, { type: 'withhold' }], [C, { type: 'remark' }])
     expect(dares(kept)).toBe(true)
-    expect(dares(talk(kept, [A, accuse(D)], [C, { type: 'remark' }]))).toBe(false)
+    expect(dares(tell(kept, [A, accuse(D)], [C, { type: 'remark' }]))).toBe(false)
   })
 
   it('a word taken back before the night is no word against anyone', () => {
-    const told = nextMorning(talk(morning(), [SEER, accuse(A)]), SEER)
-    const taken = nextMorning(talk(morning(), [SEER, accuse(A)], [SEER, { type: 'accept', target: A }], [SEER, defend(A)]), SEER)
+    const told = nextMorning(tell(morning(), [SEER, accuse(A)]), SEER)
+    const taken = nextMorning(tell(morning(), [SEER, accuse(A)], [SEER, { type: 'accept', target: A }], [SEER, defend(A)]), SEER)
     expect(kindsAgainst(told, B, A)).toContain('victim_suspected')
     expect(kindsAgainst(taken, B, A)).not.toContain('victim_suspected')
   })
@@ -156,19 +144,19 @@ describe('what somebody really said', () => {
 
 describe('an old story', () => {
   const friends: FriendPair[] = [[A, B]]
-  const shielded = () => talk(morning(friends), [C, accuse(B)], [A, { type: 'defend', target: B, reason: { kind: 'friend' } }])
+  const shielded = () => tell(morning(friends), [C, accuse(B)], [A, { type: 'defend', target: B, reason: { kind: 'friend' } }])
   const later = () => nextMorning(shielded())
 
   it('is no charge once nobody is after the one they stood up for', () => {
     // Game 7: eight times "you only stood up for ตะวัน because he is your friend", when nobody suspected ตะวัน any more.
     expect(kindsAgainst(shielded(), D, A)).toContain('shielded')
     expect(kindsAgainst(later(), D, A)).not.toContain('shielded')
-    expect(kindsAgainst(talk(later(), [C, accuse(B)]), D, A)).toContain('shielded')
+    expect(kindsAgainst(tell(later(), [C, accuse(B)]), D, A)).toContain('shielded')
   })
 
   it('of a role taken back is told once, not in two versions', () => {
     const met = ROLES.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: id === A ? 'bodyguard' : 'villager' }), createGameWithRoles('normal', ROLES))
-    const s = talk(resolveNight(endIntro(met), { kill: VICTIM, guard: GUARD, inspect: WOLF }), [A, { type: 'claim_role', role: 'villager' }])
+    const s = tell(resolveNight(endIntro(met), { kill: VICTIM, guard: GUARD, inspect: WOLF }), [A, { type: 'claim_role', role: 'villager' }])
     expect(kindsAgainst(s, B, A)).toContain('retracted')
     expect(kindsAgainst(s, B, A)).not.toContain('changed_story')
   })
@@ -217,7 +205,7 @@ const vote = (target: PlayerId, reason: Reason): SpeechIntent => ({ type: 'vote'
 
 describe('a result that was taken back', () => {
   // Chat 6: กวิน owned up to being a plain villager, and the table went on arguing with what he had "seen".
-  const s = talk(morning(), [A, result(B)], [C, accuse(B)], [A, claimRole('villager')])
+  const s = tell(morning(), [A, result(B)], [C, accuse(B)], [A, claimRole('villager')])
 
   it('is no longer on the table', () => {
     expect(readFacts(playerView(s, D)).standing).toEqual([])
@@ -263,7 +251,7 @@ describe('a vote for someone who left some other way', () => {
   it('is not said to have voted them out', () => {
     const reason = reasonsAgainst(readFacts(playerView(s, B)), B, A).find((r) => r.kind === 'voted_for' && r.against === JESTER)!
     expect(reason).toBeDefined()
-    for (const intent of [accuse(A, reason), ask(A, reason), vote(A, reason)]) {
+    for (const intent of [accuse(A, reason), question(A, reason), vote(A, reason)]) {
       for (const line of render(s, B, intent)) expect(line).not.toMatch(out(names(s, JESTER)))
     }
   })
@@ -284,8 +272,8 @@ describe('a vote for someone who left some other way', () => {
 describe('one role claimed by two', () => {
   const ONE_ROLE: readonly Reason['kind'][] = ['same_role', 'late_claim', 'fake_seer']
   // Chat 1: after ฟ้าใส and ต้นกล้า both claimed to be the bodyguard, the whole table said so one by one.
-  const s = talk(morning(), [A, claimRole('bodyguard')], [B, claimRole('bodyguard')],
-    [C, ask(B, { kind: 'same_role', role: 'bodyguard', with: A })], [D, ask(A, { kind: 'same_role', role: 'bodyguard', with: B })])
+  const s = tell(morning(), [A, claimRole('bodyguard')], [B, claimRole('bodyguard')],
+    [C, question(B, { kind: 'same_role', role: 'bodyguard', with: A })], [D, question(A, { kind: 'same_role', role: 'bodyguard', with: B })])
   const makesIt = (intent: SpeechIntent) => 'reason' in intent && ONE_ROLE.includes(intent.reason.kind)
 
   it('is left alone once two others have said so', () => {
@@ -295,7 +283,7 @@ describe('one role claimed by two', () => {
   it('is no moment to call on the seer to come forward', () => {
     const invites = (state: GameState) => render(state, SEER, { type: 'remark', note: 'cub_gone' }).filter((line) => line.includes('เปิดตัว'))
     expect(invites(morning()).length).toBeGreaterThan(0)
-    expect(invites(talk(morning(), [A, { type: 'introduce', role: 'seer' }], [B, { type: 'introduce', role: 'seer' }]))).toEqual([])
+    expect(invites(tell(morning(), [A, { type: 'introduce', role: 'seer' }], [B, { type: 'introduce', role: 'seer' }]))).toEqual([])
   })
 
   /** Lines in the talk that say it again after two bystanders have, and votes that still spell it out. */

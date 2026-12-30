@@ -3,25 +3,13 @@ import { decideArgument, decideBallot, decideSpeech } from '../brain/decide.ts'
 import { attackedBy, readFacts } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { stressOf } from '../brain/stress.ts'
-import { createGame, createGameWithRoles, endDiscussion, endIntro, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
+import { createGame, createGameWithRoles, endDiscussion, endIntro, playerView, publicGame, resolveNight, say, ROLE_SETS, friendIn } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, FriendPair, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { Difficulty, FriendPair, GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
+import type { PlayedGame } from './play.ts'
+import { LEVELS, gamesOf, speechesOf, share, talk } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`friends${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
-const friendIn = (pairs: readonly FriendPair[], id: PlayerId): PlayerId | null => {
-  const pair = pairs.find((p) => p.includes(id))
-  return pair ? (pair[0] === id ? pair[1] : pair[0]) : null
-}
+const games = gamesOf('friends', 300)
 
 describe('who is friends with whom', () => {
   it.each([['easy', 2], ['normal', 3], ['hard', 3]] as const)('draws %s games %i separate pairs', (level, pairs) => {
@@ -49,13 +37,12 @@ describe('who is friends with whom', () => {
   })
 })
 
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.normal
 const [WOLF, , SEER, GUARD, , ME, PAL, STRANGER, OTHER, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const morning = (friends: readonly FriendPair[], kill: PlayerId = VICTIM): GameState => {
   const met = ROLES.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: 'villager' }), createGameWithRoles('normal', ROLES, friends))
   return resolveNight(endIntro(met), { kill, guard: GUARD, inspect: WOLF })
 }
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((state, [who, intent]) => say(state, who, 1, intent), s)
 const MOODS = 150
 const often = <T,>(s: GameState, id: PlayerId, decide: (view: ReturnType<typeof playerView>, p: ReturnType<typeof createPersonalities>[number], rng: ReturnType<typeof createRng>) => T): T[] =>
   Array.from({ length: MOODS }, (_, i) => decide(playerView(s, id), createPersonalities(`f${i}`, 'normal')[id]!, createRng(`f${i}`, 'mood')))
@@ -81,14 +68,14 @@ describe('standing by a friend', () => {
   })
 
   it('marks a vote or an accusation against a friend as turning on them, and no other', () => {
-    for (const level of LEVELS) for (const g of games(level)) for (const { speaker, intent } of speeches(g)) {
+    for (const level of LEVELS) for (const g of games(level)) for (const { speaker, intent } of speechesOf(g)) {
       if (intent.type !== 'vote' && intent.type !== 'accuse') continue
       expect(intent.betrays === true).toBe(friendIn(g.state.friends, speaker) === intent.target)
     }
   })
 
   it('does not vote for a friend it vouched for that day, short of an inspection against them', () => {
-    const later = LEVELS.flatMap((level) => games(level).flatMap((g) => speeches(g).flatMap((s, i, all) => {
+    const later = LEVELS.flatMap((level) => games(level).flatMap((g) => speechesOf(g).flatMap((s, i, all) => {
       if (s.intent.type !== 'defend' || s.intent.reason.kind !== 'friend') return []
       const { target } = s.intent
       const rest = all.slice(i + 1).filter((x) => x.day === s.day)
@@ -115,7 +102,7 @@ describe('standing by a friend', () => {
 })
 
 describe('asking a friend for help', () => {
-  const pleas = (level: Difficulty) => games(level).flatMap((g) => speeches(g).flatMap((s, i, all) => (s.intent.type === 'plead' ? [{ g, s, target: s.intent.target, before: all.slice(0, i), rest: all.slice(i + 1).filter((x) => x.day === s.day) }] : [])))
+  const pleas = (level: Difficulty) => games(level).flatMap((g) => speechesOf(g).flatMap((s, i, all) => (s.intent.type === 'plead' ? [{ g, s, target: s.intent.target, before: all.slice(0, i), rest: all.slice(i + 1).filter((x) => x.day === s.day) }] : [])))
 
   it.each(LEVELS)('happens in %s games, only between living friends and only from someone under attack', (level) => {
     const all = pleas(level)
@@ -139,7 +126,7 @@ describe('asking a friend for help', () => {
 
   it('is refused only when a friend asked for it that day', () => {
     for (const level of LEVELS) for (const g of games(level)) {
-      const all = speeches(g)
+      const all = speechesOf(g)
       all.forEach((s, i) => {
         const { intent } = s
         if (intent.type !== 'refuse') return
@@ -161,7 +148,7 @@ describe('losing a friend', () => {
   it.each(LEVELS)('is mourned the next time people meet, once, and by nobody else, in %s games', (level) => {
     const mourned: boolean[] = []
     for (const g of games(level)) {
-      const words = speeches(g).flatMap((s) => (s.intent.type === 'mourn' ? [{ by: s.speaker, day: s.day, who: s.intent.target, how: s.intent.how }] : []))
+      const words = speechesOf(g).flatMap((s) => (s.intent.type === 'mourn' ? [{ by: s.speaker, day: s.day, who: s.intent.target, how: s.intent.how }] : []))
       for (const w of words) {
         expect(friendIn(g.state.friends, w.by)).toBe(w.who)
         expect(losses(g)).toContainEqual({ who: w.who, on: w.day, how: w.how })
@@ -169,7 +156,7 @@ describe('losing a friend', () => {
       }
       for (const { who, on } of losses(g)) {
         const friend = friendIn(g.state.friends, who)
-        if (friend === null || !speeches(g).some((s) => s.day === on && s.speaker === friend)) continue
+        if (friend === null || !speechesOf(g).some((s) => s.day === on && s.speaker === friend)) continue
         mourned.push(words.some((w) => w.by === friend))
       }
     }
@@ -194,7 +181,7 @@ describe('what friendship gives the table to argue about', () => {
   it('cites friendship only where there is one, and comes up in most games', () => {
     const kinds = new Map<string, number>()
     for (const level of LEVELS) for (const g of games(level)) {
-      const all = speeches(g)
+      const all = speechesOf(g)
       const seen = new Set<string>()
       all.forEach((s, i) => {
         if (!('reason' in s.intent)) return
@@ -240,7 +227,7 @@ describe('what friendship gives the table to argue about', () => {
   })
 
   it('has friends tease each other on the first morning', () => {
-    const teased = games('normal').map((g) => speeches(g).some((s) => s.day === 0 && s.intent.type === 'question' && s.intent.reason.kind === 'friend'))
+    const teased = games('normal').map((g) => speechesOf(g).some((s) => s.day === 0 && s.intent.type === 'question' && s.intent.reason.kind === 'friend'))
     expect(share(teased)).toBeGreaterThan(0.3)
   })
 

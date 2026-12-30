@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { claimedIn, speaksFor } from '../brain/facts.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
-import type { PublicEvent } from '../engine/types.ts'
+import type { Speech } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { findClues } from './clues.ts'
+import { LEVELS } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
 const all = LEVELS.flatMap((level) =>
   Array.from({ length: 120 }, (_, i) => {
     const { state } = playGame(`clue${i}`, level)

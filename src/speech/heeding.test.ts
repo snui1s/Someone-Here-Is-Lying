@@ -3,12 +3,12 @@ import { strikes } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { NAMES } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { PlayerId, PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
+import type { PlayerId, Reason, SpeechIntent, Speech } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import * as say from './phrases.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
+import { accuse, deny } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 type Turn = readonly [number, SpeechIntent]
 const spoken = (phrase: string): string => phrase.replace(/[?.]$/, '').replace(/[()[\]\\^$*+|]/g, '\\$&').replace(/\{\w+\}/g, '.*?').replace(/ /g, ' ?')
 const holds = (text: string, phrases: readonly string[]): boolean => phrases.some((phrase) => new RegExp(spoken(phrase)).test(text))
@@ -24,8 +24,6 @@ const last = (turns: readonly Turn[], { day = 1, gone = [] as readonly PlayerId[
       return text
     })
   })
-const accuse = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'accuse', target, reason })
-const deny = (accuser: PlayerId): SpeechIntent => ({ type: 'deny', accuser })
 const MISMATCH: Reason = { kind: 'mismatch', day: 1, said: 7, voted: 3 }
 const ends = (all: readonly (readonly string[])[]) => all.map((lines) => lines.at(-1)!)
 

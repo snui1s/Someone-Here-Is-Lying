@@ -6,28 +6,24 @@ import { createPersonalities, SHARP } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
 import { choicesIn, everStoodBy, misquotesIn, triedOn } from '../brain/tricks.ts'
 import { lureOn } from '../brain/lures.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
+import type { GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
 import { playGame } from './play.ts'
+import { share, tell, tries } from '../testing.ts'
 
 /* Words put in someone's mouth, and a choice between two names. Only in hard games. */
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const ROLES: Role[] = ['wolf', 'cub', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.hard
 const [WOLF, CUB, , , , A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const morning = () => resolveNight(endIntro(createGameWithRoles('hard', ROLES)), { kill: E, guard: 3, inspect: A })
-const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
-const lines = (s: GameState, id: PlayerId, wit: number, n = 400): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), { ...createPersonalities(`t${i}`, 'hard')[id]!, wit }, createRng(`t${i}`, 'mood')).value)
-const share = (all: readonly SpeechIntent[], test: (i: SpeechIntent) => boolean) => all.filter(test).length / all.length
+const lines = (s: GameState, id: PlayerId, wit: number, n = 400) => tries('t', s, id, decideSpeech, n, { wit, mode: 'hard' }).map((d) => d.value)
 const facts = (s: GameState) => readFacts(publicGame(s))
 const quote = (target: PlayerId, about: PlayerId): SpeechIntent => ({ type: 'question', target, reason: { kind: 'misquote', day: 1, about } })
 const offer = (target: PlayerId, one: PlayerId, other: PlayerId): SpeechIntent => ({ type: 'question', target, reason: { kind: 'choose', day: 1, one, other } })
 const agrees = (i: SpeechIntent) => i.type === 'deny' && i.stung === true
 
 describe('words put in someone’s mouth', () => {
-  const asked = (id: PlayerId) => talk(morning(), [A, quote(id, D)])
+  const asked = (id: PlayerId) => tell(morning(), [A, quote(id, D)])
 
   it('are agreed to by wolves more often than by others, and never by the coolest heads', () => {
     const [wolf, villager] = [share(lines(asked(WOLF), WOLF, 0.7), agrees), share(lines(asked(B), B, 0.7), agrees)]
@@ -39,11 +35,11 @@ describe('words put in someone’s mouth', () => {
   })
 
   it('come to light when somebody agrees, and are held against whoever made them up when nobody does', () => {
-    const agreed = talk(asked(B), [B, { type: 'deny', accuser: A, stung: true }])
+    const agreed = tell(asked(B), [B, { type: 'deny', accuser: A, stung: true }])
     expect(misquotesIn(facts(agreed).said)).toMatchObject([{ by: A, whom: B, about: D, answer: 'along' }])
     expect(share(lines(agreed, A, 0.8), (i) => i.type === 'accuse' && i.target === B && i.reason.kind === 'went_along')).toBeGreaterThan(0.6)
     expect(reasonsAgainst(facts(agreed), C, B)).toContainEqual({ kind: 'went_along', day: 1, by: A, about: D })
-    const denied = talk(asked(B), [B, { type: 'deny', accuser: A }])
+    const denied = tell(asked(B), [B, { type: 'deny', accuser: A }])
     expect(misquotesIn(facts(denied).said)).toMatchObject([{ answer: 'corrected' }])
     expect(reasonsAgainst(facts(denied), C, A)).toContainEqual({ kind: 'made_up', day: 1, whom: B, about: D })
     const [p] = [createPersonalities('t', 'hard')[A]!]
@@ -54,14 +50,14 @@ describe('words put in someone’s mouth', () => {
 
 describe('a choice between two names', () => {
   it('gets one of the two, or a refusal', () => {
-    const all = lines(talk(morning(), [A, offer(B, C, D)]), B, 0.7)
+    const all = lines(tell(morning(), [A, offer(B, C, D)]), B, 0.7)
     const picks = all.flatMap((i) => (i.type === 'accuse' && i.reason.kind === 'chose' ? [i] : []))
     expect(picks.length / all.length).toBeGreaterThan(0.6)
     for (const i of picks) expect([[C, D], [D, C]]).toContainEqual([i.target, i.reason.kind === 'chose' ? i.reason.over : null])
   })
 
   it('makes a wolf name the other one, unless it is cunning enough to give up its own', () => {
-    const s = talk(morning(), [A, offer(WOLF, CUB, D)])
+    const s = tell(morning(), [A, offer(WOLF, CUB, D)])
     const own = (i: SpeechIntent) => i.type === 'accuse' && i.reason.kind === 'chose' && i.target === CUB
     expect(share(lines(s, WOLF, 0.7), own)).toBe(0)
     expect(share(lines(s, WOLF, 0.95), own)).toBeGreaterThan(0.1)
@@ -72,7 +68,7 @@ describe('a choice between two names', () => {
 describe('an answer from another day', () => {
   /** B named D rather than the wolf, whom the table then voted out. */
   const later = () => {
-    const s = talk(morning(), [A, offer(B, WOLF, D)], [B, { type: 'accuse', target: D, reason: { kind: 'chose', day: 1, by: A, over: WOLF }, answers: A }])
+    const s = tell(morning(), [A, offer(B, WOLF, D)], [B, { type: 'accuse', target: D, reason: { kind: 'chose', day: 1, by: A, over: WOLF }, answers: A }])
     const list = s.players.filter((p) => p.alive).map(({ id }) => ({ voter: id, target: id === WOLF ? D : WOLF }))
     const declared = list.reduce((now, { voter, target }) => say(now, voter, 'ballot', { type: 'vote', target, reason: { kind: 'gut' }, from: null }), endDiscussion(s))
     return resolveNight(resolveVote(declared, list), { kill: C, guard: D, inspect: A })

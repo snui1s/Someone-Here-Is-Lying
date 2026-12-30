@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { strikes } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
-import { MOODS, type TableMood } from '../brain/table.ts'
+import { MOODS } from '../brain/table.ts'
 import { NAMES } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
@@ -11,11 +11,10 @@ import { reactionsOf, type Shock } from './reactions.ts'
 import { spend, type Evening, type Line } from './recorded.ts'
 import { TemplateRenderer, type SpeechContext } from './renderer.ts'
 import { AUNT, callsThem, voiceOf } from './voices.ts'
+import { LEVELS, average, leaves } from '../testing.ts'
 
-const EVENINGS_OUT = Array.from({ length: 120 }, (_, i) => spend(`evening-${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!))
+const EVENINGS_OUT = Array.from({ length: 120 }, (_, i) => spend(`evening-${i}`, LEVELS[i % 3]!))
 const phrasesOf = ({ lines }: Evening) => new Set(lines.flatMap((line) => line.phrases))
-const mean = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
-const leaves = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(leaves) : [])
 
 describe('a repertoire for the evening', () => {
   it('shares at most three phrases in ten with the game before', () => {
@@ -23,7 +22,7 @@ describe('a repertoire for the evening', () => {
       const [before, now] = [phrasesOf(EVENINGS_OUT[i]!), [...phrasesOf(evening)]]
       return now.filter((phrase) => before.has(phrase)).length / now.length
     })
-    expect(mean(shared)).toBeLessThan(0.3)
+    expect(average(shared)).toBeLessThan(0.3)
   })
 
   it('goes through some of a bank before it reaches for the rest, and not the same some every evening', () => {
@@ -87,7 +86,7 @@ describe('a voice of one’s own', () => {
     expect(common.length).toBeGreaterThan(200)
     // How much of all that is said with a phrase comes from the three who say it most.
     const share = (by: readonly PlayerId[]) => NAMES.map((_, id) => by.filter((who) => who === id).length).sort((a, b) => b - a).slice(0, 3).reduce((sum, n) => sum + n, 0) / by.length
-    expect(mean(common.map(share))).toBeGreaterThan(0.75)
+    expect(average(common.map(share))).toBeGreaterThan(0.75)
   })
 
   it('leaves what somebody else said tonight to them', () => {

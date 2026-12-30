@@ -2,36 +2,27 @@ import { describe, expect, it } from 'vitest'
 import { decideArgument, decideSpeech } from '../brain/decide.ts'
 import { readFacts, reasonsAgainst } from '../brain/facts.ts'
 import { bitesOn, lureOn, sprungOn } from '../brain/lures.ts'
-import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
+import { SHARP } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
+import { playGame } from './play.ts'
+import { gamesOf, speechesOf, share, tell, temperOf, tries } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, , , JESTER, A, B, C, , E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const [SMART, DULL] = [0.75, 0.3]
 const morning = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: E, guard: 3, inspect: A })
-const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
-const temper = (i: number, id: PlayerId, wit: number): Personality => ({ ...createPersonalities(`l${i}`, 'normal')[id]!, wit })
-const lines = (s: GameState, id: PlayerId, wit: number, n = 400): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), temper(i, id, wit), createRng(`l${i}`, 'mood')).value)
-const share = (all: readonly SpeechIntent[], test: (i: SpeechIntent) => boolean) => all.filter(test).length / all.length
+const temper = temperOf('l')
+const lines = (s: GameState, id: PlayerId, wit: number, n = 400) => tries('l', s, id, decideSpeech, n, { wit }).map((d) => d.value)
 const facts = (s: GameState) => readFacts(playerView(s, B))
 
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`lure${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const speechesOf = ({ state }: PlayedGame) => state.events.filter((e): e is Speech => e.type === 'speech')
+const games = gamesOf('lure', 300)
 const isBite = (setter: PlayerId) => (i: SpeechIntent) =>
   (i.type === 'deny' && (i.accuser === null || i.stung === true)) || (i.type === 'accuse' && i.target === setter && i.reason.kind === 'withheld')
 
-const baited = (setter: PlayerId = A) => talk(morning(), [setter, { type: 'withhold' }])
+const baited = (setter: PlayerId = A) => tell(morning(), [setter, { type: 'withhold' }])
 
 describe('a name held back', () => {
   it('is something only the sharp do, on either side, and only once a day', () => {
@@ -64,22 +55,22 @@ describe('a name held back', () => {
 })
 
 describe('the trap closes', () => {
-  const caught = () => talk(baited(), [WOLF, { type: 'deny', accuser: null }])
+  const caught = () => tell(baited(), [WOLF, { type: 'deny', accuser: null }])
 
   it('on whoever could not sit still', () => {
     expect(share(lines(caught(), A, SMART), (i) => i.type === 'spring' && i.target === WOLF)).toBeGreaterThan(0.6)
     // Nobody else can say that it was a trap, and it closes once.
     expect(share(lines(caught(), B, SMART), (i) => i.type === 'spring')).toBe(0)
-    expect(share(lines(talk(caught(), [A, { type: 'spring', target: WOLF, about: null }]), A, SMART), (i) => i.type === 'spring')).toBe(0)
+    expect(share(lines(tell(caught(), [A, { type: 'spring', target: WOLF, about: null }]), A, SMART), (i) => i.type === 'spring')).toBe(0)
   })
 
   it('but a wolf never springs it on its partner', () => {
-    const s = talk(baited(PARTNER), [WOLF, { type: 'deny', accuser: null }])
+    const s = tell(baited(PARTNER), [WOLF, { type: 'deny', accuser: null }])
     expect(share(lines(s, PARTNER, SMART), (i) => i.type === 'spring')).toBe(0)
   })
 
   it('and whoever set it holds it against them more than the others do', () => {
-    const s = talk(caught(), [A, { type: 'spring', target: WOLF, about: null }])
+    const s = tell(caught(), [A, { type: 'spring', target: WOLF, about: null }])
     const doubt = (state: GameState, id: PlayerId) => {
       const view = playerView(state, id)
       return Array.from({ length: 100 }, (_, i) => suspicionOf(view, readFacts(view), temper(i, id, SMART))[WOLF]!).reduce((a, b) => a + b, 0) / 100
@@ -92,7 +83,7 @@ describe('the trap closes', () => {
 })
 
 describe('a name thrown out', () => {
-  const thrown = (setter: PlayerId = A) => talk(morning(), [setter, { type: 'float', target: C }])
+  const thrown = (setter: PlayerId = A) => tell(morning(), [setter, { type: 'float', target: C }])
   const goesAlong = (i: SpeechIntent) => i.type === 'accuse' && i.target === C && i.reason.kind === 'gut'
   const objects = (i: SpeechIntent) => i.type === 'defend' && i.target === C
 
@@ -115,14 +106,14 @@ describe('a name thrown out', () => {
   })
 
   it('closes on whoever went along', () => {
-    const s = talk(thrown(), [WOLF, { type: 'accuse', target: C, reason: { kind: 'gut' } }])
+    const s = tell(thrown(), [WOLF, { type: 'accuse', target: C, reason: { kind: 'gut' } }])
     expect(share(lines(s, A, SMART), (i) => i.type === 'spring' && i.target === WOLF && i.about === C)).toBeGreaterThan(0.6)
   })
 })
 
 describe('a wrong name nobody took up', () => {
   const GUARD = 3
-  const told = () => talk(resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: B, guard: B, inspect: A }), [GUARD, { type: 'claim_guard', night: 1, target: C }])
+  const told = () => tell(resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: B, guard: B, inspect: A }), [GUARD, { type: 'claim_guard', night: 1, target: C }])
   const setsRight = (i: SpeechIntent) => i.type === 'set_right'
   const argued = (s: GameState, wit = SMART) => Array.from({ length: 200 }, (_, i) => decideArgument(playerView(s, GUARD), temper(i, GUARD, wit), createRng(`l${i}`, 'mood')).value)
   const voted = () => say(endDiscussion(told()), A, 'ballot', { type: 'vote', target: 8, reason: { kind: 'gut' }, from: null })
@@ -164,7 +155,7 @@ describe('a save with the wrong name', () => {
   /** The pack went for B, and the bodyguard stood there. */
   const saved = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: B, guard: B, inspect: A })
   const GUARD = 3
-  const told = (target: PlayerId = C) => talk(saved(), [GUARD, { type: 'claim_guard', night: 1, target }])
+  const told = (target: PlayerId = C) => tell(saved(), [GUARD, { type: 'claim_guard', night: 1, target }])
   const wonders = (i: SpeechIntent) => (i.type === 'question' || i.type === 'accuse') && i.target === GUARD && i.reason.kind === 'odd_save'
 
   it('comes from a sharp bodyguard only, and never names the one they stood by', () => {
@@ -189,7 +180,7 @@ describe('a save with the wrong name', () => {
   })
 
   it('ends with the truth, and with whoever knew too much', () => {
-    const s = talk(told(), [WOLF, { type: 'question', target: GUARD, reason: { kind: 'odd_save', day: 1, whom: C } }])
+    const s = tell(told(), [WOLF, { type: 'question', target: GUARD, reason: { kind: 'odd_save', day: 1, whom: C } }])
     expect(share(lines(s, GUARD, SMART), (i) => i.type === 'unmask' && i.target === WOLF && i.said === C && i.real === B)).toBeGreaterThan(0.8)
   })
 })
@@ -240,7 +231,7 @@ describe('traps in real games', () => {
   })
 
   it('can be read from the public record alone', () => {
-    const s = talk(baited(), [WOLF, { type: 'deny', accuser: null }], [B, { type: 'question', target: A, reason: { kind: 'withheld', day: 1 } }])
+    const s = tell(baited(), [WOLF, { type: 'deny', accuser: null }], [B, { type: 'question', target: A, reason: { kind: 'withheld', day: 1 } }])
     const f = readFacts(publicGame(s))
     expect(lureOn(f, 1)).toMatchObject({ by: A, about: null })
     expect(bitesOn(f, 1).map((b) => b.by)).toEqual([WOLF])

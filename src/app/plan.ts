@@ -1,16 +1,10 @@
 import { isBlameFor, wordOn } from '../brain/plans.ts'
 import { readFacts } from '../brain/facts.ts'
-import { isWolf, publicGame } from '../engine/game.ts'
-import type { PlayerId, PublicEvent } from '../engine/types.ts'
+import { publicGame } from '../engine/game.ts'
+import type { PlayerId } from '../engine/types.ts'
 import type { PlayedGame, Thought } from '../sim/play.ts'
 import type { Beat, Duel } from './duel.ts'
-
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-interface Spoken {
-  readonly event: Speech
-  readonly text: string
-  readonly mind: Thought
-}
+import { isWolfIn, spokenIn, type Spoken } from './spoken.ts'
 
 /** Past this many of a kind the story only repeats itself. */
 const ENOUGH = 2
@@ -20,12 +14,10 @@ const ENOUGH = 2
  * blamed, and a word left behind in case of death. A kill that made use of such a word belongs to the story of the word.
  */
 export function plansOf(game: PlayedGame): Duel[] {
-  const { state, lines, thoughts } = game
+  const { state, thoughts } = game
   const facts = readFacts(publicGame(state))
-  // Lines, their events and the thoughts behind them were recorded together, in the same order.
-  const minds = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
-  const spoken = state.events.filter((e): e is Speech => e.type === 'speech').map((event, i): Spoken => ({ event, text: lines[i]!.text, mind: minds[i]! }))
-  const wolf = (id: PlayerId) => isWolf(state.players[id]!.role)
+  const spoken = spokenIn(game)
+  const wolf = (id: PlayerId) => isWolfIn(state, id)
   /** Whoever was voted out that day. Undefined when there was no vote any more. */
   const outOn = (day: number): PlayerId | null | undefined => state.events.flatMap((e) => (e.type === 'vote' && e.day === day ? [e.eliminated] : []))[0]
   const leftByVote = (id: PlayerId, day: number) => outOn(day) === id || facts.dragged.get(id) === day

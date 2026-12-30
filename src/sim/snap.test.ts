@@ -2,18 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { attackedBy, strikes } from '../brain/facts.ts'
 import { stressOf } from '../brain/stress.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
-import type { Difficulty, PublicEvent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { Difficulty, PublicEvent, Speech } from '../engine/types.ts'
+import type { PlayedGame } from './play.ts'
+import { LEVELS, gamesOf, share } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`snap${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
+const games = gamesOf('snap', 300)
 const isSnap = (e: PublicEvent | undefined): e is Speech => e?.type === 'speech' && e.intent.type === 'snap'
 /** Every breakdown, with where it happened in the log. */
 const snaps = (level: Difficulty) =>

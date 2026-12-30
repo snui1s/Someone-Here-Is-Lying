@@ -4,30 +4,18 @@ import { heldRoles, readFacts, speaksFor, strikes, turnsOn } from '../brain/fact
 import { createPersonalities } from '../brain/personality.ts'
 import { peopleIn } from '../brain/thread.ts'
 import { topicsOf } from '../brain/topic.ts'
-import { createGameWithRoles, endDiscussion, endIntro, playerView, publicGame, resolveDrag, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, publicGame, resolveDrag, resolveNight, resolveVote, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, FriendPair, GameState, PlayerId, PublicEvent, Reason, Role, Round, SpeechIntent } from '../engine/types.ts'
+import type { FriendPair, GameState, PlayerId, Role, SpeechIntent } from '../engine/types.ts'
 import { nextSpeaker } from './argue.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { gamesOf, talkOf, share, talk, tries, accuse, voteFor } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 320 }, (_, i) => playGame(`heed${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const speeches = ({ state }: PlayedGame) => state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
+const games = gamesOf('heed', 320)
 
 const ROLES: Role[] = ['cub', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
 const [CUB, PARTNER, SEER, GUARD, JESTER, A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const morning = (friends: readonly FriendPair[] = []) => resolveNight(endIntro(createGameWithRoles('hard', ROLES, friends)), { kill: VICTIM, guard: GUARD, inspect: CUB })
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[], round: Round = 1) => lines.reduce((now, [id, intent]) => say(now, id, round, intent), s)
-const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech, n = 200): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decide(playerView(s, id), createPersonalities(`h${i}`, 'hard')[id]!, createRng(`h${i}`, 'mood')).value)
-const accuse = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'accuse', target, reason })
-const vote = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'vote', target, reason, from: null })
+const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech, n = 200) => tries('h', s, id, decide, n, { mode: 'hard' }).map((d) => d.value)
 /** Somebody takes up the threat itself: calls the bluff, or takes them at their word. */
 const heeds = (i: SpeechIntent) => (i.type === 'dispute' && i.role === 'cub') || ('reason' in i && i.reason.kind === 'claimed_cub')
 
@@ -63,7 +51,7 @@ describe('"I am the cub, vote me out and you die too"', () => {
   it('is taken up within two lines in whole games, and nobody quotes anything older', () => {
     let seen = 0
     const quick: boolean[] = []
-    for (const g of games('hard')) speeches(g).forEach((s, i, all) => {
+    for (const g of games('hard')) talkOf(g).forEach((s, i, all) => {
       if (s.intent.type !== 'threaten') return
       const rest = all.slice(i + 1).filter((x) => x.day === s.day)
       const next = rest.filter((x) => x.round !== 'ballot' && x.round !== 'recount' && x.intent.type !== 'snap')
@@ -99,7 +87,7 @@ describe('a threat that came to nothing', () => {
   const list = (target: PlayerId) => [CUB, PARTNER, SEER, GUARD, JESTER, A, B, C, D].map((voter) => ({ voter, target: voter === target ? SEER : target }))
   const gone = (by: PlayerId, kill: PlayerId) => {
     const s = endDiscussion(talk(morning(), [[by, { type: 'threaten', target: A }]]))
-    const declared = list(by).reduce((now, { voter, target }) => say(now, voter, 'ballot', vote(target)), s)
+    const declared = list(by).reduce((now, { voter, target }) => say(now, voter, 'ballot', voteFor(target)), s)
     return resolveNight(resolveVote(declared, list(by)), { kill, guard: JESTER, inspect: PARTNER })
   }
   const recalls = (i: SpeechIntent) => i.type === 'debunk'
@@ -115,7 +103,7 @@ describe('a threat that came to nothing', () => {
 
   it('is no empty threat once they have dragged somebody else along', () => {
     const s = endDiscussion(talk(morning(), [[CUB, { type: 'threaten', target: A }]]))
-    const declared = list(CUB).reduce((now, { voter, target }) => say(now, voter, 'ballot', vote(target)), s)
+    const declared = list(CUB).reduce((now, { voter, target }) => say(now, voter, 'ballot', voteFor(target)), s)
     const after = resolveNight(resolveDrag(resolveVote(declared, list(CUB)), B), { kill: C, guard: JESTER, inspect: PARTNER })
     expect(often(after, A).some(recalls)).toBe(false)
   })
@@ -143,7 +131,7 @@ describe('a threat that came to nothing', () => {
 
 describe('a friend who votes against a friend', () => {
   const friends: FriendPair[] = [[A, B]]
-  const voted = () => talk(endDiscussion(talk(morning(friends), [[C, accuse(A)], [A, { type: 'deny', accuser: C }]])), [[C, vote(A)], [B, vote(A)], [D, vote(A)]], 'ballot')
+  const voted = () => talk(endDiscussion(talk(morning(friends), [[C, accuse(A)], [A, { type: 'deny', accuser: C }]])), [[C, voteFor(A)], [B, voteFor(A)], [D, voteFor(A)]], 'ballot')
 
   it('hears about it', () => {
     // Game 5: ต้นกล้า voted against กวิน, who had stood up for him all day and had nothing to say to that.
@@ -157,7 +145,7 @@ describe('a friend who votes against a friend', () => {
 
   it('is not stood up for in the same breath', () => {
     const before = talk(morning(friends), [[D, accuse(B)], [C, accuse(A)]])
-    const s = talk(endDiscussion(before), [[B, vote(A)]], 'ballot')
+    const s = talk(endDiscussion(before), [[B, voteFor(A)]], 'ballot')
     for (const i of often(s, A, decideBallot as typeof decideSpeech)) if (i.type === 'vote' && 'against' in i.reason) expect(i.reason.against).not.toBe(B)
   })
 
@@ -169,7 +157,7 @@ describe('a friend who votes against a friend', () => {
 
   it('gets an answer in most games', () => {
     const heard: boolean[] = []
-    for (const level of ['normal', 'hard'] as const) for (const g of games(level)) speeches(g).forEach((s, i, all) => {
+    for (const level of ['normal', 'hard'] as const) for (const g of games(level)) talkOf(g).forEach((s, i, all) => {
       if (s.intent.type !== 'vote' || s.round !== 'ballot' || !s.intent.betrays) return
       const { target } = s.intent
       const past = all.slice(0, i)

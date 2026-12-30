@@ -3,46 +3,39 @@ import { hunterOf, readFacts, reasonsAgainst } from '../brain/facts.ts'
 import { hunt } from '../brain/hunt.ts'
 import { createPersonalities } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
+import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
 import { playGame } from './play.ts'
+import { tell, voteOut } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
-const [WOLF, PARTNER, SEER, GUARD, JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
+const ROLES = ROLE_SETS.normal
+const [WOLF, PARTNER, SEER, GUARD, , A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const start = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: E, guard: GUARD, inspect: A })
-/** Everyone votes for `who`, but for those who vote for somebody else. */
-const vote = (s: GameState, who: PlayerId, others: Readonly<Record<number, PlayerId>> = {}) => {
-  const open = endDiscussion(s)
-  const living = open.players.filter((p) => p.alive).map((p) => p.id)
-  return resolveVote(open, living.map((voter) => ({ voter, target: others[voter] ?? (voter === who ? living.find((id) => id !== who)! : who) })))
-}
 const hunting: SpeechIntent = { type: 'accuse', target: B, reason: { kind: 'followed', day: 1, against: C } }
 
 describe('what a death and a verdict say about the living', () => {
   it('holds the last vote of the dead against whoever got it', () => {
-    const s = resolveNight(vote(start(), D, { [C]: PARTNER }), { kill: C, guard: SEER, inspect: B })
+    const s = resolveNight(voteOut(start(), D, { [C]: PARTNER }), { kill: C, guard: SEER, inspect: B })
     expect(reasonsAgainst(readFacts(playerView(s, A)), A, PARTNER)).toContainEqual({ kind: 'victim_voted', day: 2, victim: C })
     expect(reasonsAgainst(readFacts(playerView(s, A)), A, B).some((r) => r.kind === 'victim_voted')).toBe(false)
   })
 
   it('trusts whoever a wolf had been after, but only once it is known to be one', () => {
-    const before = talk(start(), [WOLF, hunting])
+    const before = tell(start(), [WOLF, hunting])
     expect(hunterOf(readFacts(playerView(before, A)), B)).toBeNull()
-    const after = resolveNight(vote(before, WOLF), { kill: C, guard: SEER, inspect: D })
+    const after = resolveNight(voteOut(before, WOLF), { kill: C, guard: SEER, inspect: D })
     const facts = readFacts(playerView(after, A))
     expect(hunterOf(facts, B)).toBe(WOLF)
     const p = createPersonalities('story', 'normal')[A]!
-    const plain = resolveNight(vote(start(), WOLF), { kill: C, guard: SEER, inspect: D })
+    const plain = resolveNight(voteOut(start(), WOLF), { kill: C, guard: SEER, inspect: D })
     const doubt = (s: GameState) => suspicionOf(playerView(s, A), readFacts(playerView(s, A)), p)[B]!
     expect(doubt(after)).toBeLessThan(doubt(plain))
   })
 })
 
 it('has a clever pack leave alone whoever has just voted for one of them, when nothing else sets two people apart', () => {
-  const s = vote(start(), D, { [B]: PARTNER, [C]: A })
+  const s = voteOut(start(), D, { [B]: PARTNER, [C]: A })
   const hunters = (at: number) => [WOLF, PARTNER].map((id) => ({ view: playerView(s, id), personality: { ...createPersonalities(`h${at}`, 'normal')[id]!, wit: 0.9 }, rng: createRng(`h${at}`, `kill:${id}`) }))
   const targets = Array.from({ length: 200 }, (_, at) => hunt(hunters(at)).target)
   const times = (id: PlayerId) => targets.filter((t) => t === id).length

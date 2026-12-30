@@ -10,16 +10,15 @@ import { reactionsOf } from './reactions.ts'
 import { spend, type Line } from './recorded.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
 import { voiceOf } from './voices.ts'
+import { LEVELS, share, leaves } from '../testing.ts'
 
 /* What a Thai friend would trip over when reading a whole game out loud. */
 
-const GAMES = Array.from({ length: 180 }, (_, i) => spend(`ear-${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!).lines)
+const GAMES = Array.from({ length: 180 }, (_, i) => spend(`ear-${i}`, LEVELS[i % 3]!).lines)
 const LINES = GAMES.flat()
 const everyone = NAMES.map((_, id) => id)
 const linesOf = (id: PlayerId) => LINES.filter(({ context }) => context.speaker === id)
-const leaves = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(leaves) : [])
 const EVERYTHING = [...new Set([...leaves(say), ...leaves(EVENINGS), ...everyone.flatMap((id) => [...leaves(voiceOf(id)), ...leaves(reactionsOf(id))])])]
-const share = <T>(all: readonly T[], test: (one: T) => boolean) => all.filter(test).length / all.length
 const uses = ({ phrases }: Line, bank: unknown) => leaves(bank).some((phrase) => phrases.includes(phrase))
 
 describe('a joke', () => {

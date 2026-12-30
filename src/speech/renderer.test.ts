@@ -6,6 +6,7 @@ import type { PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { EVENINGS } from './moods.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
+import { LEVELS } from '../testing.ts'
 
 const says = (speaker: number, intent: SpeechIntent, day = 2): Heard => ({ speaker, intent, day })
 
@@ -209,7 +210,7 @@ it('talks about just starting only at the start of the first day', () => {
 })
 
 describe('sounding like people talking', () => {
-  const games = Array.from({ length: 200 }, (_, i) => playGame(`talk${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!))
+  const games = Array.from({ length: 200 }, (_, i) => playGame(`talk${i}`, LEVELS[i % 3]!))
   const texts = games.flatMap((g) => g.lines.map((l) => l.text))
 
   it('uses no written or report language', () => {

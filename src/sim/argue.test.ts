@@ -1,26 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, resolveNight, resolveVote, say } from '../engine/game.ts'
-import type { Difficulty, PublicEvent, Role } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { Difficulty, Role, Speech } from '../engine/types.ts'
+import { LEVELS, gamesOf, talkOf, average } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 400 }, (_, i) => playGame(`a${i}`, level))
-  cache.set(level, known)
-  return known
-}
-/** Everything said, apart from a gasp or a joke here and there: nobody takes those up. */
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
-const average = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length
+const games = gamesOf('a', 400)
 
 describe('voting out loud', () => {
   it('everyone declares one vote with a reason, and the count follows the last word of each', () => {
     for (const g of games('normal')) {
       for (const result of g.state.events) {
         if (result.type !== 'vote') continue
-        const said = speeches(g).filter((s) => s.day === result.day)
+        const said = talkOf(g).filter((s) => s.day === result.day)
         const declared = said.filter((s) => s.round === 'ballot' && s.intent.type !== 'snap')
         expect(declared.map((s) => s.speaker).sort()).toEqual(result.votes.map((v) => v.voter).sort())
         const last = new Map(said.flatMap((s) => (s.intent.type === 'vote' ? [[s.speaker, s.intent.target] as const] : [])))
@@ -35,7 +25,7 @@ describe('voting out loud', () => {
     for (const g of games('normal')) {
       days += g.state.events.filter((e) => e.type === 'vote').length
       const seen = new Set<string>()
-      for (const s of speeches(g)) {
+      for (const s of talkOf(g)) {
         // An outburst can break into any round.
         if (s.round !== 'recount' || s.intent.type === 'snap') continue
         if (s.intent.type !== 'vote') throw new Error('only votes belong to the recount')
@@ -69,7 +59,7 @@ describe('voting out loud', () => {
 
 describe('arguing', () => {
   it.each(LEVELS)('fills the first day, longer with ten players, in %s', (level) => {
-    const first = games(level).map((g) => speeches(g).filter((s) => s.day === 1).length)
+    const first = games(level).map((g) => talkOf(g).filter((s) => s.day === 1).length)
     const [least, most] = level === 'easy' ? [30, 36] : [40, 48]
     expect(average(first)).toBeGreaterThanOrEqual(least)
     expect(average(first)).toBeLessThanOrEqual(most)
@@ -77,7 +67,7 @@ describe('arguing', () => {
 
   it('never lets anyone speak twice in a row within an argument', () => {
     for (const g of games('normal')) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach((s, i) => {
         const before = all[i - 1]
         if ((s.round === 'clash' || s.round === 'rebuttal') && before?.round === s.round && before.day === s.day) {
@@ -88,7 +78,7 @@ describe('arguing', () => {
   })
 
   it('is mostly people answering each other, not remarks into the air', () => {
-    const talk = games('normal').flatMap(speeches).filter((s) => s.round === 'clash' || s.round === 'rebuttal')
+    const talk = games('normal').flatMap(talkOf).filter((s) => s.round === 'clash' || s.round === 'rebuttal')
     const share = (types: readonly string[]) => talk.filter((s) => types.includes(s.intent.type)).length / talk.length
     // Now and then someone has nothing to add once a point has been made twice.
     expect(share(['remark'])).toBeLessThan(0.04)
@@ -100,7 +90,7 @@ describe('arguing', () => {
 
   it('reacts only to things that were really said that day', () => {
     for (const g of games('normal')) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach(({ intent, speaker, day }, index) => {
         const today = all.slice(0, index).filter((s) => s.day === day)
         const attacked = (by: number, on: number) =>
@@ -133,7 +123,7 @@ describe('arguing', () => {
 
 describe('pretending', () => {
   const claimers = (level: Difficulty, test: (s: Speech) => boolean) =>
-    games(level).flatMap((g) => [...new Set(speeches(g).filter(test).map((s) => s.speaker))].map((id) => g.state.players[id]!.role))
+    games(level).flatMap((g) => [...new Set(talkOf(g).filter(test).map((s) => s.speaker))].map((id) => g.state.players[id]!.role))
   const share = (roles: readonly Role[], role: Role) => roles.filter((r) => r === role).length / roles.length
 
   it.each(LEVELS)('the wolf, the jester and sometimes a villager pose as the seer in %s', (level) => {
@@ -158,7 +148,7 @@ describe('pretending', () => {
 
   it('nobody poses as a role that is not in the game', () => {
     for (const g of games('easy')) {
-      expect(speeches(g).some((s) => s.intent.type === 'claim_guard' || (s.intent.type === 'claim_role' && s.intent.role === 'bodyguard'))).toBe(false)
+      expect(talkOf(g).some((s) => s.intent.type === 'claim_guard' || (s.intent.type === 'claim_role' && s.intent.role === 'bodyguard'))).toBe(false)
     }
   })
 
@@ -166,7 +156,7 @@ describe('pretending', () => {
     let kept = 0
     for (const level of LEVELS) for (const g of games(level)) {
       const count = new Map<number, number>()
-      for (const s of speeches(g)) if (s.intent.type === 'claim_result') count.set(s.speaker, (count.get(s.speaker) ?? 0) + 1)
+      for (const s of talkOf(g)) if (s.intent.type === 'claim_result') count.set(s.speaker, (count.get(s.speaker) ?? 0) + 1)
       for (const [id, n] of count) if (n > 1 && g.state.players[id]!.role !== 'seer') kept++
     }
     expect(kept).toBeGreaterThan(10)
@@ -176,7 +166,7 @@ describe('pretending', () => {
     for (const level of LEVELS) for (const g of games(level)) {
       const nights = new Set<string>()
       const targets = new Set<string>()
-      for (const { speaker, intent } of speeches(g)) {
+      for (const { speaker, intent } of talkOf(g)) {
         if (intent.type !== 'claim_result') continue
         expect(nights.has(`${speaker}:${intent.night}`)).toBe(false)
         expect(targets.has(`${speaker}:${intent.target}`)).toBe(false)

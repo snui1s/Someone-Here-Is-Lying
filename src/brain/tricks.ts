@@ -81,4 +81,4 @@ const TRIES: readonly Reason['kind'][] = ['misquote', 'choose', 'sounding', 'how
 export const triedOn = (said: readonly Said[], day: number): boolean => said.some((s) => s.day === day && s.intent.type === 'question' && TRIES.includes(s.intent.reason.kind))
 
 /** Whether this player has ever said a word for that one, or gone by theirs. */
-export const everStoodBy = (facts: Facts, id: PlayerId, about: PlayerId): boolean => facts.said.some((s) => s.speaker === id && (speaksFor(s.intent, about) || reliesOn(s.intent, about)))
+export const everStoodBy = (facts: Facts, id: PlayerId, about: PlayerId): boolean => facts.said.some((s) => s.speaker === id && reliesOn(s.intent, about))
