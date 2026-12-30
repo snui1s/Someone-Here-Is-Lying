@@ -64,7 +64,8 @@ function withMember(name: string, act: (member: ReturnType<typeof within>) => vo
 const roleButton = (member: ReturnType<typeof within>, role: string) => member.getByRole('button', { name: new RegExp(`^${role}`) })
 const guess = (name: string, role: string) => withMember(name, (member) => fireEvent.click(roleButton(member, role)))
 const writeNote = (name: string, text: string) => withMember(name, (member) => fireEvent.change(member.getByLabelText('จดพิรุธ'), { target: { value: text } }))
-const assign = (roles: readonly Role[]) => roles.forEach((role, id) => guess(nameOf(id), ROLE_LABEL[role]))
+/** Names everyone who is no villager. Whoever is left out counts as one. */
+const assign = (roles: readonly Role[]) => roles.forEach((role, id) => role !== 'villager' && guess(nameOf(id), ROLE_LABEL[role]))
 const submitButton = () => screen.getByRole('button', { name: 'ส่งคำตอบ' })
 
 describe('secrecy', () => {
@@ -107,23 +108,41 @@ describe('the last step', () => {
 })
 
 describe('answering', () => {
-  it('says how many players still have no role', async () => {
+  it('says which roles are over or short, and never asks for villagers', async () => {
     await startGame()
     watchToEnd()
-    fireEvent.click(submitButton())
-    expect(screen.getByRole('alert').textContent).toBe('ยังไม่ได้แปะบทอีก 10 คน')
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('says which roles are over or short once everyone has one', async () => {
-    await startGame()
-    watchToEnd()
-    assign(truth().state.players.map((): Role => 'villager'))
+    guess('มะลิ', 'ผู้หยั่งรู้')
+    guess('กวิน', 'ผู้หยั่งรู้')
+    guess('พลอย', 'ชาวบ้าน')
     fireEvent.click(submitButton())
     const alert = screen.getByRole('alert').textContent
     expect(alert).toContain('หมาป่า ขาด 2')
-    expect(alert).toContain('ชาวบ้าน เกิน 5')
+    expect(alert).toContain('ผู้หยั่งรู้ เกิน 1')
+    expect(alert).not.toContain('ชาวบ้าน')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('takes whoever was not named for a villager, and says so before sending', async () => {
+    const { players } = truth().state
+    await startGame()
+    watchToEnd()
+    assign(players.map((p) => p.role))
+    fireEvent.click(submitButton())
+    const rows = within(screen.getByRole('dialog')).getAllByRole('listitem').map((row) => row.textContent)
+    players.forEach(({ name, role }, id) => expect(rows[id]).toContain(`${name} ${ROLE_LABEL[role]}`))
+  })
+
+  it('gives points for what was right when not everything was', async () => {
+    const roles = truth().state.players.map((p) => p.role)
+    const [seer, villager] = [roles.indexOf('seer'), roles.indexOf('villager')]
+    await startGame()
+    watchToEnd()
+    assign(roles.map((role, id) => (id === seer ? 'villager' : id === villager ? 'seer' : role)))
+    fireEvent.click(submitButton())
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
+    expect(screen.getByRole('heading', { name: 'เกือบไขคดีได้แล้ว' })).toBeTruthy()
+    expect(document.body.textContent).toContain('80 จาก 100 คะแนน')
+    expect(document.body.textContent).toContain('หาถูก 4 จาก 5 คนที่ไม่ใช่ชาวบ้าน')
   })
 
   it('asks for confirmation, then reveals roles, winner, clues and thoughts', async () => {
@@ -136,7 +155,7 @@ describe('answering', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
     expect(screen.getByRole('heading', { name: 'ไขคดีสำเร็จ' })).toBeTruthy()
     const page = document.body.textContent
-    expect(page).toContain('ถูก 10 จาก 10')
+    expect(page).toContain('100 จาก 100 คะแนน')
     expect(page).toContain('เบาะแสสำคัญ')
     for (const t of thoughts) expect(page).toContain(t.text)
   })

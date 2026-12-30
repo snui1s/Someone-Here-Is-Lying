@@ -50,7 +50,7 @@ export function endsWell({ body, me, direct, grave, last }: Occasion, ending: st
 function fits(body: string, ending: string): boolean {
   if (body.endsWith('แล้ว') && ending.startsWith('แล้ว')) return false
   if (ending === '' || ending === 'ครับ' || ending === 'คะ' || ending === 'จ๊ะ' || ending === 'ค่ะ') return true
-  if (/(นะ|น่ะ|เนี่ย|ละ|ล่ะ|อะ|เยอะ|เถอะ)$/.test(body)) return false
+  if (/(นะ|น่ะ|เนี่ย|ละ|ล่ะ|อะ|เยอะ|เถอะ|เอ่ย)$/.test(body)) return false
   if (/(สิ|น่า)$/.test(body) && /^(นะ|น้า|อะ)/.test(ending)) return false
   // "ไง" and "นี่" close a sentence by themselves, and after a question word "นะ" would ask again.
   if (/(ไง|นี่)$/.test(body)) return ending === '!'

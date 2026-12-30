@@ -263,15 +263,15 @@ describe('stats', () => {
 describe('answering', () => {
   it('a perfect answer wins', () => {
     const { roles } = truthOf('one')
-    expect(open('one').submit(roles)).toMatchObject({ correct: 10, won: true, roles })
+    expect(open('one').submit(roles)).toMatchObject({ score: 100, won: true, roles })
   })
 
-  it('swapping two roles loses with six right', () => {
+  it('swapping two roles loses, and costs the points of both', () => {
     const roles = [...truthOf('one').roles]
     const [a, b] = [roles.indexOf('wolf'), roles.indexOf('seer')]
     roles[a] = 'seer'
     roles[b] = 'wolf'
-    expect(open('one').submit(roles)).toMatchObject({ correct: 8, won: false })
+    expect(open('one').submit(roles)).toMatchObject({ score: 60, won: false })
   })
 
   it('rejects an answer with the wrong number of roles and lets the player fix it', () => {

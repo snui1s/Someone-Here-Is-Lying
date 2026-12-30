@@ -3,7 +3,7 @@ import type { PlayerId, Role, Vote } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
 import { Feed, wolfName } from './Feed.tsx'
-import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
+import { DIFFICULTY_LABEL, KEY_ROLES, ROLE_LABEL } from './labels.ts'
 import { MemberDialog } from './MemberDialog.tsx'
 import { Members } from './Members.tsx'
 import { withGuess, withText, type Notes } from './notes.ts'
@@ -52,10 +52,8 @@ function openVotes(shown: readonly FeedItem[]): Vote[] {
 }
 
 function complaintAbout(guesses: Notes['guesses'], roleCounts: Session['roleCounts']): string | null {
-  const missing = guesses.filter((guess) => guess === null).length
-  if (missing > 0) return `ยังไม่ได้แปะบทอีก ${missing} คน`
   const placed = countRoles(guesses)
-  const wrong = ROLE_ORDER.filter((role) => placed[role] !== roleCounts[role]).map((role) => {
+  const wrong = KEY_ROLES.filter((role) => placed[role] !== roleCounts[role]).map((role) => {
     const extra = placed[role] - roleCounts[role]
     return `${ROLE_LABEL[role]} ${extra > 0 ? 'เกิน' : 'ขาด'} ${Math.abs(extra)}`
   })
@@ -263,6 +261,8 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     setCount((n) => Math.max(n - 1, 1))
   }
   const placed = countRoles(notes.guesses)
+  /** Whoever was not named is taken for a villager. */
+  const answer = notes.guesses.map((guess) => guess ?? 'villager')
 
   return (
     <main className="watch-frame">
@@ -351,7 +351,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           ) : panel === 'powers' ? (
             <section className="powers">
               <h2>พลังของแต่ละบท</h2>
-              <RoleList counts={roleCounts} />
+              <RoleList counts={roleCounts} difficulty={session.difficulty} />
             </section>
           ) : (
             <>
@@ -362,13 +362,14 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
               <section>
                 <h2>บทที่ยังไม่ได้ทาย</h2>
                 <dl className="left">
-                  {ROLE_ORDER.filter((role) => roleCounts[role] > 0).map((role) => (
+                  {KEY_ROLES.filter((role) => roleCounts[role] > 0).map((role) => (
                     <div key={role}>
                       <dt>{ROLE_LABEL[role]}</dt>
                       <dd>{placed[role] > roleCounts[role] ? `เกิน ${placed[role] - roleCounts[role]}` : roleCounts[role] - placed[role]}</dd>
                     </div>
                   ))}
                 </dl>
+                <p>ที่เหลือนับเป็นชาวบ้าน</p>
               </section>
             </>
           )}
@@ -383,7 +384,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
                 </p>
               ) : (
                 <p ref={closing} tabIndex={-1}>
-                  เกมจบแล้ว แตะชื่อเพื่อทายบท
+                  เกมจบแล้ว แตะชื่อคนที่ไม่ใช่ชาวบ้าน
                 </p>
               )}
               {/* The key stops React from turning the focused "next" button into this one. */}
@@ -423,7 +424,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             <ul className="answer-list">
               {players.map(({ id, name }) => (
                 <li key={id}>
-                  <Avatar id={id} /> {name} <strong>{ROLE_LABEL[notes.guesses[id]!]}</strong>
+                  <Avatar id={id} /> {name} <strong>{ROLE_LABEL[answer[id]!]}</strong>
                 </li>
               ))}
             </ul>
@@ -431,7 +432,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
               <button className="button" type="button" onClick={() => setDialog(null)}>
                 กลับไปแก้
               </button>
-              <button className="button primary" type="button" onClick={() => onSubmit(notes.guesses.map((g) => g!))}>
+              <button className="button primary" type="button" onClick={() => onSubmit(answer)}>
                 ส่งคำตอบ
               </button>
             </div>

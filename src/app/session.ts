@@ -12,6 +12,7 @@ import { duelsOf, feudOf, type Duel, type Feud } from './duel.ts'
 import { plansOf } from './plan.ts'
 import { tricksOf } from './trick.ts'
 import { doubtsOf, type Doubt } from './doubt.ts'
+import { pointsFor } from './score.ts'
 import { tiesOf, type Tie } from './ties.ts'
 import { twistsOf, type Twist } from './twist.ts'
 
@@ -62,7 +63,10 @@ export interface TimelineEntry {
 }
 
 export interface Reveal {
-  readonly correct: number
+  /** Out of 100. */
+  readonly score: number
+  /** What the guess about each player added to it. */
+  readonly points: readonly number[]
   readonly won: boolean
   readonly winner: Winner
   readonly roles: readonly Role[]
@@ -132,7 +136,7 @@ export function openCase(seed: string, difficulty: Difficulty, maxAttempts = MAX
           throw new Error('the answer must use every role exactly as often as the game does')
         }
         answered = true
-        return revealOf(game, guess)
+        return revealOf(game, guess, difficulty)
       },
     },
   }
@@ -255,12 +259,12 @@ function feedOf({ state, lines, lastWords }: PlayedGame, stress: readonly (reado
   })
 }
 
-function revealOf(game: PlayedGame, guess: readonly Role[]): Reveal {
+function revealOf(game: PlayedGame, guess: readonly Role[], difficulty: Difficulty): Reveal {
   const { state } = game
   const roles = state.players.map((p) => p.role)
-  const correct = roles.filter((role, id) => role === guess[id]).length
+  const points = pointsFor(roles, guess, difficulty)
   const clues = findClues(publicGame(state), roles)
-  return { correct, won: correct === roles.length, winner: state.winner!, roles, guess: [...guess], clues, duels: [...duelsOf(game), ...plansOf(game), ...tricksOf(game)].sort((a, b) => a.day - b.day), feud: feudOf(game), timeline: timelineOf(game, clues), chat: chatOf(game) }
+  return { score: points.reduce((sum, p) => sum + p, 0), points, won: roles.every((role, id) => role === guess[id]), winner: state.winner!, roles, guess: [...guess], clues, duels: [...duelsOf(game), ...plansOf(game), ...tricksOf(game)].sort((a, b) => a.day - b.day), feud: feudOf(game), timeline: timelineOf(game, clues), chat: chatOf(game) }
 }
 
 const chatOf = ({ state, whispers }: PlayedGame): Reveal['chat'] =>

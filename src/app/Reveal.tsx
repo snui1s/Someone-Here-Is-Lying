@@ -11,6 +11,9 @@ interface Props {
   onRestart: () => void
 }
 
+/** From this score on, no more than one role was missing. */
+const ALMOST = 70
+
 export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   const { players } = session
   const [copyStatus, setCopyStatus] = useState('')
@@ -28,14 +31,19 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
     .filter(({ id }) => reveal.roles[id] !== 'villager')
     .sort((a, b) => ROLE_ORDER.indexOf(reveal.roles[a.id]!) - ROLE_ORDER.indexOf(reveal.roles[b.id]!))
 
+  const found = suspects.filter(({ id }) => reveal.guess[id] === reveal.roles[id]).length
+
   return (
     <main className="reveal">
       <header>
         <div className="reveal-head">
           <p className="score">
-            ถูก {reveal.correct}<span> จาก {players.length}</span>
+            {reveal.score}<span> จาก 100 คะแนน</span>
           </p>
-          <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : 'ยังจับไม่หมด'}</h1>
+          <h1 ref={headingRef} tabIndex={-1}>{reveal.won ? 'ไขคดีสำเร็จ' : reveal.score >= ALMOST ? 'เกือบไขคดีได้แล้ว' : 'ยังจับไม่หมด'}</h1>
+          <p>
+            หาถูก {found} จาก {suspects.length} คนที่ไม่ใช่ชาวบ้าน
+          </p>
           <p>
             ในเกมนี้ <strong>{WINNER_LABEL[reveal.winner]}ชนะ</strong> · ระดับ{DIFFICULTY_LABEL[session.difficulty]} · รหัส {session.seed}
           </p>
@@ -72,6 +80,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
                   <td>{ROLE_LABEL[reveal.roles[id]!]}</td>
                   <td>
                     {right ? '✓ ถูก' : `✗ ${ROLE_LABEL[reveal.guess[id]!]}`}
+                    {reveal.points[id]! > 0 && <span className="points"> +{reveal.points[id]}</span>}
                   </td>
                 </tr>
               )

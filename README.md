@@ -36,6 +36,8 @@ Watching a game of werewolf should feel like watching two clever sides read each
 | Normal (ปกติ) | 10 | 2 wolves, 1 seer, 1 bodyguard, 1 jester, 5 villagers |
 | Hard (โหด) | 10 | 1 wolf, 1 wolf cub, 1 seer, 1 bodyguard, 1 jester, 5 villagers |
 
+You name everyone who is not a villager, and whoever is left counts as one. A full answer is worth 100 points, with the harder roles worth more, and taking the wolf for the cub still earns half. Only a full answer solves the case.
+
 On hard, the characters are smarter, set traps for each other more often, and leave fewer decisive clues.
 
 ### See Also
