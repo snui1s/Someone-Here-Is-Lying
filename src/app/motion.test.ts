@@ -34,7 +34,7 @@ describe('movement', () => {
 
   it('leaves faster than it arrives', () => {
     const lasts = (token: string) => Number(new RegExp(`--motion-${token}: (\\d+)ms`).exec(css)?.[1])
-    expect(lasts('exit')).toBeLessThan(lasts('enter'))
+    expect(lasts('close')).toBeLessThan(lasts('open'))
   })
 
   it('never lets anything grow out of nothing', () => {

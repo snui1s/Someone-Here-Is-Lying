@@ -588,6 +588,34 @@ describe('a member’s own page', () => {
     expect(count()).toBeGreaterThan(before)
   })
 
+  it('has every word and vote of theirs so far, and nobody else’s', async () => {
+    await startGame()
+    for (let i = 0; i < 45; i++) fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    const shownBy = (name: string) => [...document.querySelectorAll('.feed > .speech')].filter((li) => li.querySelector('.by b')!.textContent === name)
+    for (const { name } of truth().state.players) {
+      const spoken = shownBy(name).map((li) => li.querySelector('.bubble > p')!.textContent)
+      withMember(name, (member) => {
+        const record = [...member.getByRole('list', { name: /คำพูดและโหวต/ }).querySelectorAll('button > p')].map((p) => p.textContent)
+        expect(record).toEqual(spoken)
+      })
+    }
+  })
+
+  it('leads back to where a line was said, and holds the game there', async () => {
+    await startGame()
+    for (let i = 0; i < 45; i++) fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+    const speaker = nameOf(truth().lines[2]!.speaker)
+    fireEvent.click(members().getByRole('button', { name: new RegExp(`^${speaker}`) }))
+    const { text } = truth().lines[2]!
+    fireEvent.click(screen.getByRole('button', { name: `ไปที่ข้อความ: ${text}` }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.querySelector('.feed [data-found] .bubble > p')!.textContent).toBe(text)
+    expect(document.activeElement).toBe(document.querySelector('.feed [data-found]'))
+    const before = count()
+    await pass(60_000)
+    expect(count()).toBe(before)
+  })
+
   it('closes on a click beside it, but not on one inside', async () => {
     await startGame()
     fireEvent.click(members().getByRole('button', { name: /^มะลิ/ }))

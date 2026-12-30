@@ -17,17 +17,12 @@ export const Sky = ({ to, time, onCovered, onEnd }: Props) => (
   <div className="sky" data-to={to} aria-hidden="true" style={{ '--turn': `${time}ms` } as CSSProperties}>
     <i className="halfway" onAnimationEnd={onCovered} />
     <i className="glow" />
-    {to === 'night' && <i className="stars" />}
+    <i className={to === 'night' ? 'stars' : 'dawn'} />
     <div className="orb" onAnimationEnd={({ target, currentTarget }) => target === currentTarget && onEnd()}>
       <i className="halo" />
-      <svg viewBox="0 0 100 100">
-        <mask id="bite">
-          <rect width="100" height="100" fill="#fff" />
-          <circle cx="74" cy="42" r="43" fill="#000" />
-        </mask>
-        <circle cx="50" cy="50" r="49" mask="url(#bite)" />
-      </svg>
-      <i className="sun" />
+      <div className="disc">
+        <i className="shade" />
+      </div>
     </div>
   </div>
 )

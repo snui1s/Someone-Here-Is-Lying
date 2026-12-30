@@ -165,9 +165,12 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const unread = readTo === null ? 0 : count - readTo
+  /** The line the viewer went back to from somebody's own page. */
+  const [found, setFound] = useState<{ readonly index: number } | null>(null)
   const follow = () => {
     following.current = true
     setReadTo(null)
+    setFound(null)
   }
   /** At night only the wolves are writing, so the chat turns into theirs, unless the viewer is reading back. */
   const night = now.kind === 'whisper' && readTo === null
@@ -184,6 +187,23 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     if (rolledTo.current !== at && moved > 0 && moved < box.clientHeight) rollIn(roll.current!, moved)
     rolledTo.current = at
   }, [at, panel, night])
+
+  /** Shows a line where it was said, with the game held so that nothing pushes it away. */
+  const find = (index: number) => {
+    following.current = false
+    setReadTo((old) => old ?? count)
+    setPlaying(false)
+    setPanel(null)
+    setOpened(null)
+    setFound({ index })
+  }
+  useLayoutEffect(() => {
+    const line = found && roll.current!.querySelector<HTMLElement>(`[data-line="${found.index}"]`)
+    if (!line) return
+    const box = scroller.current!
+    box.scrollTop = line.offsetTop - box.clientHeight / 3
+    line.focus({ preventScroll: true })
+  }, [found])
 
   // A phone colours its own bars after this, and at night they go dark with the rest.
   useEffect(() => {
@@ -293,7 +313,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
         >
           <div className="talk">
             <div className="talk-roll" ref={roll}>
-              <Feed items={shown} from={tonight} players={players} onOpen={setOpened} />
+              <Feed items={shown} from={tonight} players={players} onOpen={setOpened} found={found?.index} />
               {typing !== null && (
                 <p key={count} className="typing" data-voice={typing.voice} aria-hidden="true" style={{ animationDelay: `${wait - TYPING_FOR}ms` }}>
                   <i />
@@ -425,6 +445,9 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             departure={out.get(opened)}
             roleCounts={roleCounts}
             notes={notes}
+            items={shown}
+            players={players}
+            onFind={find}
             onGuess={(role) => changeNotes(withGuess(notes, opened, role))}
             onNote={(text) => changeNotes(withText(notes, opened, text))}
             onClose={() => setOpened(null)}

@@ -44,6 +44,8 @@
   --glow-high: #5b3f9e;
   --dawn-low: #ffe3ad;
   --dawn-mid: #ffc2b4;
+  /* The same as --wall by day. The sky may not borrow that one, which changes from night to day while the sky is showing. */
+  --dawn-high: #d9defe;
   /* The wolves' coats */
   --wolf-grey: #a9afc9;
   --wolf-grey-low: #d9dcec;
@@ -60,7 +62,8 @@
   --motion-press: 120ms;
   --motion-ui: 160ms;
   --motion-enter: 200ms;
-  --motion-exit: 130ms;
+  --motion-open: 400ms;
+  --motion-close: 250ms;
   --motion-shake: 360ms;
   --motion-reveal: 500ms;
   --motion-hop: 900ms;
@@ -71,8 +74,6 @@
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
 
   --body: 'Anuphan Variable', 'Noto Sans Thai', 'Leelawadee UI', sans-serif;
-  /* Lets a folded part open to its own height */
-  interpolate-size: allow-keywords;
 }
 
 * { box-sizing: border-box; min-width: 0; }
@@ -126,8 +127,9 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .fold summary::after { content: ''; width: 0.5rem; height: 0.5rem; margin-right: 0.25rem; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
 .fold[open] summary::after { rotate: 225deg; translate: 0 0.25rem; }
 .fold summary:is(:focus-visible, :active) { text-decoration: underline; text-underline-offset: 0.25em; }
-.fold::details-content { height: 0; overflow: clip; transition: height var(--motion-exit) var(--ease-out), content-visibility var(--motion-exit) allow-discrete; }
-.fold[open]::details-content { height: auto; transition-duration: var(--motion-enter); }
+/* A grid row, because Firefox cannot animate to a height of auto. */
+.fold::details-content { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-close) var(--ease-in-out), content-visibility var(--motion-close) allow-discrete; }
+.fold[open]::details-content { grid-template-rows: 1fr; transition-duration: var(--motion-open); }
 .role-list { display: grid; gap: 0.625rem; padding-bottom: 1rem; }
 .role-list dt { font-weight: 700; }
 .role-list dd { line-height: 1.55; }
@@ -148,6 +150,11 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .start-form > .button:focus-visible { background: var(--on-blue-soft); }
 .start-form > .button[aria-disabled='true'] { cursor: progress; background: var(--on-blue-soft); }
 .alert { margin-bottom: 1rem; padding: 0.625rem 1.125rem; border-radius: var(--radius-m); background: var(--card); color: var(--red); }
+/* The page is centred, so room is kept for the open part. Otherwise everything above would jump up as it opens. */
+.code-room { min-height: calc(48px + 46px + 1px + 1.25rem + 0.875rem * 1.6); }
+.code-room .field { min-height: 0; padding-bottom: 0; overflow: clip; }
+/* Inside the last line, since padding of the row itself would never fold away */
+.code-room small { padding-bottom: 1rem; }
 .start .fold { max-width: 30rem; border-color: color-mix(in srgb, var(--on-blue) 28%, transparent); }
 .field { display: grid; gap: 0.25rem; padding-bottom: 1rem; }
 .field label { font-weight: 700; }
@@ -354,33 +361,42 @@ body:has(.watch[data-night]) { background: var(--night); }
 
 /* Between day and night. Everything here happens within --turn, and Watch.tsx changes the chat halfway through, while nothing of it can be seen. */
 .sky { grid-area: 1 / 1 / -1 / -1; z-index: 2; position: relative; overflow: clip; pointer-events: none; }
-.sky :is(.glow, .stars, .halo) { position: absolute; inset: 0; }
+.sky :is(.glow, .stars, .dawn, .halo) { position: absolute; inset: 0; }
 /* The sky does the fading. Below it everything changes at once. */
 .watch:has(> .sky) :not(.sky, .sky *) { transition: none; }
 .sky .halfway { position: absolute; animation: halfway calc(var(--turn) * 0.52); }
 .sky .glow { background: linear-gradient(to top, var(--glow-low), var(--glow-mid) 40%, var(--glow-high) 85%); animation: glow var(--turn) linear both; }
-.sky[data-to='day'] .glow { background: linear-gradient(to top, var(--dawn-low), var(--dawn-mid) 40%, var(--wall) 85%); animation-name: daybreak; }
+.sky .dawn { background: linear-gradient(to top, var(--dawn-low), var(--dawn-mid) 40%, var(--dawn-high) 85%); }
 .sky .stars {
   background:
     radial-gradient(circle at 18% 22%, var(--night-ink) 1px, transparent 2px), radial-gradient(circle at 72% 14%, var(--night-ink) 1.5px, transparent 2.5px),
     radial-gradient(circle at 86% 46%, var(--night-soft) 1px, transparent 2px), radial-gradient(circle at 34% 64%, var(--night-soft) 1.5px, transparent 2.5px),
     radial-gradient(circle at 60% 78%, var(--night-ink) 1px, transparent 2px), radial-gradient(circle at 8% 82%, var(--night-soft) 1px, transparent 2px),
     radial-gradient(circle at 46% 9%, var(--night-soft) 1px, transparent 2px), var(--night);
-  animation: nightfall var(--turn) linear both;
 }
+/* What the glow gives way to */
+.sky :is(.stars, .dawn) { animation: settle var(--turn) linear both; }
 .orb { position: absolute; top: 0; left: 50%; width: clamp(5.5rem, 16cqmin, 8rem); aspect-ratio: 1; margin-left: calc(clamp(5.5rem, 16cqmin, 8rem) / -2); animation: cross-sky var(--turn) var(--ease-in-out) both; }
-.orb svg { position: relative; display: block; fill: var(--night-ink); }
-/* The sun lies over the moon and fades, which costs far less than redrawing one shape on every frame. */
-.orb .sun { position: absolute; inset: 0; border-radius: 50%; background: var(--sun); }
-.orb :is(.sun, .halo) { animation: sunset var(--turn) linear both; }
+/* A round hole with colour all about it, seen through the disc. Sliding it across turns the sun into a moon, and the sky shows through the hole. Nothing is painted again on the way, which Firefox would do at half the speed. */
+.orb .disc { position: relative; overflow: hidden; height: 100%; border-radius: 50%; }
+.orb .shade, .orb .shade::after { position: absolute; border-radius: 50%; box-shadow: 0 0 0 10rem var(--night-ink); }
+.orb .shade { top: -1%; left: 7%; width: 86%; height: 86%; animation: shade var(--turn) var(--ease-in-out) both; }
+.orb .shade::after { content: ''; inset: 0; box-shadow: 0 0 0 10rem var(--sun); animation: pale var(--turn) linear both; }
+.orb .halo { animation: dim var(--turn) var(--ease-in-out) both; }
 .orb .halo { border-radius: 50%; box-shadow: 0 0 0 0.875rem color-mix(in srgb, var(--sun) 32%, transparent), 0 0 0 2rem color-mix(in srgb, var(--sun) 16%, transparent); }
-.sky[data-to='day'] :is(.sun, .halo) { animation-direction: reverse; }
+/* In the morning the sun has to be there before the sky is too bright for a moon. */
+.sky[data-to='day'] .shade::after { animation-name: warm; }
+.sky[data-to='day'] .shade { animation-name: unveil; }
+.sky[data-to='day'] .halo { animation-direction: reverse; }
 @keyframes halfway { to { visibility: hidden; } }
 @keyframes glow { 38%, 50% { opacity: 1; } 0%, 58%, 100% { opacity: 0; } }
-@keyframes nightfall { 0%, 24% { opacity: 0; } 46%, 60% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes daybreak { 0% { opacity: 0; } 42%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes settle { 0%, 24% { opacity: 0; } 46%, 60% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes cross-sky { 0%, 100% { transform: translateY(calc(-100% - 2.5rem)); } 44%, 58% { transform: translateY(calc(44cqh - 50%)); } }
-@keyframes sunset { 0%, 42% { opacity: 1; } 58%, 100% { opacity: 0; } }
+@keyframes pale { 0%, 34% { opacity: 1; } 62%, 100% { opacity: 0; } }
+@keyframes shade { 0%, 30% { transform: translateX(110%); } 70%, 100% { transform: translateX(28%); } }
+@keyframes warm { 0%, 24% { opacity: 0; } 48%, 100% { opacity: 1; } }
+@keyframes unveil { 0%, 22% { transform: translateX(28%); } 60%, 100% { transform: translateX(110%); } }
+@keyframes dim { 0%, 26% { opacity: 1; transform: none; } 54%, 100% { opacity: 0; transform: scale(0.9); } }
 
 /* What each role can do */
 .powers { max-width: 34rem; margin: 0 auto; }
@@ -485,6 +501,27 @@ body:has(.watch[data-night]) { background: var(--night); }
 .note { display: block; margin-top: 0.75rem; font-weight: 500; }
 .note textarea { display: block; width: 100%; margin-top: 0.1875rem; padding: 0.5625rem 0.8125rem; field-sizing: content; min-height: 4.5rem; max-height: 9rem; resize: none; border: 1px solid var(--line-strong); border-radius: var(--radius-m); background: var(--card); font-weight: 400; }
 .dialog-body > .primary { width: 100%; margin-top: 0.875rem; }
+/* Everything one member has said, to be checked against what others say they did */
+.record { margin-top: 0.875rem; }
+.record h3 { font-weight: 500; }
+.record ol { max-height: 16rem; margin-top: 0.1875rem; padding: 0.25rem 0.375rem 0.5rem; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius-m); background: var(--wall); scrollbar-width: thin; }
+.record ol:focus-visible { outline-offset: -3px; }
+.record-day { margin: 0; padding: 0.375rem 0.5rem 0.125rem; color: var(--ink-soft); font-size: 0.875rem; font-weight: 400; }
+.record button { display: block; width: 100%; min-height: 44px; padding: 0.4375rem 0.625rem; border: 0; border-radius: var(--radius-s); background: none; text-align: left; line-height: 1.5; }
+.record button:is(:focus-visible, :active) { background: var(--wall-high); outline-offset: -3px; }
+.record p { color: var(--ink); }
+.record blockquote { overflow: hidden; color: var(--ink-soft); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
+.dialog:has(.record) .dialog-body > .primary { position: sticky; bottom: 1rem; }
+@media (min-width: 48rem) {
+  .dialog:has(.record) { width: min(46rem, calc(100% - 1.5rem)); }
+  .dialog-body:has(.record) { display: grid; grid-template: auto auto auto 1fr auto / 21rem minmax(0, 1fr); column-gap: 1.375rem; }
+  .dialog-body > :not(.record) { grid-column: 1; }
+  /* As tall as what stands beside it, and no taller */
+  .record { grid-area: 1 / 2 / -1; display: flex; flex-direction: column; height: 0; min-height: 100%; margin-top: 0; }
+  .record ol { flex: 1; max-height: none; }
+}
+/* The line somebody came back to */
+.speech[data-found] .bubble { outline: 3px solid var(--sun); outline-offset: 2px; }
 .answer-list { margin-top: 0.75rem; }
 .answer-list li { display: flex; align-items: center; gap: 0.75rem; padding: 0.1875rem 0; }
 .answer-list .avatar { width: 2.25rem; }
@@ -530,6 +567,10 @@ body:has(.watch[data-night]) { background: var(--night); }
 .duel .ending { margin-top: 0.75rem; padding-top: 0.625rem; border-top: 1px solid var(--line); font-weight: 500; }
 .clues ul { display: grid; gap: 0.25rem; margin-top: 0.375rem; padding-left: 1.25rem; list-style: disc; }
 .reveal .fold { border-color: var(--notice); }
+/* A day can be ten screens long, too much to unfold in sight, so it is there at once and fades in. */
+.reveal .fold::details-content { display: block; transition: none; }
+.reveal .fold[open] > :not(summary) { animation: emerge var(--motion-open) var(--ease-in-out); }
+@keyframes emerge { from { opacity: 0; } }
 .den { margin: 0.25rem 0 0.875rem; padding: 0.875rem 1.125rem; border-radius: var(--radius-l); background: var(--night); color: var(--night-ink); }
 .den ul { display: grid; gap: 0.25rem; margin-top: 0.25rem; }
 .timeline { display: grid; gap: 0.625rem; padding-bottom: 1.25rem; }
@@ -562,7 +603,7 @@ body:has(.watch[data-night]) { background: var(--night); }
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .button:hover, .role-choice button:hover { background: var(--wall-high); }
+  .button:hover, .role-choice button:hover, .record button:hover { background: var(--wall-high); }
   .button.primary:hover, .watch-head .button:hover, .reveal-actions .button:hover { background: var(--deep); }
   .reveal-actions .button:not(.primary):hover { background: var(--ink); }
   .start-form > .button:hover, .with-button .button:not([aria-disabled='true']):hover, .reveal-actions .button.primary:hover { background: var(--on-blue-soft); }

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FriendPair, PlayerId } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import type { Session } from './session.ts'
+import { EDGE, HEAD, isAbove, layThreads, seatOf, SIZE, type Curve, type Point, type Strength, type Thread } from './threads.ts'
 import { feelingOf, strongest, visibleTies, type Tie } from './ties.ts'
 
 interface Props {
@@ -12,84 +13,25 @@ interface Props {
   ties: readonly Tie[]
 }
 
-const SIZE = 360
-const MIDDLE = SIZE / 2
-const REACH = 138
-/** A thread begins at the edge of one face and stops short of the other, so its head is never lost against either. */
-const FACE = { from: 21, to: 24 }
-/** How far a thread swings out, so that there and back run apart. */
-const BEND = 30
-/** The head grows with the line behind it, or a thick line would swallow it. */
-const HEAD = { 1: { long: 10, wide: 9 }, 2: { long: 13, wide: 12 }, 3: { long: 16, wide: 16 } } as const
-/** Heads around one face keep at least this far apart, as an angle. */
-const APART = 0.5
-/** And this far from the name above or below the face. */
-const CLEAR = 0.75
-const TURN = 2 * Math.PI
-/** Which side of a face the name is on: away from the middle, where the threads run. */
-const isAbove = ([, y]: Point) => y < MIDDLE
 /** How many of the strongest ties are put into words when nobody is picked. */
 const TOP = 4
 
 const FEELING = { doubt: 'สงสัย', trust: 'ไว้ใจ' } as const
 const STRENGTH = { 1: 'นิดหน่อย', 2: 'พอสมควร', 3: 'หนักมาก' } as const
 
-type Point = readonly [x: number, y: number]
-const toward = ([ax, ay]: Point, [bx, by]: Point, share: number): Point => [ax + (bx - ax) * share, ay + (by - ay) * share]
-const at = (points: Point) => points.map((n) => n.toFixed(1)).join(' ')
+const at = (point: Point) => point.map((n) => n.toFixed(1)).join(' ')
+const pathOf = ({ start, bend, end }: Curve) => `M${at(start)} Q${at(bend)} ${at(end)}`
 
-const seatOf = (id: PlayerId, count: number): Point => {
-  const angle = (id / count) * 2 * Math.PI - Math.PI / 2
-  return [MIDDLE + Math.cos(angle) * REACH, MIDDLE + Math.sin(angle) * REACH]
-}
-
-const distance = (a: Point, b: Point) => Math.hypot(b[0] - a[0], b[1] - a[1])
-/** The point so far from `a` on the way to `b`. */
-const along = (a: Point, b: Point, far: number): Point => toward(a, b, far / distance(a, b))
-
-/** The two strands of a friendship run straight from face to face. */
-const strandPath = (a: Point, b: Point) => `M${at(along(a, b, FACE.from))} L${at(along(b, a, FACE.from))}`
-
-/** Where a thread from one face to another turns, bent to its own right. */
-function bendOf(a: Point, b: Point): Point {
-  const half = toward(a, b, 0.5)
-  const [dx, dy] = [(b[0] - a[0]) / distance(a, b), (b[1] - a[1]) / distance(a, b)]
-  return [half[0] - dy * BEND, half[1] + dx * BEND]
-}
-
-/** The angle at which each thread reaches the face it points at, with those around one face spread out enough to be told apart. */
-function arrivals(ties: readonly Tie[], seats: readonly Point[]): ReadonlyMap<Tie, number> {
-  const angles = new Map<Tie, number>()
-  for (const to of new Set(ties.map((tie) => tie.to))) {
-    const seat = seats[to]!
-    // Counted from the name, where no thread may end, so that the order never wraps round.
-    const label = isAbove(seat) ? -Math.PI / 2 : Math.PI / 2
-    const turned = (tie: Tie) => {
-      const bend = bendOf(seats[tie.from]!, seat)
-      const angle = (Math.atan2(bend[1] - seat[1], bend[0] - seat[0]) - label + 2 * TURN) % TURN
-      return Math.min(TURN - CLEAR, Math.max(CLEAR, angle))
-    }
-    const around = ties.filter((tie) => tie.to === to).map((tie) => ({ tie, angle: turned(tie) })).sort((x, y) => x.angle - y.angle)
-    const placed = around.map(({ angle }) => angle)
-    for (let i = 1; i < placed.length; i++) placed[i] = Math.max(placed[i]!, placed[i - 1]! + APART)
-    // What they were pushed along by, on average, is taken back from all of them, as far as the name allows.
-    const drift = placed.reduce((sum, angle, i) => sum + angle - around[i]!.angle, 0) / placed.length
-    const back = Math.min(placed[0]! - CLEAR, Math.max(drift, placed.at(-1)! - (TURN - CLEAR)))
-    around.forEach(({ tie }, i) => angles.set(tie, placed[i]! - back + label))
-  }
-  return angles
-}
-
-/** From one face to another, with a head that points at whoever it is about. */
-function arrow(a: Point, b: Point, strength: 1 | 2 | 3, angle: number): { readonly line: string; readonly head: string } {
+/** A line with a head that points at whoever it is about. */
+function arrow({ start, bend, end }: Curve, seat: Point, strength: Strength): { readonly line: string; readonly head: string } {
   const { long, wide } = HEAD[strength]
-  const out = (far: number, aside = 0): Point => [b[0] + Math.cos(angle) * far - Math.sin(angle) * aside, b[1] + Math.sin(angle) * far + Math.cos(angle) * aside]
-  const neck = FACE.to + long
-  const bend = bendOf(a, b)
+  const angle = Math.atan2(bend[1] - seat[1], bend[0] - seat[0])
+  const out = (far: number, aside = 0): Point => [seat[0] + Math.cos(angle) * far - Math.sin(angle) * aside, seat[1] + Math.sin(angle) * far + Math.cos(angle) * aside]
+  const neck = EDGE.to + long
   return {
     // The line goes a little way into the head, so that no gap shows between them.
-    line: `M${at(along(a, bend, FACE.from))} C${at(toward(a, bend, 0.8))} ${at(out(neck + distance(a, b) * 0.25))} ${at(out(neck - long * 0.2))}`,
-    head: `M${at(out(FACE.to))} L${at(out(neck, wide / 2))} L${at(out(neck, -wide / 2))}Z`,
+    line: `${pathOf({ start, bend, end, points: [] })} L${at(out(neck - long * 0.2))}`,
+    head: `M${at(out(EDGE.to))} L${at(out(neck, wide / 2))} L${at(out(neck, -wide / 2))}Z`,
   }
 }
 
@@ -101,8 +43,13 @@ export function Web({ players, friends, departures, ties }: Props) {
   // Someone who has left still has a story, but only when asked for.
   const all = visibleTies(ties, picked === null || !departures.has(picked) ? living : [...living, picked])
   const shown = picked === null ? strongest(ties, living) : all.filter((t) => t.from === picked || t.to === picked)
-  const angles = arrivals(shown, seats)
   const pairs = friends.filter((pair) => picked === null || pair.includes(picked))
+  // Finding every line its way takes a moment, so it is done only when a line has changed.
+  const wanted = JSON.stringify([players.length, pairs, shown.map((tie) => ({ from: tie.from, to: tie.to, strength: feelingOf(tie)!.strength }))])
+  const laid = useMemo(() => {
+    const [count, friendships, threads] = JSON.parse(wanted) as [number, FriendPair[], Thread[]]
+    return layThreads(Array.from({ length: count }, (_, id) => seatOf(id, count)), friendships, threads)
+  }, [wanted])
   const friendOf = (id: PlayerId) => friends.find((pair) => pair.includes(id))?.find((other) => other !== id)
 
   return (
@@ -111,16 +58,16 @@ export function Web({ players, friends, departures, ties }: Props) {
       <p className="web-note">มาจากคำพูดและโหวตที่ทุกคนได้ยิน ไม่ใช่ความคิดจริงของใคร</p>
       <div className="web-board">
         <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true">
-          {pairs.map(([a, b]) => (
+          {pairs.map(([a, b], i) => (
             <g key={`${a}-${b}`} className="thread" data-kind="friend" data-from={a} data-to={b}>
-              <path d={strandPath(seats[a]!, seats[b]!)} />
-              <path d={strandPath(seats[a]!, seats[b]!)} />
+              <path d={pathOf(laid.strands[i]!)} />
+              <path d={pathOf(laid.strands[i]!)} />
             </g>
           ))}
           {/* The strongest are drawn last, on top. */}
-          {[...shown].reverse().map((tie) => {
+          {shown.map((tie, i) => ({ tie, curve: laid.threads[i]! })).reverse().map(({ tie, curve }) => {
             const { kind, strength } = feelingOf(tie)!
-            const { line, head } = arrow(seats[tie.from]!, seats[tie.to]!, strength, angles.get(tie)!)
+            const { line, head } = arrow(curve, seats[tie.to]!, strength)
             return (
               <g key={`${tie.from}-${tie.to}`} className="thread" data-kind={kind} data-strength={strength} data-from={tie.from} data-to={tie.to}>
                 <path d={line} />

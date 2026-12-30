@@ -70,9 +70,11 @@ interface Props {
   from: number
   players: Session['players']
   onOpen: (id: PlayerId) => void
+  /** The line somebody has just looked up. */
+  found?: number | undefined
 }
 
-export function Feed({ items, from, players, onOpen }: Props) {
+export function Feed({ items, from, players, onOpen, found }: Props) {
   const name = (id: number) => players[id]!.name
   return (
     <ol className="feed" aria-live="polite">
@@ -120,7 +122,7 @@ export function Feed({ items, from, players, onOpen }: Props) {
             const before = items[index - 1]
             const opens = before?.kind !== 'speech' || before.round !== item.round
             return (
-              <li key={index} className="speech" data-snapped={item.snapped || undefined} data-vote={item.vote !== null || undefined} data-twist={item.twist ?? undefined}>
+              <li key={index} className="speech" data-line={index} data-found={index === found || undefined} tabIndex={-1} data-snapped={item.snapped || undefined} data-vote={item.vote !== null || undefined} data-twist={item.twist ?? undefined}>
                 {opens && <h3>{ROUND_LABEL[item.round]}</h3>}
                 <button className="face" type="button" aria-label={`ดูและทายบทของ ${name(item.speaker)}`} onClick={() => onOpen(item.speaker)}>
                   <Avatar id={item.speaker} />

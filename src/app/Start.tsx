@@ -58,32 +58,34 @@ export function Start({ headingRef, difficulty, onDifficulty, searching, failedA
             {searching ? 'กำลังเตรียมเกม…' : failedAfter !== null ? 'ลองใหม่' : 'เริ่ม'}
           </button>
 
-          <details className="fold">
-            <summary>ใส่รหัสเกม</summary>
-            <div className="field">
-              <label className="unseen" htmlFor="seed">รหัสเกม</label>
-              <div className="with-button">
-                <input
-                  id="seed"
-                  aria-describedby="seed-note"
-                  enterKeyHint="go"
-                  type="text"
-                  value={seed}
-                  maxLength={40}
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  onChange={(event) => setSeed(event.target.value)}
-                />
-                <button className="button" type="submit" aria-disabled={searching || seed.trim() === ''} onClick={(event) => seed.trim() === '' && event.preventDefault()}>
-                  เล่น
-                </button>
+          <div className="code-room">
+            <details className="fold">
+              <summary>ใส่รหัสเกม</summary>
+              <div className="field">
+                <label className="unseen" htmlFor="seed">รหัสเกม</label>
+                <div className="with-button">
+                  <input
+                    id="seed"
+                    aria-describedby="seed-note"
+                    enterKeyHint="go"
+                    type="text"
+                    value={seed}
+                    maxLength={40}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    onChange={(event) => setSeed(event.target.value)}
+                  />
+                  <button className="button" type="submit" aria-disabled={searching || seed.trim() === ''} onClick={(event) => seed.trim() === '' && event.preventDefault()}>
+                    เล่น
+                  </button>
+                </div>
+                <small id="seed-note">
+                  ระดับ<b>{DIFFICULTY_LABEL[difficulty]}</b> ต้องตรงกับเพื่อนจึงได้เกมเดียวกัน
+                </small>
               </div>
-              <small id="seed-note">
-                ระดับ<b>{DIFFICULTY_LABEL[difficulty]}</b> ต้องตรงกับเพื่อนจึงได้เกมเดียวกัน
-              </small>
-            </div>
-          </details>
+            </details>
+          </div>
         </form>
       </div>
 
