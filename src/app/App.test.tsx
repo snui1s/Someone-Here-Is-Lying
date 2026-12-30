@@ -71,6 +71,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 /** Whether the screen has room for something beside the chat. */
@@ -290,7 +291,6 @@ describe('keyboard focus', () => {
 
 describe('small screens', () => {
   beforeEach(() => width(false))
-  afterEach(() => void vi.unstubAllGlobals())
 
   it('hold the game while the web covers it, and wide ones do not', async () => {
     await startGame()
@@ -710,7 +710,6 @@ describe('the start page', () => {
 
 describe('what each role can do', () => {
   beforeEach(() => width(true))
-  afterEach(() => void vi.unstubAllGlobals())
   const button = () => screen.getByRole('button', { name: 'พลังของแต่ละบท' })
 
   it('opens from the top like the web, and is no longer on the page of a member', async () => {
@@ -758,7 +757,6 @@ describe('what each role can do', () => {
 describe('the web of ties', () => {
   // Beside the chat, where it stays open while the game moves on.
   beforeEach(() => width(true))
-  afterEach(() => void vi.unstubAllGlobals())
 
   const web = () => document.querySelector<HTMLElement>('.web')
   const button = () => screen.getByRole('button', { name: 'สายใย' })
@@ -1042,13 +1040,11 @@ describe('sharing', () => {
     await finish()
     expect(writeText).toHaveBeenCalledWith(SEED)
     expect(screen.getByRole('status').textContent).toContain('คัดลอกแล้ว')
-    vi.unstubAllGlobals()
   })
 
   it('says so when the browser refuses', async () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
     await finish()
     expect(screen.getByRole('status').textContent).toContain('คัดลอกไม่ได้')
-    vi.unstubAllGlobals()
   })
 })
