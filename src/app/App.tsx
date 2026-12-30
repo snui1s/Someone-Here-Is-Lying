@@ -3,6 +3,7 @@ import type { Difficulty } from '../engine/types.ts'
 import { Reveal } from './Reveal.tsx'
 import { clearGame, loadGame, type SavedGame } from './saved.ts'
 import { openCase, type Reveal as RevealData, type Session } from './session.ts'
+import { wake } from './sound.ts'
 import { Start } from './Start.tsx'
 import { Watch } from './Watch.tsx'
 
@@ -45,6 +46,7 @@ export function App() {
   }
 
   const open = (typedSeed: string) => {
+    wake()
     setScreen({ at: 'start', searching: true, failedAfter: null })
     // Searching blocks the page, so let the pending state paint first.
     setTimeout(() => {

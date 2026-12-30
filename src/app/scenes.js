@@ -3,6 +3,7 @@
  * nothing, everybody standing there when it is over, and what they really were. Drawn by hand, frame by frame, like a print that will not
  * keep still. Loaded only once a game is on, and painted ahead while people are still talking.
  */
+import { CUT } from './scene.ts'
 
 const INK = '#070304', BONE = '#eadfc4', BLOOD = '#b0101c', EMBER = '#ff6a1c'
 const TAU = Math.PI * 2, { sin, cos, abs, min, max, floor, hypot, atan2 } = Math
@@ -677,8 +678,6 @@ function unmasked(stage, w, h, scale, { forms, turns, seats }) {
 }
 
 const SCENES = { vote: votedOut, night: hunted, end: gathered, truth: unmasked }
-/** The start of a scene that has been seen before is left out: the torches fly at once, and the eyes are open already. */
-const CUT = { vote: 1700, night: 1500 }
 /** Canvases this wide are sharp enough for a picture that never rests, and small enough for a phone. */
 const WIDEST = 960
 
@@ -698,7 +697,7 @@ export function paint(scene, width, height, onReady = () => {}) {
     play(host, { again, rate, onCovered, onEnd, onTurn }) {
       host.append(stage)
       const turning = (made.sky?.getAnimations({ subtree: true }) ?? []); turning.forEach((a) => a.pause())
-      let t = again ? CUT[scene.kind] : 0, last = null, isCovered = false, turned = 0
+      let t = again ? (CUT[scene.kind] ?? 0) : 0, last = null, isCovered = false, turned = 0
       const turns = [...(scene.turns ?? [])].sort((a, b) => a - b)
       const next = (now) => {
         // A page that was away, or a slow device, goes on where it was.
