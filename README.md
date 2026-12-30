@@ -1,17 +1,17 @@
-# Find the Wolf _(find_the_wolf_among_ai)_
+# Someone Here Is Lying _(find_the_wolf_among_ai)_
 
 ![The game screen: a group chat as the votes are announced](docs/assets/banner.png)
 
 [![CI](https://github.com/snui1s/find_the_wolf_among_ai/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/snui1s/find_the_wolf_among_ai/actions/workflows/ci.yml)
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 
-8–10 characters play werewolf among themselves in a group chat. You watch, then guess every role.
+8–10 characters play werewolf in a group chat, and someone is lying. Watch, then guess every role.
 
 You are the judge: follow who says what, spot what does not add up, and send your answer once. The characters think with hand-written rules, not AI, and everything runs in the browser with no server.
 
-The game and the documents in `docs/` are in Thai. The game's Thai name is ใครคือหมาป่า ("Who is the wolf?").
+The game and the documents in `docs/` are in Thai. It started out as a hunt for the wolf, which is where the repository name comes from, but you have to name every role.
 
-The package name in `package.json` is `find-the-wolf`, because the full repository name is longer than it needs to be.
+The package name in `package.json` is `someone-here-is-lying`, after the game rather than the repository.
 
 ## Table of Contents
 

@@ -138,8 +138,8 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 /* Start */
 .start { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 2.5rem; padding: max(2rem, env(safe-area-inset-top)) max(5vw, 1.25rem) max(2rem, env(safe-area-inset-bottom)); background: var(--blue); }
 .start-main { color: var(--on-blue); }
-.start-main h1 { font-size: clamp(2.75rem, 6.6vw, 5.5rem); line-height: 1.35; }
-.start-main > p { max-width: 32rem; margin: 0.375rem 0 1.25rem; font-size: 1.1875rem; }
+.start-main h1 { font-size: clamp(2.75rem, 6.6vw, 5.5rem); line-height: 1.1; }
+.start-main > p { max-width: 32rem; margin: 0.75rem 0 1.25rem; font-size: 1.1875rem; }
 .start-form { max-width: 30rem; }
 .levels { display: grid; gap: 0.5rem; margin-bottom: 1.125rem; }
 .levels label { position: relative; display: flex; align-items: baseline; gap: 0.875rem; padding: 0.625rem 1.125rem; border-radius: 1rem; background: var(--deep); transition: background-color var(--motion-ui) var(--ease-out), color var(--motion-ui) var(--ease-out), scale var(--motion-press) var(--ease-out); }
