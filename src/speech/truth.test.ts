@@ -4,6 +4,7 @@ import { NAMES } from '../engine/game.ts'
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import * as say from './phrases.ts'
 import { spend, type Line } from './recorded.ts'
+import { MADE_THAT_UP } from './signatures.ts'
 import { LEVELS, leaves } from '../testing.ts'
 
 /* Whatever a line claims about the talk is held against the words the table really heard. */
@@ -44,7 +45,7 @@ const isAfter = (line: Told, id: PlayerId, target: PlayerId) => {
   return last !== undefined && isAgainst(last, target) && names(last, target)
 }
 /** What spells out what there is against someone. */
-const REASONS = [say.NOTICED, say.STORY, say.OUSTED, say.TOOK_MINE, say.TOOK_NAME, say.TOOK_MY_NAME, say.PUSHED, say.ACT_EXPOSED, say.STARTED_IT, say.SEER_SAID, say.I_CHECKED, say.SAME_ROLE, say.SLIPS, say.ASK_SHORT, say.RESULT, say.POINT, say.AGAIN_GUT, say.AGAIN_SEER, say.AGAIN_MINE, say.AGREE_GUT, say.STILL_GUT, say.STILL_SEER, say.STILL_MINE, say.NAMED_GUT, say.VOTE_AGAIN_GUT, say.VOTE_SEER, say.VOTE_CHECKED, Object.values(say.ASK_SHORT).flat().map((phrase) => phrase.replace('{T} ', ''))]
+const REASONS = [MADE_THAT_UP, say.NOTICED, say.STORY, say.OUSTED, say.TOOK_MINE, say.TOOK_NAME, say.TOOK_MY_NAME, say.PUSHED, say.ACT_EXPOSED, say.STARTED_IT, say.SEER_SAID, say.I_CHECKED, say.SAME_ROLE, say.SLIPS, say.ASK_SHORT, say.RESULT, say.POINT, say.AGAIN_GUT, say.AGAIN_SEER, say.AGAIN_MINE, say.AGREE_GUT, say.STILL_GUT, say.STILL_SEER, say.STILL_MINE, say.NAMED_GUT, say.VOTE_AGAIN_GUT, say.VOTE_SEER, say.VOTE_CHECKED, Object.values(say.ASK_SHORT).flat().map((phrase) => phrase.replace('{T} ', ''))]
 const every = (check: (line: Told) => boolean, claim: (line: Told) => void, atLeast: number) => {
   const claims = LINES.filter(check)
   expect(claims.length).toBeGreaterThanOrEqual(atLeast)
