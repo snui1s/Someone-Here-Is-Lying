@@ -72,12 +72,10 @@ describe('hard facts', () => {
     for (const { guards } of left) for (const id of [4, 5]) expect(guards).not.toContain(id)
   })
 
-  it('never rules out the truth in real games', () => {
-    for (const difficulty of ['easy', 'normal', 'hard'] as const) {
-      for (let i = 0; i < 100; i++) {
-        const { state } = playGame(`h${i}`, difficulty)
-        expect(isPossible(publicGame(state), state.players.map((p) => p.role))).toBe(true)
-      }
+  it.each(['easy', 'normal', 'hard'] as const)('never rules out the truth in real %s games', (difficulty) => {
+    for (let i = 0; i < 100; i++) {
+      const { state } = playGame(`h${i}`, difficulty)
+      expect(isPossible(publicGame(state), state.players.map((p) => p.role))).toBe(true)
     }
   })
 })

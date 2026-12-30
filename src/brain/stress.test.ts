@@ -102,15 +102,30 @@ describe('reaching 100 percent', () => {
 })
 
 describe('stress in real games', () => {
+  // 300 games take a slow machine longer than one test may run, so they are played a hundred at a time and judged together.
+  const PARTS = [0, 100, 200]
+  const played = new Map<number, { day: number; stress: number }[]>()
+  const speeches = (from: number) => {
+    const known = played.get(from)
+    if (known) return known
+    const found = Array.from({ length: 100 }, (_, i) => playGame(`stress${from + i}`, 'normal').thoughts.filter((t) => t.kind === 'speech')).flat()
+    played.set(from, found)
+    return found
+  }
+
+  it.each(PARTS)('has speeches to measure in the hundred games from %i', (from) => {
+    expect(speeches(from).length).toBeGreaterThan(0)
+  })
+
   it('rises over the days and reaches both calm and boiling', () => {
-    const byDay = new Map<number, number[]>()
-    for (let i = 0; i < 300; i++) for (const t of playGame(`stress${i}`, 'normal').thoughts) {
-      if (t.kind === 'speech') byDay.set(t.day, [...(byDay.get(t.day) ?? []), t.stress])
+    const spoken = PARTS.flatMap(speeches)
+    const mean = (day: number) => {
+      const that = spoken.filter((t) => t.day === day)
+      return that.reduce((sum, t) => sum + t.stress, 0) / that.length
     }
-    const mean = (day: number) => byDay.get(day)!.reduce((a, b) => a + b, 0) / byDay.get(day)!.length
     expect(mean(2)).toBeGreaterThan(mean(1) + 0.05)
     expect(mean(3)).toBeGreaterThan(mean(2) + 0.03)
-    const all = [...byDay.values()].flat()
+    const all = spoken.map((t) => t.stress)
     expect(all.filter((s) => s < 0.35).length / all.length).toBeGreaterThan(0.25)
     expect(all.filter((s) => s > 0.65).length / all.length).toBeGreaterThan(0.06)
   })
