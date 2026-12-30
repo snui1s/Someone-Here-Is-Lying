@@ -7,6 +7,7 @@ import { Feed, wolfName } from './Feed.tsx'
 import { DIFFICULTY_LABEL, KEY_ROLES, ROLE_LABEL } from './labels.ts'
 import { MemberDialog } from './MemberDialog.tsx'
 import { Members } from './Members.tsx'
+import { canMove, loadScenes } from './movement.ts'
 import { withGuess, withText, type Notes } from './notes.ts'
 import { Poll } from './Poll.tsx'
 import { RoleList } from './RoleList.tsx'
@@ -69,11 +70,6 @@ const TYPING_FOR = 700
 
 /** How long the sun takes to come down and leave as the moon. Those who read fast get it in half the time. */
 const TURN_FOR = 2600
-/** Without movement, night simply falls. */
-const canMove = () => typeof Element.prototype.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-
-/** The drawing is worth its size only once a game is on. */
-const loadScenes = () => import('./scenes.js')
 /** A scene seen before in the game starts later and runs a little faster, which leaves about five seconds of its eight. */
 const AGAIN_RATE = 1.25
 
@@ -129,7 +125,8 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const turnTime = TURN_FOR * (SPEEDS[speed]!.factor < 1 ? 0.5 : 1)
   /** How much the chat has caught up with. Between day and night it waits until the sky covers it. */
   const [settled, setSettled] = useState(count)
-  const turning = turns && count === settled + 1 && readTo === null
+  const ends = count === feed.length && canMove()
+  const turning = (turns || ends) && count === settled + 1 && readTo === null
   const scenes = useMemo(() => scenesOf(feed, players.length), [feed, players])
   /** The next scene, painted while the chat goes on. */
   const painted = useRef<{ readonly at: number; readonly painted: Painted } | null>(null)
@@ -148,12 +145,13 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   /** The last message that had a scene. */
   const [staged, setStaged] = useState<number | null>(null)
   useLayoutEffect(() => {
-    if (!turning) {
+    const scene = turning ? readyScene(count) : null
+    // The end has no sky of its own, so without its scene the chat simply goes on.
+    if (!turning || (!turns && !scene)) {
       setSettled(count)
       setSky((old) => (old?.at === count ? old : null))
       return
     }
-    const scene = readyScene(count)
     setSky({ at: count, scene })
     if (scene) setStaged(count)
   }, [turning, count])
@@ -187,7 +185,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
 
   const at = turning ? settled : count
   const shown = feed.slice(0, at)
-  const over = count === feed.length
+  const over = at === feed.length
   const out = departures(shown)
   const now = shown.at(-1)!
   const votes = openVotes(shown)
@@ -474,6 +472,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           <SceneView
             key={count}
             painted={sky.scene!.painted}
+            lifts={!turns}
             again={sky.scene!.again}
             rate={(sky.scene!.again ? AGAIN_RATE : 1) * (SPEEDS[speed]!.factor < 1 ? 2 : 1)}
             onCovered={() => setSettled(count)}

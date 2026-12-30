@@ -22,10 +22,11 @@ vi.mock('../sim/curate.ts', async (original) => {
 })
 
 /** The simulated page cannot draw. What matters here is which scene is asked for, and when. */
-const drawing = vi.hoisted(() => ({ isReady: false, asked: [] as unknown[], played: [] as { scene: unknown; again: boolean; rate: number; onCovered: () => void; onEnd: () => void }[], released: 0 }))
+const drawing = vi.hoisted(() => ({ isReady: false, asked: [] as unknown[], played: [] as { scene: unknown; again: boolean; rate: number; onCovered: () => void; onEnd: () => void; onTurn?: (turned: number) => void }[], released: 0 }))
 vi.mock('./scenes.js', () => ({
-  paint: (scene: unknown, width: number, height: number) => {
+  paint: (scene: unknown, width: number, height: number, onReady?: () => void) => {
     drawing.asked.push(scene)
+    if (onReady) setTimeout(onReady, 1)
     return { width, height, isReady: drawing.isReady, play: (_: HTMLElement, how: object) => void drawing.played.push({ scene, ...how } as never), stop: () => {}, release: () => void drawing.released++ }
   },
 }))
@@ -471,6 +472,67 @@ describe('scenes', () => {
     await startGame()
     await until(() => document.querySelector('.sky')?.getAttribute('data-to') === 'day')
     expect(drawing.played).toHaveLength(0)
+  })
+
+  describe('at the end', () => {
+    const kinds = () => drawing.asked.map((scene) => (scene as { kind: string }).kind)
+    /** Plays the whole game, and stops as the last scene begins. */
+    const toTheEnd = async () => {
+      await startGame()
+      await until(() => drawing.played.some(({ scene }) => (scene as { kind: string }).kind === 'end'))
+    }
+    const answer = async () => {
+      assign(truth().state.players.map((p) => p.role))
+      fireEvent.click(submitButton())
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
+      await pass(5)
+    }
+
+    it('nobody is asked for an answer before the scene is over', async () => {
+      await toTheEnd()
+      expect(screen.queryByRole('button', { name: 'ส่งคำตอบ' })).toBeNull()
+      expect(document.querySelector('.feed')!.textContent).not.toContain('เกมจบแล้ว')
+      step()
+      expect(scene()).toBeNull()
+      expect(submitButton()).toBeTruthy()
+      expect(document.querySelector('.feed')!.textContent).toContain('เกมจบแล้ว')
+    })
+
+    it('the roles reach a drawing only with the answer', async () => {
+      await toTheEnd()
+      step()
+      expect(JSON.stringify(drawing.asked)).not.toMatch(/wolf|cub|seer|bodyguard|jester|villager/)
+      await answer()
+      expect(kinds().at(-1)).toBe('truth')
+    })
+
+    it('the score goes up with every shadow that turns, and the page below has it all already', async () => {
+      await toTheEnd()
+      step()
+      await answer()
+      expect(screen.getByRole('heading', { level: 1, name: 'ไขคดีสำเร็จ' })).toBeTruthy()
+      const score = () => Number(document.querySelector('.truth-score')!.textContent)
+      const { onTurn, onEnd } = drawing.played.at(-1)!
+      expect(score()).toBe(0)
+      const scores = truth().state.players.map((_, i) => {
+        act(() => onTurn!(i + 1))
+        return score()
+      })
+      expect(scores).toEqual(scores.toSorted((a, b) => a - b))
+      expect(scores[4]).toBe(0)
+      expect(scores.at(-1)).toBe(100)
+      act(() => onEnd())
+      expect(document.querySelector('.truth')).toBeNull()
+    })
+
+    it.each([['a tap', () => fireEvent.click(document.querySelector('.truth')!)], ['any key', () => fireEvent.keyDown(document.body, { key: 'Tab' })]])('%s goes past the shadows', async (_, skip) => {
+      await toTheEnd()
+      step()
+      await answer()
+      expect(document.querySelector('.truth')).not.toBeNull()
+      skip()
+      expect(document.querySelector('.truth')).toBeNull()
+    })
   })
 
   it('are not even loaded for those who dislike movement', async () => {

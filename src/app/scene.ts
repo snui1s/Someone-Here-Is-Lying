@@ -1,11 +1,24 @@
+import type { Role } from '../engine/types.ts'
 import type { FeedItem } from './session.ts'
 
 /** What a scene shows. It holds nothing that the chat has not said, or is about to say in the very next line. */
 export type Scene =
-  /** Somebody was voted out. Whoever is left stands around the fire. */
-  | { readonly kind: 'vote'; readonly guilty: boolean; readonly votes: number; readonly living: number }
+  /** Somebody was voted out. Whoever is left stands around the fire, and with them the one a cub is about to take along. */
+  | { readonly kind: 'vote'; readonly guilty: boolean; readonly votes: number; readonly living: number; readonly dragged: boolean }
   /** The wolves went hunting. Who died, or who stood guard, is not part of the picture. */
   | { readonly kind: 'night'; readonly spared: boolean }
+  /** The game is over. All of them stand there alike, whoever won. */
+  | { readonly kind: 'end'; readonly seats: number }
+
+/** What everybody really was. Only the page that comes after the answer may hold one. */
+export interface Truth {
+  readonly kind: 'truth'
+  readonly forms: readonly Role[]
+  /** When each shadow turns, in milliseconds. */
+  readonly turns: readonly number[]
+  /** Where each shadow stands and how large it may be, in pixels. */
+  readonly seats: readonly { readonly x: number; readonly y: number; readonly size: number }[]
+}
 
 export interface Staged {
   readonly scene: Scene
@@ -21,20 +34,22 @@ export function scenesOf(feed: readonly FeedItem[], players: number): ReadonlyMa
   const scenes = new Map<number, Staged>()
   const seen = new Set<Scene['kind']>()
   let living = players
-  let fire: { readonly guilty: boolean; readonly votes: number } | null = null
+  let fire: { readonly guilty: boolean; readonly votes: number; readonly dragged: boolean } | null = null
   feed.forEach((item, index) => {
     const isNight = item.kind === 'whisper'
     const wasNight = feed[index - 1]?.kind === 'whisper'
     const scene: Scene | null =
       isNight && !wasNight && fire !== null ? { kind: 'vote', ...fire, living }
       : item.kind === 'dawn' && wasNight ? { kind: 'night', spared: item.died === null }
+      : item.kind === 'over' ? { kind: 'end', seats: players }
       : null
     if (scene) {
       scenes.set(index + 1, { scene, again: seen.has(scene.kind) })
       seen.add(scene.kind)
     }
     if (item.kind === 'dawn') fire = null
-    if (item.kind === 'vote' && item.eliminated !== null) fire = { guilty: item.guilty === true, votes: item.votes.filter((v) => v.target === item.eliminated).length }
+    if (item.kind === 'vote' && item.eliminated !== null) fire = { guilty: item.guilty === true, votes: item.votes.filter((v) => v.target === item.eliminated).length, dragged: false }
+    if (item.kind === 'drag' && fire !== null) fire = { ...fire, dragged: true }
     if ((item.kind === 'dawn' && item.died !== null) || (item.kind === 'vote' && item.eliminated !== null) || item.kind === 'drag') living--
   })
   return scenes

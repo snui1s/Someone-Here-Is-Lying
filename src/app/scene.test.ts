@@ -29,7 +29,8 @@ describe('the scenes of a game', () => {
     expect(nights(tied)).toEqual(nights(feed).filter((_, i) => i !== 1))
   })
 
-  it('counts whoever is left and the votes that were cast', () => {
+  it('counts whoever is left and the votes that were cast, and knows when a cub took somebody along', () => {
+    let dragged = 0
     for (const { feed, players, scenes } of played)
       for (const [at, { scene }] of scenes) {
         if (scene.kind !== 'vote') continue
@@ -39,9 +40,12 @@ describe('the scenes of a game', () => {
         expect(scene.living).toBe(players.length - gone)
         expect(scene.votes).toBe(vote.votes.filter(({ target }) => target === vote.eliminated).length)
         expect(scene.guilty).toBe(vote.guilty)
+        expect(scene.dragged).toBe(before.some((item) => item.kind === 'drag' && item.day === vote.day))
         // The drawing has room for nine around the fire.
-        expect(scene.living).toBeLessThanOrEqual(9)
+        expect(scene.living + (scene.dragged ? 1 : 0)).toBeLessThanOrEqual(9)
+        if (scene.dragged) dragged++
       }
+    expect(dragged).toBeGreaterThan(0)
   })
 
   it('tells of a night only whether somebody died, never who', () => {
@@ -53,6 +57,10 @@ describe('the scenes of a game', () => {
         if (item.died === null) spared++
       })
     expect(spared).toBeGreaterThan(0)
+  })
+
+  it('ends every game alike, whoever won', () => {
+    for (const { feed, players, scenes } of played) expect(scenes.get(feed.length)).toEqual({ scene: { kind: 'end', seats: players.length }, again: false })
   })
 
   it('shows each kind in full only once', () => {

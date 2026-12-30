@@ -1,6 +1,6 @@
 /*
- * The three scenes between day and night: a village burning whoever it voted out, and a night that
- * bites or closes its mouth on nothing. Drawn by hand, frame by frame, like a print that will not
+ * The big scenes: a village burning whoever it voted out, a night that bites or closes its mouth on
+ * nothing, everybody standing there when it is over, and what they really were. Drawn by hand, frame by frame, like a print that will not
  * keep still. Loaded only once a game is on, and painted ahead while people are still talking.
  */
 
@@ -273,6 +273,8 @@ const flamesOf = (ahead, wide, tall, n, seed, layers) => {
 
 /** How long the app's own sky takes to turn. It lies behind the scene, which only has to get out of its way. */
 const TURN = 2600
+/** A scene that does not end in the app's sky has gone dark by then, and is lifted off the page in this time. */
+const LIFT = 450
 /** At this share of the turn the sky hides everything below it. The same moment is written out in app.css. */
 const COVERED = 0.52
 /** Work done at one go, in milliseconds. Little enough that the chat keeps moving. */
@@ -289,8 +291,8 @@ const skyOfApp = (to) => {
  * A scene made of canvases. The first is drawn anew for every picture, whatever else is laid over it only moves.
  * `make` is a generator: it paints in helpings, and gives back what draws the scene at a moment.
  */
-function drawn(stage, w, h, scale, { to, sky: from }, make) {
-  const length = from + TURN, sky = skyOfApp(to); stage.append(sky)
+function drawn(stage, w, h, scale, { to = null, sky: from = 0, covered = from + TURN * COVERED, length = from + TURN }, make) {
+  const sky = to && skyOfApp(to); if (sky) stage.append(sky)
   const rig = add(stage, 'fill rig')
   const jobs = [], ahead = (work) => jobs.push(work)
   const place = (pic, parent = rig) => { pic.className = 'pic'; pic.style.width = `${pic.width / scale}px`; pic.style.height = `${pic.height / scale}px`; parent.append(pic); return pic }
@@ -307,11 +309,13 @@ function drawn(stage, w, h, scale, { to, sky: from }, make) {
     }
     return true
   }
-  return { length, work, draw: (t, turning) => { draw(t); for (const a of turning) a.currentTime = max(0, t - from) }, sky, covered: from + TURN * COVERED }
+  return { length, work, draw: (t, turning) => { draw(t); for (const a of turning) a.currentTime = max(0, t - from) }, sky, covered }
 }
 
-function votedOut(stage, w, h, scale, { guilty, votes, living }) {
-  const LIT = 2350, FORM = 3000, SAID = 4150, ASH = 4800, SWEEP = 5350, SKY = 5650
+function votedOut(stage, w, h, scale, { guilty, votes, living: left, dragged }) {
+  const LIT = 2350, FORM = 3000, SAID = 4150, ASH = 4800, LONGER = dragged ? 2400 : 0, SWEEP = 5350 + LONGER, SKY = 5650 + LONGER
+  // The cub does not go alone: something reaches out of the ashes, takes hold, tugs, lifts and is gone again.
+  const REACH = 5450, GRIP = 6050, LIFTED = 6750, GONE = 7250, living = left + (dragged ? 1 : 0), taken = dragged ? max(0, floor(living / 2) - 1) : -1
   return drawn(stage, w, h, scale, { to: 'night', sky: SKY }, function* ({ c, rig, node, place, ahead, put }) {
     const u = min(w, h), tall = h > w * 1.2, base = floor(h * (tall ? 0.66 : 0.78)), H = min(h * 0.43, w * 0.72), cx = floor(w / 2), mx = cx + w * (tall ? 0.2 : 0.26), my = h * (tall ? 0.17 : 0.25), mr = u * (tall ? 0.17 : 0.16)
     const sky = skyOf(w, h, [['#12060a', '#2a0a12', '#050204', '#40101a'], ['#3a0b14', '#641020', '#1a0509', '#8a1a20'], ['#7a1418', '#b3301a', '#3b0a0f', '#d8551c'], ['#a3340f', '#e07a22', '#5a130c', '#f0a43a'], ['#5a160c', '#a5360f', '#2a0805', '#d8661c']], mx, my, 11)
@@ -372,19 +376,44 @@ function votedOut(stage, w, h, scale, { guilty, votes, living }) {
         for (let q = 0; q < many * 13; q++) { const y = h * (0.75 + r() * 1.0), x = r() * W, heart = 1 - abs(y - h * 1.2) / (h * 0.55), long = h * (0.16 + r() * 0.3), wide = (W / many) * (0.35 + r() * 0.6), bend = (r() - 0.5) * wide * 2.4; g.fillStyle = r() < heart * 0.5 ? (r() < 0.35 ? '#fff4c4' : '#ffd257') : ['#dc3a10', '#ff8d1e', '#b3230f', '#f0641a'][floor(r() * 4)]; limb(g, [[x, y], [x + bend * 0.5, y - long * 0.35], [x - bend * 0.35, y - long * 0.7], [x + bend * 0.6, y - long]], wide * 0.25, 0.5, 0.08, q, wide) }
       }))
     })
+    /** Somebody by the fire. `grab` is what has hold of the one it came for. */
+    const person = (p, t, heat, grab) => {
+      const up = part(t, p.at, p.at + 480, early); if (up <= 0) return
+      const beat = sin(t * 0.0105 + p.d), wild = guilty || t < SAID ? 0.35 + 0.65 * part(t, 1500, 2100) + (guilty ? part(t, SAID, SAID + 200) * 0.7 : 0) : 0.35 * (1 - part(t, SAID, SAID + 500)), sad = guilty ? 0 : part(t, SAID + 250, SAID + 1250, soft)
+      const held = grab && p === mob[taken] ? part(t, GRIP, GRIP + 80) : 0, scared = grab ? part(t, REACH, REACH + 250) : 0
+      c.save(); c.translate(p.x, base + p.low + p.hh * 0.2 * sad + (1 - up) * p.hh * 1.2 - max(0, beat) * p.hh * 0.05 * wild * (1 - scared))
+      // Held by the head, with the rest of it kicking below
+      if (held > 0) { c.translate(grab.paw[0] - p.x, grab.paw[1] - (base + p.low) + p.hh * 0.05); c.rotate(sin(t * 0.021) * 0.16 * held + grab.swing); c.translate(0, p.hh * 0.83) }
+      c.scale(p.flip, 1); c.rotate(held > 0 ? 0 : beat * 0.03 * wild * (1 - scared) + sad * 0.12 + scared * (0.09 + sin(t * 0.05 + p.d) * 0.012))
+      const k = p.k, x = -p.ww / 2, y = -p.hh
+      if (held > 0) { c.fillStyle = INK; for (const s of [-1, 1]) { const kick = sin(t * 0.03 + s * 1.4) * 26 * k; limb(c, [[s * 26 * k, -40 * k], [s * 30 * k + kick * 0.6, 34 * k], [s * 24 * k + kick * 1.6, 96 * k], [s * 24 * k + kick * 1.6 + 26 * k, 104 * k]], 30 * k, 11 * k, 0.2, s + 3) } for (let i = 0; i < 9; i++) limb(c, [[(i - 4) * 16 * k, -8 * k], [(i - 4) * 17 * k, 10 * k], [(i - 4) * 18 * k + kickOf(t, i) * k, (22 + 22 * hash(i, 4)) * k]], 22 * k, 0.8, 0.3, i) }
+      if (heat < 1) c.drawImage(p.dim, x, y); if (heat > 0) { c.globalAlpha = heat; c.drawImage(p.lit, x, y); c.globalAlpha = 1 }
+      const shut = (1 - sad) * (hash(floor(t / 130 + p.d * 7), 3) > 0.05 ? 1 : 0.1)
+      for (const [ex, ey] of p.kind.eyes) { const a = x + ex * k, b = y + ey * k, wide = 1 + scared * 0.5; glow(c, a, b, 15 * k * wide, '#ff3b12', 0.9 * shut); c.fillStyle = '#ffd98a'; c.globalAlpha = shut; c.beginPath(); c.ellipse(a, b, 4.6 * k * wide, 2.7 * k * wide ** 2, 0.2, 0, TAU); c.fill(); c.globalAlpha = 1 }
+      if (p.torch) { const a = x + p.kind.tip[0] * k, b = y + (p.kind.tip[1] + 34) * k; glow(c, a, b - 30 * k, 150 * k, '#ff7a1e', 0.55); p.torch(c, a, b, 1 - sad * 0.8, t + p.d * 99) }
+      c.restore()
+    }
+    /** Where the arm is: out of the ashes and over, down on a head, two tugs, up, and back to where it came from. */
+    const reachFor = (t) => {
+      const p = mob[taken], head = [p.x, base + p.low - p.hh * 0.88], side = p.x < cx ? -1 : 1, root = [cx + side * H * 0.04, base + H * 0.16], top = [mix(p.x, cx, 0.7), max(h * 0.12, base - H * 0.18 - p.hh * 0.88)]
+      const out = part(t, REACH, GRIP, soft), tug = sin(clamp((t - GRIP - 60) / 420) * TAU) ** 2 * H * 0.07, up = part(t, LIFTED - 250, LIFTED + 120, early), down = part(t, LIFTED + 170, GONE, late)
+      const paw = [mix(mix(mix(cx, head[0], early(out)), top[0], up), cx, down), mix(mix(mix(base, head[1], out) - sin(out * Math.PI) * H * 0.75 - tug, top[1], up), base + H * 0.5, down)]
+      const high = clamp((root[1] - paw[1]) / H)
+      return { root, paw, elbow: [mix(root[0], paw[0], 0.3) - side * H * 0.16 * high, mix(root[1], paw[1], 0.62) - H * 0.3 * high * (1 - up * 0.6)], shut: part(t, GRIP - 90, GRIP), side, swing: -side * 0.5 * up * (1 - down) }
+    }
     const show = (t) => {
       const y = mix(h * 1.02, -fh * 1.02, part(t, SWEEP, SWEEP + 1050)), past = y < -h * 0.7, clear = part(t, SWEEP + 500, SWEEP + 1050)
       if (wall) { wall.style.display = t > SWEEP && y > -fh ? '' : 'none'; put(wall, -w * 0.12 + sin(t * 0.012) * w * 0.015, y) }
       node.style.display = past ? 'none' : ''; rig.style.background = past ? 'none' : ''; for (const film of stage.querySelectorAll('.vignette, .grain')) film.style.opacity = 1 - clear
       if (past) return
-      const heat = part(t, LIT + 150, LIT + 900, soft), blaze = part(t, LIT, LIT + 650, early) * (1 + 0.55 * part(t, ASH - 250, ASH + 350, soft)), gone = part(t, ASH, ASH + 950), seen = part(t, LIT + 250, LIT + 1000, soft)
-      const [sx, sy] = shake(t, [LIT, SAID], u * 0.03); put(rig, sx, sy, 1.05 + t * 0.000013 + part(t, SAID, SAID + 200, early) * 0.03)
+      const low = dragged ? part(t, ASH + 350, REACH + 100, soft) : 0, blaze = part(t, LIT, LIT + 650, early) * (1 + 0.55 * part(t, ASH - 250, ASH + 350, soft)) * (1 - 0.8 * low) + (dragged ? 0.7 * part(t, GONE, GONE + 90) * (1 - part(t, GONE + 90, GONE + 700)) : 0), heat = part(t, LIT + 150, LIT + 900, soft) * (1 - 0.35 * low), gone = part(t, ASH, ASH + 950), seen = part(t, LIT + 250, LIT + 1000, soft)
+      const [sx, sy] = shake(t, dragged ? [LIT, SAID, REACH, GRIP, GONE] : [LIT, SAID], u * 0.03); put(rig, sx, sy, 1.05 + t * 0.000013 + part(t, SAID, SAID + 200, early) * 0.03)
       drawSky(c, sky, w, h, t, 1 + heat); if (heat < 1) { c.globalAlpha = 1 - heat; c.fillStyle = dark; c.fillRect(0, 0, w, h); c.globalAlpha = 1 }
       const open = guilty ? seen : seen * (1 - part(t, SAID, SAID + 800, soft) * 0.6)
       glow(c, mx, my, mr * 2.4, '#c9a56a', 0.4 * (1 - seen)); glow(c, mx, my, mr * 3, '#c01418', 0.75 * seen); c.drawImage(moon(open, guilty && t > SAID + 150 ? t : 0), floor(mx - mr * 1.2), floor(my - mr * 1.2)); weep(c, mx, my, mr, t, LIT + 500, seen)
       if (heat > 0) { c.globalAlpha = heat * 0.55 * (0.85 + 0.15 * noise(t * 0.01)); c.drawImage(heatLight, 0, 0); c.globalAlpha = 1 }
       if (t >= FORM) {
-        const form = part(t, FORM, FORM + 1150), lunge = part(t, ASH + 150, ASH + 1100, late), pic = form < 1 ? gather[floor(form * 15.99)] : lunge > 0 && guilty ? lunges[floor(lunge * 5.99)] : guilty && t < SAID - 60 ? gather[15] : wait[floor(t / 130) % 5], k = (0.8 + form * 0.2 + lunge * (guilty ? 1.4 : 0.25))
+        const form = part(t, FORM, FORM + 1150) * (dragged ? 1 - part(t, ASH, ASH + 750) : 1), lunge = dragged ? 0 : part(t, ASH + 150, ASH + 1100, late), pic = form <= 0 ? null : form < 1 ? gather[floor(form * 15.99)] : lunge > 0 && guilty ? lunges[floor(lunge * 5.99)] : guilty && t < SAID - 60 ? gather[15] : wait[floor(t / 130) % 5], k = (0.8 + form * 0.2 + lunge * (guilty ? 1.4 : 0.25))
         c.globalAlpha = 1 - 0; if (pic) c.drawImage(pic, cx - (S * k) / 2, mix(y0, h * 0.45, lunge) - S * 0.43 * k, S * k, S * k); c.globalAlpha = 1
       }
       c.drawImage(front, 0, 0)
@@ -393,26 +422,46 @@ function votedOut(stage, w, h, scale, { guilty, votes, living }) {
       if (gone < 1) { f.clearRect(0, 0, figure.width, figure.height); condemned(f, figure.width / 2, H * 1.4, H, t, heat, 1) }
       if (gone === 0) c.drawImage(figure, fx, fy)
       else if (gone < 1) { const n = 48, sh = figure.height / n; for (let i = 0; i < n; i++) { const k = clamp(gone * 2.1 - (i / n) * 1.1); if (k >= 1) continue; c.globalAlpha = 1 - k; c.drawImage(figure, 0, i * sh, figure.width, sh + 1, fx + (noise(i * 0.7, t / 90) - 0.5) * H * 0.9 * k, fy + i * sh - k * H * 0.35 * hash(i, 3), figure.width, sh + 1) } c.globalAlpha = 1 }
+      const grab = dragged && t > REACH ? reachFor(t) : null
+      if (grab) { c.save(); c.beginPath(); c.rect(0, 0, w, base + H * 0.14); c.clip(); if (t < GONE + 450) furred(c, [grab.root, grab.elbow, grab.paw], H, t); if (t >= LIFTED - 250) { person(mob[taken], t, heat, grab); pawOf(c, grab, H, t) } c.restore() }
       c.drawImage(pyre, cx - floor(pyre.width / 2), floor(base - H * 0.16)); near(c, cx, base + H * 0.2, blaze, t + 300)
       c.globalAlpha = part(t, LIT, LIT + 300); if (t > LIT) c.drawImage(ash, cx - floor(ash.width / 2), floor(base + H * 0.02)); c.globalAlpha = 1
       const reach = part(t, SAID - 500, SAID + 300, soft) * (1 - part(t, ASH + 500, ASH + 900)); if (reach > 0) for (let i = 0; i < 7; i++) { const q = i % 2 ? 1 : -1, k = (i + 1) / 7, yy = base - H * (0.12 + 0.62 * k) * reach + sin(t * 0.006 + i) * H * 0.02, xx = cx + q * H * (0.42 - 0.26 * k) + cos(t * 0.005 + i) * H * 0.02, a = -Math.PI / 2 - q * (0.5 + k * 0.5); claw(c, xx, yy, H * 0.135, a, 1.05 + 0.25 * sin(t * 0.007 + i * 2), i % 3 ? '#f0641a' : '#ffb33c', i + 9) }
       for (let i = 0; i < 3; i++) { const k = part(t, LIT - 620 + i * 90, LIT + i * 90); if (k <= 0 || k >= 1) continue; const q = i === 1 ? 1 : -1, x = mix(cx + q * w * 0.46, cx + q * H * 0.12, k), y = mix(h * 0.9, base, k) - sin(k * Math.PI) * h * 0.5; glow(c, x, y, u * 0.09, '#ff7a1e', 0.6); c.save(); c.translate(x, y); c.rotate(t * 0.014 * q); c.fillStyle = INK; limb(c, [[0, 0], [0, u * 0.09], [0, u * 0.17]], u * 0.016, u * 0.012, 0.2, i); thrown(c, 0, u * 0.01, 1, t); c.restore() }
-      for (const p of mob) {
-        const up = part(t, p.at, p.at + 480, early); if (up <= 0) continue
-        const beat = sin(t * 0.0105 + p.d), wild = guilty || t < SAID ? 0.35 + 0.65 * part(t, 1500, 2100) + (guilty ? part(t, SAID, SAID + 200) * 0.7 : 0) : 0.35 * (1 - part(t, SAID, SAID + 500)), sad = guilty ? 0 : part(t, SAID + 250, SAID + 1250, soft)
-        c.save(); c.translate(p.x, base + p.low + p.hh * 0.2 * sad + (1 - up) * p.hh * 1.2 - max(0, beat) * p.hh * 0.05 * wild); c.scale(p.flip, 1); c.rotate(beat * 0.03 * wild + sad * 0.12)
-        const k = p.k, x = -p.ww / 2, y = -p.hh; if (heat < 1) c.drawImage(p.dim, x, y); if (heat > 0) { c.globalAlpha = heat; c.drawImage(p.lit, x, y); c.globalAlpha = 1 }
-        const shut = (1 - sad) * (hash(floor(t / 130 + p.d * 7), 3) > 0.05 ? 1 : 0.1)
-        for (const [ex, ey] of p.kind.eyes) { const a = x + ex * k, b = y + ey * k; glow(c, a, b, 15 * k, '#ff3b12', 0.9 * shut); c.fillStyle = '#ffd98a'; c.globalAlpha = shut; c.beginPath(); c.ellipse(a, b, 4.6 * k, 2.7 * k, 0.2, 0, TAU); c.fill(); c.globalAlpha = 1 }
-        if (p.torch) { const a = x + p.kind.tip[0] * k, b = y + (p.kind.tip[1] + 34) * k; glow(c, a, b - 30 * k, 150 * k, '#ff7a1e', 0.55); p.torch(c, a, b, 1 - sad * 0.8, t + p.d * 99) }
-        c.restore()
-      }
-      const live = heat * (1 - 0); if (live > 0) for (let i = 0; i < 80; i++) { const k = (t * 0.00042 * (0.6 + hash(i, 1)) + hash(i, 2)) % 1, x = cx + (hash(i, 3) - 0.5) * H * 1.3 * (1 + k * 1.4) + sin(k * 9 + i) * u * 0.035, y = base - k * h * (0.75 + hash(i, 5) * 0.4), r = u * (0.004 + hash(i, 4) * 0.008) * (1 - k * 0.5); c.globalAlpha = live * (1 - k); c.fillStyle = i % 3 ? '#ff7a1e' : '#ffd98a'; c.fillRect(x, y, r * 0.7, r * 1.6) } c.globalAlpha = 1
+      for (const p of mob) if (!grab || p !== mob[taken] || t < LIFTED - 250) person(p, t, heat, grab)
+      if (grab && t < LIFTED - 250) pawOf(c, grab, H, t)
+      if (dragged && t > GONE) for (let i = 0; i < 46; i++) { const k = part(t, GONE, GONE + 500 + 500 * hash(i, 61)), a = -Math.PI * (0.08 + 0.84 * hash(i, 62)), far = H * (0.4 + 1.1 * hash(i, 63)) * early(k), r = u * 0.012 * (1 - k); if (k < 1) { c.fillStyle = i % 3 ? '#ff7a1e' : '#ffd98a'; c.fillRect(cx + cos(a) * far, base + sin(a) * far + H * 0.7 * k * k, r, r * 1.8) } }
+      const live = heat; if (live > 0) for (let i = 0; i < 80; i++) { const k = (t * 0.00042 * (0.6 + hash(i, 1)) + hash(i, 2)) % 1, x = cx + (hash(i, 3) - 0.5) * H * 1.3 * (1 + k * 1.4) + sin(k * 9 + i) * u * 0.035, y = base - k * h * (0.75 + hash(i, 5) * 0.4), r = u * (0.004 + hash(i, 4) * 0.008) * (1 - k * 0.5); c.globalAlpha = live * (1 - k); c.fillStyle = i % 3 ? '#ff7a1e' : '#ffd98a'; c.fillRect(x, y, r * 0.7, r * 1.6) } c.globalAlpha = 1
       const cuts = 1 - part(t, SAID - 300, SAID - 100); if (cuts > 0) { c.globalAlpha = cuts; const gap = u * 0.032, x0 = cx - ((votes - 1) * gap) / 2, top = h * 0.08; for (let i = 0; i < votes; i++) { const k = part(t, 750 + i * 210, 830 + i * 210), five = i === 4; if (k <= 0) continue; const from = five ? [x0 - gap * 0.6, top + u * 0.075] : [x0 + (i > 4 ? i - 0.3 : i) * gap, top], to = five ? [x0 + gap * 3.6, top + u * 0.012] : [from[0] - u * 0.008, top + u * 0.09], end = [mix(from[0], to[0], k), mix(from[1], to[1], k)]; for (const [colour, wide] of [[INK, 0.026], [BLOOD, 0.015]]) { c.fillStyle = colour; limb(c, [from, [mix(from[0], end[0], 0.5) + u * 0.004, mix(from[1], end[1], 0.5)], end], u * wide, u * wide * 0.35, 0.3, i) } } c.globalAlpha = 1 }
       const veil = 1 - part(t, 0, 420, soft); if (veil > 0) { c.fillStyle = `rgb(4 1 2 / ${veil})`; c.fillRect(0, 0, w, h) }
     }
     return show
   })
+}
+
+/** Rags in the wind. */
+const kickOf = (t, i) => sin(t * 0.018 + i) * 9
+/** An arm too long for what it belongs to, and nothing on it but fur. */
+function furred(c, pts, H, t) {
+  const [a, b, d] = pts, at = (k) => [0, 1].map((i) => (1 - k) ** 2 * a[i] + 2 * k * (1 - k) * b[i] + k * k * d[i]), line = Array.from({ length: 7 }, (_, i) => at(i / 6)), beat = floor(t / 90)
+  for (const [grow, colour] of [[H * 0.022, '#a5360f'], [0, INK]]) {
+    c.fillStyle = colour; limb(c, line, H * 0.2 + grow, H * 0.12 + grow, 0.2, beat, H * 0.03)
+    for (let i = 0; i < 44; i++) { const k = (i + 0.5) / 44, [x, y] = at(k), [nx, ny] = at(min(1, k + 0.02)), way = atan2(ny - y, nx - x), s = i % 2 ? 1 : -1, wide = H * mix(0.1, 0.062, k), l = H * (0.05 + 0.06 * hash(i, 71)), px = x + cos(way + s * Math.PI / 2) * wide * 0.8, py = y + sin(way + s * Math.PI / 2) * wide * 0.8, q = way + Math.PI - s * (0.75 + 0.15 * sin(t * 0.01 + i)); limb(c, [[px, py], [px + cos(q) * l * 0.5, py + sin(q) * l * 0.5], [px + cos(q + s * 0.3) * l, py + sin(q + s * 0.3) * l]], H * 0.036 + grow, 0.6 + grow * 0.5, 0.2, i) }
+  }
+  c.lineCap = 'round'; for (let i = 0; i < 40; i++) { const [x, y] = at(hash(i, 72)), o = (hash(i, 73) - 0.5) * H * 0.11; c.strokeStyle = i % 3 ? '#3a150c' : '#7a2a10'; c.lineWidth = H * 0.005; c.beginPath(); c.moveTo(x + o, y); c.lineTo(x + o + H * 0.012, y + H * 0.04); c.stroke() }
+}
+/** Its paw, coming down on a head. `shut` closes the fingers. */
+function pawOf(c, { paw: [x, y], shut, side }, H, t) {
+  const S = H * 0.17, beat = floor(t / 90), down = Math.PI / 2
+  for (const [grow, colour] of [[H * 0.02, '#a5360f'], [0, INK]]) {
+    c.fillStyle = colour; c.beginPath(); c.ellipse(x, y - S * 0.35, S * 0.62 + grow / 2, S * 0.5 + grow / 2, 0, 0, TAU); c.fill()
+    for (let i = 0; i < 9; i++) { const a = -Math.PI * (i + 0.5) / 9; limb(c, [[x + cos(a) * S * 0.45, y - S * 0.4 + sin(a) * S * 0.35], [x + cos(a) * S * 0.7, y - S * 0.4 + sin(a) * S * 0.62], [x + cos(a + 0.2) * S * 0.95, y - S * 0.4 + sin(a + 0.2) * S * 0.8]], S * 0.2 + grow, 0.6 + grow * 0.5, 0.2, i) }
+    for (let f = 0; f < 5; f++) {
+      const q = (f - 2) / 2, a = down - q * mix(1.25, 0.72, shut) - side * 0.1, l = S * (1.15 - abs(q) * 0.2), from = [x + q * S * 0.5, y - S * 0.2], knee = [from[0] + cos(a) * l * 0.55 + q * S * 0.14, from[1] + sin(a) * l * 0.5], tip = [knee[0] + cos(a) * l * 0.5 - q * S * 0.75 * shut, knee[1] + sin(a) * l * 0.55]
+      c.fillStyle = colour; limb(c, [from, knee, tip], S * 0.3 + grow, S * 0.2 + grow, 0.18, beat + f)
+      if (!grow) { c.fillStyle = BONE; limb(c, [[tip[0], tip[1] - S * 0.05], [tip[0] - q * S * 0.08, tip[1] + S * 0.2], [tip[0] - q * S * 0.3, tip[1] + S * 0.42]], S * 0.13, 0.5, 0.1, f) }
+    }
+  }
 }
 
 /* 2. The night: the dark itself has a mouth. Until it closes, nobody can tell whether it will get its teeth into anyone. */
@@ -533,32 +582,129 @@ function hunted(stage, w, h, scale, { spared: isSpared }) {
   })
 }
 
+/* 3. It is over. Everybody who ever sat in the group stands there, all with the same eyes, and nothing in it depends on who won. */
+function gathered(stage, w, h, scale, { seats }) {
+  const DIES = 2000, OPEN = 2500, TILT = 3150, SHUT = 4900, DARK = 5150
+  return drawn(stage, w, h, scale, { covered: DARK, length: DARK + LIFT }, function* ({ c, rig, put, ahead }) {
+    const u = min(w, h), tall = h > w * 1.2, cx = floor(w / 2), mr = u * (tall ? 0.36 : 0.33), mx = cx, my = h * (tall ? 0.36 : 0.4), base = h * (tall ? 0.7 : 0.74)
+    const sky = skyOf(w, h, [['#0a0508', '#1a0a10', '#030204', '#2a1016'], ['#1a0a10', '#34121a', '#08040a', '#4a1a1c'], ['#34121a', '#5a1c1a', '#14070c', '#7a2a1a'], ['#4a160f', '#7a2a14', '#1c0808', '#a3401c']], mx, my, 53)
+    yield
+    const moon = moonOf(mr, ['#eadfc4', '#c9ab7c', '#6b3a28'])
+    yield
+    const front = paper(w, h, (g) => {
+      const r = dice(23), line = (x) => base + h * 0.02 * sin((x / w) * 7) + h * 0.03 * abs(x / w - 0.5)
+      const trees = [treeOf(w * 0.36, h * 0.9, 1, 45), treeOf(w * 0.36, h * 0.9, -1, 71)]; g.drawImage(trees[0], -w * 0.03, h - trees[0].height); g.drawImage(trees[1], w * 1.03 - trees[1].width, h - trees[1].height)
+      const pts = [[0, h]]; for (let i = 0; i <= 40; i++) pts.push([(i / 40) * w, line((i / 40) * w) + (r() - 0.5) * u * 0.012]); pts.push([w, h]); g.fillStyle = INK; poly(g, pts); g.fill(); g.save(); g.clip(); g.lineCap = 'round'
+      for (let i = 0; i < 1100; i++) { const x = r() * w, y = base + r() * (h - base); g.strokeStyle = r() < 0.3 ? '#54190f' : '#240c0c'; g.lineWidth = 0.7 + r() * 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 14, y - 5 + r() * 6, x + 20 + r() * 40, y + (r() - 0.4) * 9); g.stroke() } g.restore()
+    })
+    yield
+    const flames = flamesOf(ahead, u * 0.34, u * 0.42, 11, 6, FIRE.slice(0, 5)), rows = tall ? 2 : 1, per = Math.ceil(seats / rows), people = []
+    for (let i = 0; i < seats; i++) {
+      const row = floor(i / per), inRow = row === rows - 1 ? seats - per * row : per, kind = mobOf([0, 1, 4, 3, 6, 2, 5, 11, 9, 7][i % 10]), hh = floor(h * (tall ? 0.38 : 0.6) * (0.94 + hash(i, 5) * 0.12)), ww = floor((hh * 230) / 620), k = hh / 620
+      people.push({ x: ((i % per) + 0.5) / inRow * w * 0.88 + w * 0.06, low: h * (tall ? (row ? 0.32 : 0.14) : 0.3) + (i % 2 ? h * 0.02 : 0), hh, ww, k, kind, row, at: 350 + (i % per) * 120 + row * 260, flip: (i % per) + 0.5 > inRow / 2 ? -1 : 1, d: hash(i, 14) * 9, body: paper(ww, hh, (g) => { g.globalAlpha = 0.6; g.drawImage(kind.rim, ww * 0.016, -hh * 0.005, ww, hh); g.globalAlpha = 1; g.drawImage(kind.shape, 0, 0, ww, hh) }) })
+      yield
+    }
+    return (t) => {
+      const [sx, sy] = shake(t, [OPEN], u * 0.018); put(rig, sx, sy, 1.02 + t * 0.000012)
+      const embers = part(t, DIES, DIES + 600, soft), night = part(t, DIES, OPEN, soft) * 0.55 + part(t, TILT + 700, SHUT - 200, soft) * 0.45, fireUp = 0.85 * (1 - embers) + 0.12
+      drawSky(c, sky, w, h, t, 0.8); glow(c, mx, my, mr * 1.9, '#c9764a', 0.5); c.drawImage(moon, floor(mx - moon.width / 2), floor(my - moon.height / 2)); c.drawImage(front, 0, 0)
+      glow(c, cx, base, u * 0.75, '#ff5a14', 0.75 * fireUp * (0.85 + 0.15 * noise(t * 0.01))); flames(c, cx, base + u * 0.05, fireUp, t, 0.6 + 0.4 * fireUp)
+      for (let i = 0; i < 40; i++) { const k = (t * 0.0003 * (0.6 + hash(i, 1)) + hash(i, 2)) % 1, r = u * 0.006 * (1 - k); c.globalAlpha = (1 - k) * (1 - night); c.fillStyle = i % 3 ? '#ff7a1e' : '#ffd98a'; c.fillRect(cx + (hash(i, 3) - 0.5) * u * 0.5 * (1 + k) + sin(k * 8 + i) * u * 0.03, base - k * h * 0.6, r, r * 1.6) } c.globalAlpha = 1
+      // The light goes, and what is left of them is the eyes.
+      const place = (p) => { const up = part(t, p.at, p.at + 700, soft), tilt = part(t, TILT, TILT + 550, soft) * 0.13; c.translate(p.x, base + p.low + (1 - up) * p.hh * 1.1 + sin(t * 0.0016 + p.d) * p.hh * 0.004); c.rotate(tilt); c.scale(p.flip, 1) }
+      for (const row of [0, 1]) {
+        for (const p of people) if (p.row === row) { c.save(); place(p); c.drawImage(p.body, -p.ww / 2, -p.hh); c.restore() }
+        if (row === 0 && rows > 1) { c.globalAlpha = 0.35; c.fillStyle = INK; c.fillRect(0, 0, w, h); c.globalAlpha = 1 }
+      }
+      if (night > 0) { c.globalAlpha = night; c.fillStyle = INK; c.fillRect(0, 0, w, h); c.globalAlpha = 1 }
+      const blink = 1 - part(t, 4050, 4110) * (1 - part(t, 4150, 4230)), open = part(t, OPEN, OPEN + 90) * blink * (1 - part(t, SHUT, SHUT + 90))
+      if (open > 0) for (const p of people) { c.save(); place(p); for (const [ex, ey] of p.kind.eyes) { const a = -p.ww / 2 + ex * p.k, b = -p.hh + ey * p.k; glow(c, a, b, 30 * p.k, '#ff3b12', 0.95 * open); c.fillStyle = '#ffd98a'; c.beginPath(); c.ellipse(a, b, 6.4 * p.k, 4.4 * p.k * open, 0, 0, TAU); c.fill() } c.restore() }
+      const veil = max(1 - part(t, 0, 420, soft), part(t, SHUT + 60, DARK)); if (veil > 0) { c.globalAlpha = veil; c.fillStyle = INK; c.fillRect(0, 0, w, h); c.globalAlpha = 1 }
+    }
+  })
+}
+
+/* 4. What they were. Each shadow is one line from the left foot to the right one, so that any of them can turn into any other. */
+const both = (half) => [...half, ...half.slice(0, -1).reverse().map(([x, y]) => [-x, y])]
+const FORMS = {
+  villager: both([[-0.62, 0], [-0.6, 0.35], [-0.44, 0.56], [-0.16, 0.66], [-0.14, 0.78], [-0.28, 0.95], [-0.31, 1.2], [-0.2, 1.42], [0, 1.5]]),
+  wolf: both([[-0.8, 0], [-0.78, 0.55], [-0.95, 0.85], [-1.02, 1.3], [-1.12, 1.62], [-0.97, 1.45], [-0.95, 1.8], [-0.86, 1.46], [-0.76, 1.72], [-0.76, 1.36], [-0.72, 1.02], [-0.55, 1.12], [-0.4, 1.22], [-0.5, 1.5], [-0.62, 1.58], [-0.5, 1.72], [-0.52, 1.95], [-0.6, 2.42], [-0.3, 2.08], [-0.12, 2.16], [0, 2.08]]),
+  cub: both([[-0.55, 0], [-0.52, 0.35], [-0.38, 0.6], [-0.24, 0.68], [-0.46, 0.8], [-0.56, 0.86], [-0.44, 0.98], [-0.46, 1.18], [-0.72, 1.72], [-0.28, 1.36], [-0.12, 1.42], [0, 1.36]]),
+  seer: both([[-0.92, 0], [-0.72, 0.3], [-0.6, 0.72], [-0.5, 0.95], [-0.42, 1.3], [-0.32, 1.62], [-0.12, 1.9], [0, 2.12]]),
+  bodyguard: both([[-0.9, 0], [-0.92, 0.5], [-0.95, 0.95], [-0.8, 1.12], [-0.42, 1.14], [-0.22, 1.16], [-0.36, 1.26], [-0.38, 1.55], [-0.3, 1.78], [-0.1, 1.86], [-0.07, 2.12], [0, 2.18]]),
+  jester: both([[-0.6, 0], [-0.7, 0.3], [-0.42, 0.55], [-0.58, 0.68], [-0.16, 0.7], [-0.15, 0.78], [-0.3, 0.94], [-0.32, 1.2], [-0.52, 1.42], [-0.86, 1.26], [-0.98, 1.08], [-0.94, 1.5], [-0.62, 1.82], [-0.24, 1.62], [-0.08, 1.9], [0, 2.2]]),
+}
+/** The same number of points on every outline, evenly spaced along it. */
+const evenly = (pts, n = 150) => {
+  const far = [0]; for (let i = 1; i < pts.length; i++) far.push(far[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  let at = 0; return Array.from({ length: n }, (_, i) => { const want = (i / (n - 1)) * far.at(-1); while (at < pts.length - 2 && far[at + 1] < want) at++; const k = clamp((want - far[at]) / (far[at + 1] - far[at])); return [mix(pts[at][0], pts[at + 1][0], k), mix(pts[at][1], pts[at + 1][1], k)] })
+}
+/** The light behind each of them, once it is known what they are. */
+const LIGHT = { wolf: '#e01a18', cub: '#d8451c', seer: '#8f7ae0', bodyguard: '#3d9ac0', jester: '#e08a1c', villager: '#a5602a' }
+function unmasked(stage, w, h, scale, { forms, turns, seats }) {
+  const last = max(...turns), DARK = last + 2100
+  return drawn(stage, w, h, scale, { covered: DARK, length: DARK + LIFT }, function* ({ c, rig, put }) {
+    const u = min(w, h), outlines = Object.fromEntries(Object.entries(FORMS).map(([form, pts]) => [form, evenly(pts)]))
+    const wall = paper(w, h, (g) => {
+      const r = dice(91); g.fillStyle = '#1c0a0c'; g.fillRect(0, 0, w, h); g.lineCap = 'round'
+      const board = max(40, u * 0.11); for (let i = 0; i * board < w; i++) { g.fillStyle = ['#2a0f0f', '#240c0e', '#301210'][floor(r() * 3)]; g.fillRect(i * board + 1.5, 0, board - 3, h) }
+      for (let i = 0; i < 2600; i++) { const x = r() * w, y = r() * h, l = u * (0.03 + r() * 0.12); g.strokeStyle = ['#120506', '#4a1c14', '#3a1510', '#5a2618'][floor(r() * 4)]; g.globalAlpha = 0.7; g.lineWidth = 0.6 + r() * 1.8; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (r() - 0.5) * 5, y + l / 2, x + (r() - 0.5) * 3, y + l); g.stroke() }
+    })
+    yield
+    const people = seats.map((seat, i) => ({ x: seat.x * scale, y: seat.y * scale, s: seat.size * scale, form: forms[i], at: turns[i], d: hash(i, 14) * 9 }))
+    /** What is only there once it has turned: eyes, teeth, a shield. Drawn in units of the shadow, upwards. */
+    const marks = { villager: () => {}, wolf: (p, a) => fangs(p, a, 1.72, 1), cub: (p, a) => fangs(p, a, 1.06, 0.8),
+      seer: (p, a, t) => { const at = [p.x, p.y - 1.22 * p.s]; c.globalAlpha = a; c.lineCap = 'round'; for (let i = 0; i < 18; i++) { const b = (i / 18) * TAU + t * 0.0003, k = i % 2 ? 0.92 : 0.7; c.strokeStyle = i % 2 ? '#f4e7b8' : '#a99aea'; c.lineWidth = p.s * 0.024; c.beginPath(); c.moveTo(at[0] + cos(b) * p.s * 0.46, at[1] + sin(b) * p.s * 0.34); c.lineTo(at[0] + cos(b) * p.s * k * a, at[1] + sin(b) * p.s * k * 0.8 * a); c.stroke() } eye(c, ...at, p.s * 0.36, a, at[0] + sin(t * 0.002) * p.s, at[1] + p.s * 2, '#f4e7b8') },
+      bodyguard: (p, a) => { const X = (x) => p.x + x * p.s, Y = (y) => p.y - y * p.s; c.globalAlpha = a; c.fillStyle = '#9fc9d6'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(X(s * 0.14), Y(1.5), p.s * 0.075, p.s * 0.03, 0, 0, TAU); c.fill() } c.strokeStyle = '#9fc9d6'; c.lineWidth = p.s * 0.04; c.lineJoin = 'round'; poly(c, [[X(-0.4), Y(1.0)], [X(0), Y(1.08)], [X(0.4), Y(1.0)], [X(0.37), Y(0.5)], [X(0), Y(0.12)], [X(-0.37), Y(0.5)]]); c.stroke(); c.beginPath(); c.moveTo(X(0), Y(0.98)); c.lineTo(X(0), Y(0.26)); c.moveTo(X(-0.28), Y(0.72)); c.lineTo(X(0.28), Y(0.72)); c.stroke() },
+      jester: (p, a) => { const X = (x) => p.x + x * p.s, Y = (y) => p.y - y * p.s; c.globalAlpha = a; c.fillStyle = '#ffd257'; for (const [x, y] of [[-0.97, 1.06], [0.97, 1.06], [0, 2.22]]) { glow(c, X(x), Y(y), p.s * 0.24, '#ffb52e', 0.6 * a); c.beginPath(); c.arc(X(x), Y(y), p.s * 0.09, 0, TAU); c.fill() } for (const s of [-1, 1]) { poly(c, [[X(s * 0.05), Y(1.12)], [X(s * 0.13), Y(1.24)], [X(s * 0.22), Y(1.12)], [X(s * 0.13), Y(1.07)]]); c.fill() } c.strokeStyle = '#ffd257'; c.lineWidth = p.s * 0.035; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(-0.2), Y(1)); c.quadraticCurveTo(X(0), Y(0.76), X(0.2), Y(1)); c.stroke() } }
+    const fangs = (p, a, y, k) => { const X = (x) => p.x + x * p.s * k, Y = (d) => p.y - (y + d * k) * p.s; c.globalAlpha = a; for (const s of [-1, 1]) { glow(c, X(s * 0.22), Y(0.03), p.s * 0.3 * k, '#ff3a14', 0.9 * a); c.fillStyle = '#ffd35a'; poly(c, [[X(s * 0.38), Y(0.13)], [X(s * 0.1), Y(0)], [X(s * 0.17), Y(-0.05)], [X(s * 0.3), Y(-0.02)]]); c.fill() } c.fillStyle = '#7d0f14'; poly(c, [[X(-0.27), Y(-0.17)], [X(0), Y(-0.23)], [X(0.27), Y(-0.17)], [X(0.17), Y(-0.44)], [X(0), Y(-0.5)], [X(-0.17), Y(-0.44)]]); c.fill(); c.fillStyle = BONE; for (const [x, l] of [[-0.19, 0.17], [-0.07, 0.09], [0.07, 0.09], [0.19, 0.17]]) { poly(c, [[X(x - 0.05), Y(-0.19)], [X(x + 0.05), Y(-0.19)], [X(x), Y(-0.19 - l)]]); c.fill() } }
+    return (t) => {
+      const beat = floor(t / 95), [sx, sy] = shake(t, people.filter((p) => p.form === 'wolf').map((p) => p.at + 260), u * 0.02); put(rig, sx, sy, 1.01)
+      c.drawImage(wall, 0, 0)
+      for (const p of people) { const on = part(t, 150 + p.d * 30, 600 + p.d * 30, soft), k = part(t, p.at, p.at + 420, soft), flicker = 0.8 + 0.2 * noise(t * 0.009 + p.d * 7), y = p.y - p.s * 1.0; glow(c, p.x, y, p.s * 2.3, LIGHT.villager, on * flicker * (1 - k * 0.8)); if (k > 0) glow(c, p.x, y, p.s * (2.3 + (p.form === 'villager' ? 0 : 0.7 * sin(min(1, part(t, p.at, p.at + 700)) * Math.PI))), LIGHT[p.form], k * flicker * (p.form === 'villager' ? 0.7 : 1)) }
+      for (const p of people) {
+        const on = part(t, 200 + p.d * 30, 650 + p.d * 30, soft); if (on <= 0) continue
+        // It swells before it settles, and never holds quite still
+        const raw = part(t, p.at, p.at + 520), k = p.form === 'villager' ? 0 : soft(raw), swell = 1 + sin(raw * Math.PI) * (p.form === 'villager' ? 0.05 : 0.16), sway = sin(t * 0.0021 + p.d) * 0.03, from = outlines.villager, to = outlines[p.form]
+        c.globalAlpha = on * 0.94; c.fillStyle = '#080204'
+        poly(c, from.map(([x, y], i) => { const rough = 1 + (hash(i, beat + 9) - 0.5) * (0.035 + 0.12 * sin(raw * Math.PI)), X = mix(x, to[i][0], k) * rough, Y = mix(y, to[i][1], k); return [p.x + (X + sway * Y) * p.s * swell, p.y - Y * p.s * swell] })); c.fill()
+        const shown = part(t, p.at + 300, p.at + 560, early); if (shown > 0) marks[p.form](p, shown, t)
+        c.globalAlpha = 1
+      }
+      const veil = 1 - part(t, 0, 350, soft); if (veil > 0) { c.globalAlpha = veil; c.fillStyle = INK; c.fillRect(0, 0, w, h); c.globalAlpha = 1 }
+    }
+  })
+}
+
+const SCENES = { vote: votedOut, night: hunted, end: gathered, truth: unmasked }
 /** The start of a scene that has been seen before is left out: the torches fly at once, and the eyes are open already. */
 const CUT = { vote: 1700, night: 1500 }
 /** Canvases this wide are sharp enough for a picture that never rests, and small enough for a phone. */
 const WIDEST = 960
 
 /** Paints a scene for a space of `width` by `height`, bit by bit. It can be played once it is ready. */
-export function paint(scene, width, height) {
-  const stage = document.createElement('div'); stage.className = 'stage'
+export function paint(scene, width, height, onReady = () => {}) {
+  const stage = document.createElement('div'); stage.className = 'stage'; stage.style.height = `${height}px`
   const scale = min(devicePixelRatio, 1.5, WIDEST / max(width, height))
-  const made = (scene.kind === 'vote' ? votedOut : hunted)(stage, floor(width * scale), floor(height * scale), scale, scene)
+  const made = SCENES[scene.kind](stage, floor(width * scale), floor(height * scale), scale, scene)
   const own = []
   let isReady = false, later = 0, frame = 0
-  const go = () => { pictures = own; if (made.work()) later = setTimeout(go, 16); else isReady = true }
+  const go = () => { pictures = own; if (made.work()) later = setTimeout(go, 16); else { isReady = true; onReady() } }
   later = setTimeout(go, 16)
   const stop = () => { cancelAnimationFrame(frame); stage.remove() }
   return {
     width, height,
     get isReady() { return isReady },
-    play(host, { again, rate, onCovered, onEnd }) {
+    play(host, { again, rate, onCovered, onEnd, onTurn }) {
       host.append(stage)
-      const turning = made.sky.getAnimations({ subtree: true }); turning.forEach((a) => a.pause())
-      let t = again ? CUT[scene.kind] : 0, last = null, isCovered = false
+      const turning = (made.sky?.getAnimations({ subtree: true }) ?? []); turning.forEach((a) => a.pause())
+      let t = again ? CUT[scene.kind] : 0, last = null, isCovered = false, turned = 0
+      const turns = [...(scene.turns ?? [])].sort((a, b) => a - b)
       const next = (now) => {
         // A page that was away, or a slow device, goes on where it was.
         t += last === null ? 0 : min(now - last, 100) * rate; last = now
         made.draw(min(t, made.length - 1), turning)
+        while (turned < turns.length && t >= turns[turned]) onTurn(++turned)
         if (!isCovered && t >= made.covered) { isCovered = true; onCovered() }
         if (t >= made.length) onEnd(); else frame = requestAnimationFrame(next)
       }

@@ -1,4 +1,4 @@
-import type { Scene } from './scene.ts'
+import type { Scene, Truth } from './scene.ts'
 
 export interface Play {
   /** One of its kind was shown earlier in the game, so this one starts later. */
@@ -8,6 +8,8 @@ export interface Play {
   /** Nothing below can be seen now. */
   readonly onCovered: () => void
   readonly onEnd: () => void
+  /** One more shadow has turned, so many in all. */
+  readonly onTurn?: (turned: number) => void
 }
 
 export interface Painted {
@@ -21,4 +23,5 @@ export interface Painted {
   release(): void
 }
 
-export function paint(scene: Scene, width: number, height: number): Painted
+/** Paints a scene bit by bit. It can be played once it is ready. */
+export function paint(scene: Scene | Truth, width: number, height: number, onReady?: () => void): Painted

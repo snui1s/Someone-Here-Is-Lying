@@ -371,6 +371,25 @@ body:has(.watch[data-night]) { background: var(--night); }
 .scene .grain { position: absolute; inset: -12rem; background: url('./grain.png'); animation: grain var(--motion-grain) steps(1) infinite; }
 @keyframes grain { 0% { transform: translate(0, 0); } 13% { transform: translate(5rem, -3rem); } 25% { transform: translate(-7rem, 6rem); } 38% { transform: translate(9rem, 4rem); } 50% { transform: translate(-3rem, -8rem); } 63% { transform: translate(7rem, 9rem); } 75% { transform: translate(-9rem, -2rem); } 88% { transform: translate(2rem, 7rem); } }
 
+/* The answer, played over the page that has it in writing. The shadows are drawn by scenes.js, on top of each face. */
+.truth { position: fixed; inset: 0; z-index: 3; overflow: clip; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left)); background: var(--soot); color: var(--night-ink); cursor: pointer; user-select: none; touch-action: manipulation; transition: opacity var(--motion-open) var(--ease-in-out); }
+.truth .scene { grid-area: auto; position: absolute; inset: 0; z-index: -1; }
+:is(.scene, .truth)[data-lifting] { opacity: 0; transition: opacity var(--motion-open) var(--ease-in-out); }
+.truth .scene[data-lifting] { opacity: 1; }
+.truth-score { min-height: 1.35em; text-align: center; color: var(--sun); font-size: clamp(3rem, 12cqmin, 5.5rem); font-weight: 700; line-height: 1.35; }
+.truth-score span { display: inline-block; animation: tally var(--motion-open) var(--ease-out); }
+@keyframes tally { from { scale: 1.35; } }
+.truth ol { --in-row: var(--half); display: flex; flex-wrap: wrap; justify-content: center; width: min(100%, 72rem); margin-inline: auto; padding: 0; list-style: none; }
+.truth li { flex: none; width: calc(100% / var(--in-row)); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; line-height: 1.45; text-align: center; }
+.truth .avatar { width: clamp(2.5rem, 10cqmin, 4.5rem); border: 2px solid var(--soot); border-radius: 50%; }
+.truth li > span:last-child { padding: 0 0.5rem; border-radius: var(--radius-pill); background: var(--soot); font-size: 0.875rem; font-weight: 500; white-space: nowrap; opacity: 0; translate: 0 0.375rem; transition: opacity var(--motion-enter) var(--ease-out), translate var(--motion-enter) var(--ease-out); }
+.truth li[data-known] > span:last-child { opacity: 1; translate: none; }
+.truth li[data-right='true'] > span:last-child { color: var(--sun); }
+.truth li[data-right='true'] > span:last-child::before { content: '✓ '; }
+/* Upright, a phone has room for more rows but not for five in one. Lying down it has room for one row only. */
+@media (max-width: 40rem) { .truth ol { --in-row: 4; } }
+@media (max-height: 30rem) { .truth ol { --in-row: calc(var(--half) * 2); } }
+
 /* Between day and night. Everything here happens within --turn, and Watch.tsx changes the chat halfway through, while nothing of it can be seen. */
 .sky { grid-area: 1 / 1 / -1 / -1; z-index: 2; position: relative; overflow: clip; pointer-events: none; }
 .sky :is(.glow, .stars, .dawn, .halo) { position: absolute; inset: 0; }
