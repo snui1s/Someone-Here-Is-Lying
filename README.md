@@ -1,8 +1,8 @@
-# Someone Here Is Lying _(find_the_wolf_among_ai)_
+# Someone Here Is Lying _(Someone-Here-Is-Lying)_
 
 ![The game screen: a group chat as the votes are announced](docs/assets/banner.png)
 
-[![CI](https://github.com/snui1s/find_the_wolf_among_ai/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/snui1s/find_the_wolf_among_ai/actions/workflows/ci.yml)
+[![CI](https://github.com/snui1s/Someone-Here-Is-Lying/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/snui1s/Someone-Here-Is-Lying/actions/workflows/ci.yml)
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 
 8–10 characters play werewolf in a group chat, and someone is lying. Watch, then guess every role.
@@ -113,7 +113,7 @@ The solver learns from simulated games. Whenever you change how the characters b
 
 ## Contributing
 
-Have a question, or found a strange game? Open an [issue](https://github.com/snui1s/find_the_wolf_among_ai/issues) with the game code and the level. PRs are accepted.
+Have a question, or found a strange game? Open an [issue](https://github.com/snui1s/Someone-Here-Is-Lying/issues) with the game code and the level. PRs are accepted.
 
 Before you open a PR:
 
