@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run",
+    "test:quick": "vitest run src/engine src/brain src/solver src/app src/speech/wording.test.ts --exclude src/app/App.test.tsx --exclude src/app/session.test.ts",
     "typecheck": "tsc --noEmit",
     "fit": "node scripts/fit-solver.ts",
     "report": "node scripts/report.ts",

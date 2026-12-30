@@ -1,3 +1,4 @@
+import { isMild } from '../brain/facts.ts'
 import type { PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
 
 /** How one player has treated another out loud. Worked out from public events alone, never from thoughts or roles. */
@@ -26,12 +27,13 @@ type Shift = readonly [to: PlayerId, kind: 'doubt' | 'trust', amount: number]
 function shiftsOf(intent: SpeechIntent): readonly Shift[] {
   switch (intent.type) {
     case 'accuse':
-      return [[intent.target, 'doubt', intent.reason.kind === 'gut' ? 0.7 : 1]]
+      return [[intent.target, 'doubt', intent.reason.kind === 'gut' ? 0.7 : intent.reason.kind === 'chose' ? 0.4 : 1]]
     case 'question':
-      return [[intent.target, 'doubt', intent.reason.kind === 'gut' || intent.reason.kind === 'friend' ? 0.15 : 0.5]]
+      return [[intent.target, 'doubt', isMild(intent) ? 0.15 : 0.5]]
     case 'press':
     case 'dispute':
     case 'float':
+    case 'bequeath':
       return [[intent.target, 'doubt', 0.7]]
     case 'contest':
     case 'snap':
@@ -47,6 +49,8 @@ function shiftsOf(intent: SpeechIntent): readonly Shift[] {
       return [[intent.target, intent.isWolf ? 'doubt' : 'trust', intent.isWolf ? 2.4 : 1.4], ...(intent.rival === undefined ? [] : [[intent.rival, 'doubt', 1] as const])]
     case 'claim_guard':
       return [[intent.target, 'trust', 1]]
+    case 'set_right':
+      return [[intent.real, 'trust', 1], [intent.said, 'trust', -1]]
     case 'defend':
       return [[intent.target, 'trust', 1.2]]
     case 'credit':

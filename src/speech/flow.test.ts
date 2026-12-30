@@ -173,7 +173,7 @@ describe('two players on one role', () => {
   const claims: Parameters<typeof exchange>[1] = [[FIRST, { type: 'introduce', role: 'seer' }], [LATER, { type: 'contest', target: FIRST, role: 'seer' }]]
   const against = (target: number): Reason => ({ kind: 'same_role', role: 'seer', with: target === FIRST ? LATER : FIRST })
   /** Says that someone took the role from another, or came after them. */
-  const COPIED = /ซ้ำกับ|ตาม(ขุนเขา|ฟ้าใส|ผม|เรา)|เพิ่งมา|แล้ว.*จะเป็นได้|ขโมย|เอาบท|มาทีหลัง|ก็เป็นด้วย|ปล่อยให้.*พูดก่อน/
+  const COPIED = /ซ้ำกับ|ตาม(กวิน|ฟ้าใส|ผม|เรา)|เพิ่งมา|แล้ว.*จะเป็นได้|ขโมย|เอาบท|มาทีหลัง|ก็เป็นด้วย|ปล่อยให้.*พูดก่อน/
   const lastOf = (...turns: Parameters<typeof exchange>[1]) => many([...claims, ...turns], 1).map((lines) => lines.at(-1)!)
   const charges = (target: number): (readonly [string, Parameters<typeof exchange>[1]])[] => [
     ['accuse', [[WATCHER, { type: 'accuse', target, reason: against(target) }]]],
@@ -349,7 +349,7 @@ describe('leaving one subject for another', () => {
       [{ type: 'claim_role', role: 'bodyguard' }, say.REMARK_ON.role], [{ type: 'claim_result', night: 2, target: 3, isWolf: true }, say.REMARK_ON.result], [{ type: 'warn', target: 3 }, say.REMARK_ON.warning],
     ]
     for (const [intent, comments] of cases) {
-      const lines = starts([[6, intent], [8, { type: 'remark' }]])
+      const lines = Array.from({ length: 1000 }, (_, i) => exchange(i, [[6, intent], [8, { type: 'remark' }]], 2, 0.5).at(-1)!)
       expect(lines.filter((line) => holds(line, [...comments, ...EVENINGS.earnest.comment])).length / lines.length, `${intent.type}: ${lines[0]}`).toBeGreaterThan(0.6)
       for (const line of lines) expect(opensWith(line, BRIDGES), line).toBe(false)
     }
@@ -624,6 +624,8 @@ describe('across a whole game', () => {
         if (raised < 0) return
         const answered = all.slice(raised, i).some((x, k) => {
           if (x.speaker !== target || x.intent.type !== 'deny' || x.intent.accuser === null || vague(g.lines[raised + k]!.text, target)) return false
+          // Whoever has owned up to being the cub waves everything else away with that.
+          if (reason.kind !== 'claimed_cub' && holds(g.lines[raised + k]!.text, [...say.ANSWER.claimed_cub, ...say.CUB_STANDS])) return false
           // "You accused me" is a matter between two people. An answer to someone else's leaves it open.
           if (/_me$/.test(reason.kind) && x.intent.accuser !== s.speaker && !x.intent.also?.includes(s.speaker)) return false
           const asked = all.slice(0, raised + k).findLast((y) => y.speaker === (x.intent as { accuser: number }).accuser && attackedBy(y.intent) === target)
@@ -696,7 +698,7 @@ describe('across a whole game', () => {
         if (intent.type !== 'accuse' || intent.answers === undefined) return
         seen++
         const [{ text }, asker] = [g.lines[i]!, intent.answers]
-        const asked = all.slice(0, i).some((s) => s.day === day && s.speaker === asker && s.intent.type === 'question' && s.intent.target === speaker && (s.intent.reason.kind === 'gut' || s.intent.reason.kind === 'withheld'))
+        const asked = all.slice(0, i).some((s) => s.day === day && s.speaker === asker && s.intent.type === 'question' && s.intent.target === speaker && (s.intent.reason.kind === 'gut' || s.intent.reason.kind === 'withheld' || s.intent.reason.kind === 'choose' || s.intent.reason.kind === 'sounding' || (s.intent.reason.kind === 'meant_you' && s.intent.reason.about === intent.target)))
         expect(asked, text).toBe(true)
         const T = callsThem(speaker, intent.target, NAMES[intent.target]!)
         expect(text, text).toContain(T)

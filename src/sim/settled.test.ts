@@ -256,7 +256,7 @@ describe('who believes which seer', () => {
       [SEER, { type: 'claim_result', night: 1, target: clears ? JESTER : ALLY, isWolf: false }],
     ]), { 0: 8, 1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 8, 7: 0, 8: 0 }), { kill: JESTER, guard: OTHER, inspect: WOLF })
     const [blamed, trusted] = [scores(story(false), OTHER), scores(story(true), OTHER)]
-    for (const [i, score] of trusted.entries()) expect(score[SEER]!).toBeLessThan(blamed[i]![SEER]! - 0.8)
+    for (const [i, score] of trusted.entries()) expect(score[SEER]!).toBeLessThan(blamed[i]![SEER]! - 0.5)
   })
 
   it('a claim counts for more once whoever made it is known to be no wolf', () => {

@@ -71,6 +71,16 @@ describe('what people remember about themselves', () => {
     }
   })
 
+  it.each(LEVELS)('a death is not held against someone whom the dead had cleared since, in %s', (level) => {
+    for (const { s, past } of lines(level)) {
+      const reason = 'reason' in s.intent ? s.intent.reason : null
+      if (reason?.kind !== 'victim_suspected' || !('target' in s.intent)) continue
+      const { target } = s.intent
+      const last = past.findLast((e) => e.speaker === reason.victim && ((e.intent.type === 'accuse' && e.intent.target === target) || (e.intent.type === 'claim_result' && e.intent.target === target)))
+      expect(last?.intent.type === 'claim_result' && !last.intent.isWolf, JSON.stringify(s)).toBe(false)
+    }
+  })
+
   it.each(LEVELS)('nobody rests their innocence on a rival or on a seer they called a fake, in %s', (level) => {
     for (const { s, past } of lines(level)) {
       if (s.intent.type !== 'deny' || s.intent.clearedBy === undefined) continue
@@ -120,7 +130,8 @@ describe('a stand taken today', () => {
     for (const { s, today } of lines(level)) {
       if (s.day === 0 || s.intent.type !== 'question' || s.intent.reason.kind !== 'gut') continue
       const { target } = s.intent
-      expect(today.some((e) => e.speaker === target && e.intent.type === 'accuse'), JSON.stringify(s)).toBe(false)
+      // A choice between two names is not one of their own.
+      expect(today.some((e) => e.speaker === target && e.intent.type === 'accuse' && e.intent.reason.kind !== 'chose'), JSON.stringify(s)).toBe(false)
     }
   })
 

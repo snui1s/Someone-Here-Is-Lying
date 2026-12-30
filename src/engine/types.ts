@@ -22,6 +22,12 @@ export type Reason =
   | { readonly kind: 'voted_me'; readonly day: number }
   | { readonly kind: 'accused_me'; readonly day: number }
   | { readonly kind: 'victim_suspected'; readonly day: number; readonly victim: PlayerId }
+  /** The last vote of `victim` went to them, and the wolves killed `victim` that very night. */
+  | { readonly kind: 'victim_voted'; readonly day: number; readonly victim: PlayerId }
+  /** For them: `wolf` had been after them before a vote showed what `wolf` was. The pack seldom bites its own. */
+  | { readonly kind: 'hunted'; readonly wolf: PlayerId }
+  /** Whoever votes was won over by what `by` had pieced together that day. */
+  | { readonly kind: 'convinced'; readonly by: PlayerId }
   | { readonly kind: 'mismatch'; readonly day: number; readonly said: PlayerId; readonly voted: PlayerId }
   | { readonly kind: 'no_reason'; readonly day: number; readonly against: PlayerId }
   | { readonly kind: 'followed'; readonly day: number; readonly against: PlayerId }
@@ -70,10 +76,48 @@ export type Reason =
   | { readonly kind: 'still_alive'; readonly day: number }
   /** Says they know who the wolf is, and has given no name since. */
   | { readonly kind: 'withheld'; readonly day: number }
+  /** Was the first to ask for the name when `by` had held one back. Whoever fears a trap sees one sooner. */
+  | { readonly kind: 'read_bait'; readonly day: number; readonly by: PlayerId }
+  /** Is asked what they make of `about`, by somebody who may know more than they let on. */
+  | { readonly kind: 'sounding'; readonly day: number; readonly about: PlayerId }
+  /** Says they saved `whom`, and is asked, in all kindness, how they came to pick that one. */
+  | { readonly kind: 'how_saved'; readonly day: number; readonly whom: PlayerId }
+  /** Is asked about having stood by `about`, which they never did. Whoever says so knows that it is not true. */
+  | { readonly kind: 'misquote'; readonly day: number; readonly about: PlayerId }
+  /** `by` had put a word for `about` in their mouth, and they went along with it. */
+  | { readonly kind: 'went_along'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId }
+  /** Told `whom` that they had stood by `about`, which was not so. */
+  | { readonly kind: 'made_up'; readonly day: number; readonly whom: PlayerId; readonly about: PlayerId }
+  /** Is asked which of the two should go. */
+  | { readonly kind: 'choose'; readonly day: number; readonly one: PlayerId; readonly other: PlayerId }
+  /** `by` asked the speaker to choose between this one and `over`. It is no more than that. */
+  | { readonly kind: 'chose'; readonly day: number; readonly by: PlayerId; readonly over: PlayerId }
+  /** Was asked to choose on that day, and named `chosen` where the other one, `wolf`, turned out to be a wolf. */
+  | { readonly kind: 'spared_wolf'; readonly day: number; readonly wolf: PlayerId; readonly chosen: PlayerId }
   /** Says they saved `whom`. Who would the wolves have wanted with that one? */
   | { readonly kind: 'odd_save'; readonly day: number; readonly whom: PlayerId }
-  /** Gave themself away over something `by` said on purpose, or so `by` says. */
-  | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
+  /** `seer` found the speaker to be no wolf, which the speaker knows to be true, and once everyone else that seer cleared is set aside no more people are left than wolves. */
+  | { readonly kind: 'unchecked'; readonly seer: PlayerId }
+  /** An inspection by `wolf`, who turned out to be one, said that they were none. */
+  | { readonly kind: 'cleared_by_wolf'; readonly wolf: PlayerId }
+  /** Claims to be the seer after having gone by what `seer` said they had seen. */
+  | { readonly kind: 'took_their_word'; readonly seer: PlayerId }
+  /** Gave themself away over something `by` said on purpose, or so `by` says. `pushedBy` had turned it on them first. */
+  | { readonly kind: 'took_bait'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null; readonly pushedBy?: PlayerId }
+  /** Told everyone that `about` had walked into a trap of theirs, and that one was no wolf. */
+  | { readonly kind: 'false_alarm'; readonly day: number; readonly about: PlayerId }
+  /** `by` said on that day that, if they died in the night, this was the one to look at. */
+  | { readonly kind: 'left_word'; readonly day: number; readonly by: PlayerId }
+  /** Said on that day that they might not live through the night, named `about` as the one to look at, and the wolves left them alone. */
+  | { readonly kind: 'outlived_word'; readonly day: number; readonly about: PlayerId }
+  /** Was the first to hold the death of `victim` against `against`, which is what the killers would have wanted. */
+  | { readonly kind: 'quick_to_blame'; readonly day: number; readonly victim: PlayerId; readonly against: PlayerId }
+  /** `by` held a name back, and it sounds as if they were meant. Or `by` threw out `about`, and they are asked whether they go along. */
+  | { readonly kind: 'meant_you'; readonly day: number; readonly by: PlayerId; readonly about: PlayerId | null }
+  /** Turned on `whom` what `by` had said to nobody in particular. */
+  | { readonly kind: 'dragged_in'; readonly day: number; readonly whom: PlayerId; readonly by: PlayerId }
+  /** Took the other side from `with` over `over`, never had a word against them, and voted as they did in the end. */
+  | { readonly kind: 'double_act'; readonly day: number; readonly with: PlayerId; readonly over: PlayerId }
   /** `seer` says an inspection found them to be no wolf. */
   | { readonly kind: 'cleared'; readonly seer: PlayerId }
   /** The speaker is their friend, and goes by that alone. */
@@ -115,18 +159,22 @@ export type SpeechIntent =
   /** Before the first night. Null keeps the role to oneself. */
   | { readonly type: 'introduce'; readonly role: ClaimedRole | null }
   /** `betrays` marks an attack on the speaker's own friend. `answers` is whoever had just asked what the speaker thinks. */
-  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true; readonly answers?: PlayerId }
+  /** `links` are further facts about the same player, pieced together with the reason into one story. */
+  | { readonly type: 'accuse'; readonly target: PlayerId; readonly reason: Reason; readonly betrays?: true; readonly answers?: PlayerId; readonly links?: readonly Reason[] }
   | { readonly type: 'question'; readonly target: PlayerId; readonly reason: Reason }
-  | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason }
+  /** `answers` is whoever had asked about `target`. */
+  | { readonly type: 'defend'; readonly target: PlayerId; readonly reason: Reason; readonly answers?: PlayerId }
   /**
    * `also` holds others who said something against the speaker and are answered in the same breath.
    * `clearedBy` is the seer, proven or not yet caught lying, who inspected the speaker and found no wolf. `slip` is what came out instead of an answer.
+   * `stung` marks an answer that takes a name somebody else held back for the speaker's own.
    */
-  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId; readonly slip?: Slip }
+  | { readonly type: 'deny'; readonly accuser: PlayerId | null; readonly also?: readonly PlayerId[]; readonly clearedBy?: PlayerId; readonly slip?: Slip; readonly stung?: true }
   | { readonly type: 'claim_role'; readonly role: ClaimedRole }
   /** `rival` is someone who already claims to be the seer, and is called a fake in the same breath. */
   | { readonly type: 'claim_result'; readonly night: number; readonly target: PlayerId; readonly isWolf: boolean; readonly rival?: PlayerId }
-  | { readonly type: 'claim_guard'; readonly night: number; readonly target: PlayerId }
+  /** `exposes` is someone who took credit for it, whom the speaker had only praised to see who would go along. */
+  | { readonly type: 'claim_guard'; readonly night: number; readonly target: PlayerId; readonly exposes?: PlayerId }
   | { readonly type: 'remark'; readonly note?: Deduction }
   /** Not satisfied with the answer to an earlier attack. */
   | { readonly type: 'press'; readonly target: PlayerId; readonly reason: Reason }
@@ -150,8 +198,12 @@ export type SpeechIntent =
   | { readonly type: 'float'; readonly target: PlayerId }
   /** "That was only to see who would jump, and `target` did." `about` is the name that was thrown out, null when one was held back. Whether it was planned, nobody can check. */
   | { readonly type: 'spring'; readonly target: PlayerId; readonly about: PlayerId | null }
+  /** "I named `said` on purpose. It was `real` I saved." Nobody had taken it up. */
+  | { readonly type: 'set_right'; readonly night: number; readonly said: PlayerId; readonly real: PlayerId }
   /** "I named the wrong one on purpose. It was `real` I saved, and `target` was quick to say that something was off." */
   | { readonly type: 'unmask'; readonly target: PlayerId; readonly said: PlayerId; readonly real: PlayerId }
+  /** "If I die tonight, look at `target` first." It may be a bet, a guess or a bluff, and nothing here tells which. */
+  | { readonly type: 'bequeath'; readonly target: PlayerId }
   /** Points out that voting for someone who may be the jester would lose the game. */
   | { readonly type: 'warn'; readonly target: PlayerId }
   /** Under attack, and begs a friend to speak up. */

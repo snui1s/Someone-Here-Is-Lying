@@ -1,3 +1,4 @@
+import { isMild } from '../brain/facts.ts'
 import type { PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
 
 /** Whom a line casts suspicion on, and how far the table's suspicion of them had grown by then. */
@@ -18,9 +19,10 @@ function doubtedIn(intent: SpeechIntent): readonly PlayerId[] {
     case 'spring':
     case 'unmask':
     case 'float':
+    case 'bequeath':
       return [intent.target]
     case 'question':
-      return intent.reason.kind === 'gut' || intent.reason.kind === 'friend' ? [] : [intent.target]
+      return isMild(intent) ? [] : [intent.target]
     case 'side':
       return [intent.against]
     case 'claim_result':

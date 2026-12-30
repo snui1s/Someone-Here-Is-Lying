@@ -1,11 +1,12 @@
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import { claimedIn, fakeSeers, heldRoles, holdersOf, mayBeSeer, struckBy, strikes, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
 import { hasConfessed } from './record.ts'
+import { wordSince } from './plans.ts'
 import { spokenOf } from './thread.ts'
 
 /** What the whole table is talking about. */
 export interface Topic {
-  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'slipped' | 'false_claim' | 'role_claim' | 'withheld' | 'floated' | 'attack'
+  readonly kind: 'wolf_claim' | 'seer_proved' | 'fake_seer' | 'jester_claim' | 'retraction' | 'clearing' | 'wolf_vote' | 'wolf_friend' | 'threat' | 'same_role' | 'snapped' | 'slipped' | 'false_claim' | 'role_claim' | 'withheld' | 'floated' | 'left_word' | 'attack'
   readonly subject: PlayerId
   /** Whoever raised it. */
   readonly by: PlayerId
@@ -33,6 +34,8 @@ const RISKY = 9
 const CONTESTED = 9
 /** Something slipped out that needs explaining. */
 const SLIPPED = 8.5
+/** Someone said whom to look at if they died, and they did. */
+const FULFILLED = 9
 /** How much of a topic is left after each further line. */
 const COOLING = 0.93
 
@@ -48,7 +51,7 @@ function weightOf(intent: SpeechIntent): number {
     case 'float':
       return 8
     case 'accuse':
-      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 1.5 : 3
+      return intent.reason.kind === 'chose' ? 0.7 : intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 1.5 : 3
     case 'snap':
     case 'withhold':
     case 'spring':
@@ -56,12 +59,14 @@ function weightOf(intent: SpeechIntent): number {
       return 9
     case 'contest':
       return 3
+    case 'bequeath':
+      return 5
     case 'press':
       return 2
     case 'dispute':
       return 2
     case 'question':
-      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 0.7 : 1.5
+      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' || intent.reason.kind === 'choose' || intent.reason.kind === 'misquote' || intent.reason.kind === 'sounding' || intent.reason.kind === 'how_saved' || (intent.reason.kind === 'meant_you' && intent.reason.about !== null) ? 0.7 : 1.5
     case 'side':
       return 1
     default:
@@ -108,6 +113,8 @@ function findTopics(facts: Facts, day: number): Topic[] {
     if (hit) raise('seer_proved', provenSeer, hit.target, said ? PROVED.said : PROVED.unsaid, today)
     for (const id of fakes) if (facts.held.get(id)!.since < today) raise('fake_seer', id, provenSeer, CONTESTED, today)
   }
+  const word = wordSince(facts, day)
+  if (word?.died) raise('left_word', word.about, word.by, FULFILLED, today)
   for (const id of facts.alive) for (const { wolf, day: when } of votesWithWolf(facts, id)) if (when === day - 1) raise('wolf_vote', id, wolf, SAME_VOTE, today)
   for (const [wolf, when] of facts.caught) if (when === day - 1 && facts.friendOf.has(wolf)) raise('wolf_friend', facts.friendOf.get(wolf)!, wolf, CLOSE_TO_WOLF, today)
   for (const role of UNIQUE_ROLES) {

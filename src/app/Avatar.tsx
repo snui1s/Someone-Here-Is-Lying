@@ -36,7 +36,7 @@ const PORTRAITS: readonly ReactNode[] = [
     <circle cx="32.1" cy="13.3" r="1.2" fill="#f4c542" />
     <path fill="#e88a8a" d="M22 27.8c.8-.7 1.4-.7 2-.2.6-.5 1.2-.5 2 .2-.5 1.6-1.2 2.2-2 2.2s-1.5-.6-2-2.2Z" />
   </g>,
-  // ภูผา: blunt. Cropped hair, stubble, a flat mouth and a leather jacket
+  // แบงค์: blunt. Cropped hair, stubble, a flat mouth and a leather jacket
   <g key="2">
     <Skin tone="#a86b43" shade="#8d5532" />
     <path fill="#7f4c2d" d="M15.3 23c1 7.5 4.2 10.5 8.7 10.5s7.7-3 8.7-10.5c-1 2-2 2.8-3.2 3-3.5-.9-7.5-.9-11 0-1.2-.2-2.2-1-3.2-3Z" />
@@ -46,7 +46,7 @@ const PORTRAITS: readonly ReactNode[] = [
     <path fill="#1d1a19" d="M14.7 19C13.5 11 18 7.5 24 7.5S34.5 11 33.3 19c-.8-2-1.3-3.5-1.5-5.5-5-1.7-10.6-1.7-15.6 0-.2 2-.7 3.5-1.5 5.5Z" />
     <path fill="none" stroke="#3f2114" strokeWidth="1.5" strokeLinecap="round" d="M21 29h6" />
   </g>,
-  // ใบเตย: playful. Two buns, a grin, a mole under the lip and a striped tee
+  // พลอย: playful. Two buns, a grin, a mole under the lip and a striped tee
   <g key="3">
     <circle cx="14.5" cy="9.5" r="5" fill="#33241f" />
     <circle cx="33.5" cy="9.5" r="5" fill="#33241f" />
@@ -59,7 +59,7 @@ const PORTRAITS: readonly ReactNode[] = [
     <path fill="#fff" d="M21 27.2c2 .5 4 .5 6 0l-.3 1.1c-1.8.4-3.6.4-5.4 0Z" />
     <Mole x={28.7} y={30.7} />
   </g>,
-  // ขุนเขา: methodical. Swept-back hair, a level mouth, roll-neck and blazer
+  // กวิน: methodical. Swept-back hair, a level mouth, roll-neck and blazer
   <g key="4">
     <Skin tone="#f4d3b5" shade="#e2b592" />
     <path fill="#33405e" d={SHOULDERS} />
@@ -82,7 +82,7 @@ const PORTRAITS: readonly ReactNode[] = [
     <path fill="#c4434c" d="M19 25.8c3.3 1 6.7 1 10 0-.2 4-2 6-5 6s-4.8-2-5-6Z" />
     <path fill="#fff" d="M20 26.6c2.7.6 5.3.6 8 0l-.4 1.5c-2.4.5-4.8.5-7.2 0Z" />
   </g>,
-  // สายลม: laid back. Tousled hair, a goatee, a crooked smile, a cheek mole and an open holiday shirt
+  // อาร์ม: laid back. Tousled hair, a goatee, a crooked smile, a cheek mole and an open holiday shirt
   <g key="6">
     <path fill="#6d5138" d="M13 19C11.5 10 17 5 24.5 5S36.5 10 35 19l1.2 4-2.7.5.3 3-3-1h-13.6l-3 1.5.2-3.5-2.9-.5Z" />
     <Skin tone="#cf9464" shade="#b77b4b" />
@@ -117,7 +117,7 @@ const PORTRAITS: readonly ReactNode[] = [
     <path fill="#8f3a2f" d="M20.5 27c2.6.9 5.2.7 7.8-.6-.3 3-1.7 4.6-3.9 4.6s-3.6-1.4-3.9-4Z" />
     <path fill="#fff" d="M21.3 27.7c2.1.6 4.2.4 6.3-.5l-.4 1.2c-1.9.7-3.7.8-5.6.4Z" />
   </g>,
-  // ข้าวหอม: everyone's aunt. Grey bun, earrings, warm lips, a chin mole and a knitted cardigan
+  // สมศรี: everyone's aunt. Grey bun, earrings, warm lips, a chin mole and a knitted cardigan
   <g key="9">
     <circle cx="24" cy="6.5" r="4.5" fill="#8c8790" />
     <Skin tone="#f0c9a8" shade="#dcae89" />

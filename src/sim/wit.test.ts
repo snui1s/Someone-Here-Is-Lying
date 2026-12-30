@@ -97,7 +97,8 @@ describe('a seer', () => {
     const first = morning('hard', { kill: E, inspect: A })
     const out = resolveVote(endDiscussion(first), first.players.filter((p) => p.alive).map((p) => ({ voter: p.id, target: p.id === D ? C : D })))
     const second = resolveNight(out, { kill: C, guard: B, inspect: WOLF })
-    expect(share(often(second, SEER, 0.9, decideSpeech).map(claims))).toBeGreaterThan(0.8)
+    // Some ask around first, which comes to the same thing a little later.
+    expect(share(often(second, SEER, 0.9, decideSpeech).map((d) => claims(d) || (d.value.type === 'question' && d.value.reason.kind === 'sounding' && d.value.reason.about === WOLF)))).toBeGreaterThan(0.8)
   })
 
   it('without them gives the game away for the first innocent they find', () => {

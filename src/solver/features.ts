@@ -1,6 +1,8 @@
 import { accusersOf, attackedBy, strikes, cameAfter, isShameless, mismatches, posedAfterBacking, readFacts, speaksFor, stanceAgainstSeer, turnsOn, UNIQUE_ROLES, votesWithWolf, type Facts } from '../brain/facts.ts'
+import { actsOf } from '../brain/cops.ts'
 import { habitsOf } from '../brain/habits.ts'
 import { bitesOn } from '../brain/lures.ts'
+import { cameTrue, isTooHandy, pushOn } from '../brain/plans.ts'
 import type { PlayerId, PublicEvent, PublicGame, Reason } from '../engine/types.ts'
 
 /**
@@ -22,7 +24,7 @@ export const SOLO = [
   'dodged', 'hounded', 'vouched', 'cosy', 'switched', 'asked_victim',
   'contested', 'was_contested', 'shared_role', 'shared_role_first', 'rival_was_killed', 'backed_down',
   'snapped', 'blurted_wolf', 'blurted_villager', 'slipped',
-  'voted_with_wolf', 'crossed_real_seer', 'fake_after_proof', 'spared_after_claim', 'doubted_spared_seer', 'spoke_up_for_spared_seer', 'posed_after_backing', 'claimed_save_first', 'held_back_name', 'threw_out_name', 'stung', 'sprang_trap', 'unmasked', 'odd_save', 'was_trapped', 'claimed_late', 'claimed_late_to_accuse', 'uncontested_seer', 'uncontested_guard', 'rival_was_innocent', 'warned_about_jester',
+  'voted_with_wolf', 'crossed_real_seer', 'fake_after_proof', 'spared_after_claim', 'doubted_spared_seer', 'spoke_up_for_spared_seer', 'posed_after_backing', 'claimed_save_first', 'held_back_name', 'cleared_by_wolf', 'left_word', 'outlived_own_word', 'first_to_blame', 'dragged_somebody_in', 'double_act', 'threw_out_name', 'stung', 'sprang_trap', 'unmasked', 'odd_save', 'was_trapped', 'claimed_late', 'claimed_late_to_accuse', 'uncontested_seer', 'uncontested_guard', 'rival_was_innocent', 'warned_about_jester',
   'friend_was_wolf', 'friend_was_killed', 'shielded_friend', 'turned_on_friend', 'forsaken_by_friend', 'pleaded',
 ] as const
 export const SEER_WOLF = [
@@ -226,6 +228,15 @@ function soloOf(
     stung: facts.said.some((s) => (s.intent.type === 'withhold' || s.intent.type === 'float') && bitesOn(facts, s.day).some((b) => b.by === id)),
     sprang_trap: count((s) => s.intent.type === 'spring' || s.intent.type === 'unmask'),
     unmasked: count((s) => s.intent.type === 'unmask'),
+    cleared_by_wolf: facts.claims.some((c) => c.target === id && !c.isWolf && facts.caught.has(c.speaker)),
+    left_word: count((s) => s.intent.type === 'bequeath'),
+    outlived_own_word: own.some((s) => s.intent.type === 'bequeath' && facts.victims.some((v) => v.day === s.day + 1) && !cameTrue(facts, id, s.day)),
+    first_to_blame: facts.victims.filter(({ day }) => {
+      const push = pushOn(facts, day)
+      return push !== null && push.by === id && isTooHandy(facts, push, day)
+    }).length,
+    dragged_somebody_in: count((s) => s.intent.type === 'question' && s.intent.reason.kind === 'meant_you'),
+    double_act: actsOf(facts, id).length,
     odd_save: count((s) => (s.intent.type === 'accuse' || s.intent.type === 'question') && s.intent.reason.kind === 'odd_save'),
     was_trapped: speeches.some((s) => (s.intent.type === 'spring' || s.intent.type === 'unmask') && s.intent.target === id),
     warned_about_jester: count((s) => s.intent.type === 'warn'),

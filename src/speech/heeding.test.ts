@@ -31,7 +31,7 @@ const ends = (all: readonly (readonly string[])[]) => all.map((lines) => lines.a
 
 describe('whoever made a point', () => {
   it('gets the credit for it, not whoever spoke last', () => {
-    // Game 7: น้ำหวาน said that ภูผา had voted for somebody else, and ต้นกล้า told ฟ้าใส how right she was.
+    // Game 7: น้ำหวาน said that แบงค์ had voted for somebody else, and ต้นกล้า told ฟ้าใส how right she was.
     const talk: Turn[] = [[7, accuse(2, MISMATCH)], [5, accuse(2, { kind: 'changed_story', was: 'bodyguard', now: 'villager' })], [0, accuse(2, MISMATCH)]]
     const lines = ends(last(talk, { day: 2 }))
     expect(lines.filter((line) => line.includes('น้ำหวาน')).length).toBeGreaterThan(20)
@@ -42,7 +42,7 @@ describe('whoever made a point', () => {
     const talk: Turn[] = [[7, accuse(2, MISMATCH)], [5, accuse(2, MISMATCH)], [0, accuse(2, MISMATCH)]]
     for (const line of ends(last(talk, { day: 2 }))) {
       expect(holds(line, say.SAME_HERE), line).toBe(true)
-      expect(line).toContain('ภูผา')
+      expect(line).toContain('แบงค์')
     }
     const asked = ends(last([...talk.slice(0, 2), [0, { type: 'question', target: 2, reason: MISMATCH }]], { day: 2 }))
     for (const line of asked) expect(holds(line, say.LET_THEM_ANSWER), line).toBe(true)
@@ -51,7 +51,7 @@ describe('whoever made a point', () => {
 
 describe('an answer', () => {
   it('does not ask for the reason that was just given', () => {
-    // Game 3: ขุนเขา asked ตะวัน for a reason five lines after ตะวัน had given it.
+    // Game 3: กวิน asked ตะวัน for a reason five lines after ตะวัน had given it.
     const given = ends(last([[8, accuse(4, MISMATCH)], [4, accuse(8, { kind: 'accused_me', day: 1 })]], { day: 2, n: 300 }))
     const none = ends(last([[8, accuse(4)], [4, accuse(8, { kind: 'accused_me', day: 1 })]], { day: 2, n: 300 }))
     expect(none.some((line) => /เหตุผล/.test(line))).toBe(true)
@@ -66,9 +66,10 @@ describe('an answer', () => {
   })
 
   it('to why they waited says why they waited', () => {
-    // Game 7: "ทำไมปล่อยให้ภูผาพูดก่อน", "ภูผาปลอมเนอะ".
+    // Game 7: "ทำไมปล่อยให้แบงค์พูดก่อน", "แบงค์ปลอมเนอะ".
     const talk: Turn[] = [[2, { type: 'claim_role', role: 'bodyguard' }], [8, { type: 'contest', target: 2, role: 'bodyguard' }], [6, { type: 'question', target: 8, reason: { kind: 'same_role', role: 'bodyguard', with: 2 } }], [8, deny(6)]]
-    const asked = last(talk, { n: 400 }).filter((lines) => lines[2]!.includes('ทำไมปล่อยให้'))
+    // Not everybody would put it like this.
+    const asked = [0, 1, 3, 4, 5, 6, 7, 9].flatMap((asker) => last([talk[0]!, talk[1]!, [asker, talk[2]![1]], [8, deny(asker)]], { n: 100 })).filter((lines) => lines[2]!.includes('ทำไมปล่อยให้'))
     expect(asked.length).toBeGreaterThan(15)
     for (const lines of asked) expect(holds(lines[3]!, [...say.WAITED.any, ...say.WAITED.hunted]), lines.join(' / ')).toBe(true)
     // Nor is there anything to ask when they have just said so.
@@ -107,14 +108,14 @@ describe('taking someone at their word', () => {
   })
 
   it('and calling them a fake after all comes with a word of why', () => {
-    // Game 4: ขุนเขา stood by น้ำหวาน all day, then said that he was the seer.
+    // Game 4: กวิน stood by น้ำหวาน all day, then said that he was the seer.
     const lines = ends(last([[7, { type: 'claim_result', night: 1, target: 4, isWolf: false }], [4, { type: 'defend', target: 7, reason: { kind: 'gut' } }], [4, { type: 'claim_result', night: 1, target: 5, isWolf: false, rival: 7 }]]))
     for (const line of lines) expect(holds(line, say.CLAIM_TURNED), line).toBe(true)
   })
 })
 
 describe('in whole games', () => {
-  const games = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 100 }, (_, i) => playGame(`heeding${i}`, level)))
+  const games = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 160 }, (_, i) => playGame(`heeding${i}`, level)))
   const all = games.flatMap(({ state, lines }) => {
     let at = 0
     const said = state.events.flatMap((e) => (e.type === 'speech' ? [{ e: e as Speech, text: lines[at++]!.text }] : []))

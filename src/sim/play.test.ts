@@ -96,7 +96,7 @@ describe('full games', () => {
             break
           case 'victim_suspected':
             expect(past).toContainEqual({ type: 'dawn', day: reason.day, died: reason.victim })
-            expect(said.some((s) => s.speaker === reason.victim && s.intent.type === 'accuse' && s.intent.target === target)).toBe(true)
+            expect(said.some((s) => s.speaker === reason.victim && (s.intent.type === 'accuse' || s.intent.type === 'spring' || s.intent.type === 'unmask') && s.intent.target === target)).toBe(true)
             break
           case 'mismatch':
             expect(has(target, 'accuse', reason.said, reason.day)).toBe(true)
@@ -115,7 +115,7 @@ describe('full games', () => {
             expect(said.some((s) => s.day === reason.day && s.speaker === target && s.intent.type === 'deny' && s.intent.accuser === null)).toBe(true)
             break
           case 'followed': {
-            const same = said.filter((s) => s.day === reason.day && s.intent.type === 'accuse' && s.intent.target === reason.against)
+            const same = said.filter((s) => s.day === reason.day && s.intent.type === 'accuse' && s.intent.reason.kind !== 'chose' && s.intent.target === reason.against)
             expect(same.findIndex((s) => s.speaker === target)).toBeGreaterThanOrEqual(2)
             break
           }
@@ -147,11 +147,52 @@ describe('full games', () => {
           case 'withheld':
             expect(said.some((s) => s.day === reason.day && s.speaker === target && s.intent.type === 'withhold')).toBe(true)
             break
+          case 'misquote': {
+            // The speaker knows that it is not so, and anyone who looks it up can tell.
+            expect(said.some((s) => s.speaker === target && s.intent.type === 'defend' && s.intent.target === reason.about)).toBe(false)
+            break
+          }
+          case 'sounding':
+          case 'how_saved':
+          case 'went_along':
+          case 'made_up':
+          case 'choose':
+          case 'chose':
+          case 'spared_wolf':
+            // Held against the talk in tricks.test.ts
+            break
+          case 'read_bait':
+            expect(said.find((s) => s.day === reason.day && s.intent.type === 'question' && s.intent.reason.kind === 'withheld' && s.intent.target === reason.by)?.speaker).toBe(target)
+            break
           case 'took_bait':
             expect(said.some((s) => s.day === reason.day && s.speaker === reason.by && ((s.intent.type === 'spring' && s.intent.target === target && s.intent.about === reason.about) || (s.intent.type === 'unmask' && s.intent.target === target && reason.about === null)))).toBe(true)
             break
           case 'odd_save':
             expect(said.some((s) => s.day === reason.day && s.speaker === target && s.intent.type === 'claim_guard' && s.intent.target === reason.whom)).toBe(true)
+            break
+          case 'unchecked': {
+            const cleared = said.flatMap((s) => (s.speaker === reason.seer && s.intent.type === 'claim_result' && !s.intent.isWolf ? [s.intent.target] : []))
+            expect(cleared).toContain(event.speaker)
+            expect(cleared).not.toContain(target)
+            break
+          }
+          case 'cleared_by_wolf':
+            expect(past.some((e) => e.type === 'vote' && e.eliminated === reason.wolf && e.wolf)).toBe(true)
+            expect(said.some((s) => s.speaker === reason.wolf && s.intent.type === 'claim_result' && !s.intent.isWolf && s.intent.target === target)).toBe(true)
+            break
+          case 'took_their_word':
+            expect(said.some((s) => s.speaker === reason.seer && claimedIn(s.intent) === 'seer')).toBe(true)
+            expect(said.some((s) => s.speaker === target && s.intent.type === 'claim_result')).toBe(true)
+            break
+          case 'left_word':
+            expect(has(reason.by, 'bequeath', target, reason.day)).toBe(true)
+            break
+          case 'outlived_word':
+            expect(has(target, 'bequeath', reason.about, reason.day)).toBe(true)
+            break
+          case 'quick_to_blame':
+            expect(past).toContainEqual({ type: 'dawn', day: reason.day, died: reason.victim })
+            expect(has(target, 'accuse', reason.against, reason.day) || has(target, 'question', reason.against, reason.day)).toBe(true)
             break
           case 'claimed_cub':
             expect(said.some((s) => s.speaker === target && s.intent.type === 'threaten')).toBe(true)

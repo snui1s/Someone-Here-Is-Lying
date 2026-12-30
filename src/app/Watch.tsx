@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import type { PlayerId, Role, Vote } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
-import { Feed } from './Feed.tsx'
+import { Feed, wolfName } from './Feed.tsx'
 import { DIFFICULTY_LABEL, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
 import { MemberDialog } from './MemberDialog.tsx'
 import { Members } from './Members.tsx'
@@ -11,6 +11,7 @@ import { Poll } from './Poll.tsx'
 import { RoleList } from './RoleList.tsx'
 import { saveGame, type SavedGame } from './saved.ts'
 import { countRoles, type FeedItem, type Session } from './session.ts'
+import { Sky } from './Sky.tsx'
 import { Web } from './Web.tsx'
 
 const SPEEDS = [
@@ -34,7 +35,7 @@ function departures(shown: readonly FeedItem[]): Map<PlayerId, string> {
   const out = new Map<PlayerId, string>()
   for (const item of shown) {
     if (item.kind === 'dawn' && item.died !== null) out.set(item.died, `ตายคืนที่ ${item.day}`)
-    if (item.kind === 'vote' && item.eliminated !== null) out.set(item.eliminated, `โดนโหวตออกวันที่ ${item.day} ${item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'}`)
+    if (item.kind === 'vote' && item.eliminated !== null) out.set(item.eliminated, `${item.guilty ? 'เป็นหมาป่า' : 'ไม่ใช่หมาป่า'} โหวตออกวันที่ ${item.day}`)
     if (item.kind === 'drag') out.set(item.victim, `โดนลากไปวันที่ ${item.day}`)
   }
   return out
@@ -63,6 +64,11 @@ function complaintAbout(guesses: Notes['guesses'], roleCounts: Session['roleCoun
 
 /** How long the three dots show before a message lands, in milliseconds. */
 const TYPING_FOR = 700
+
+/** How long the sun takes to come down and leave as the moon. Those who read fast get it in half the time. */
+const TURN_FOR = 2600
+/** Without movement, night simply falls. */
+const canMove = () => typeof Element.prototype.animate === 'function' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /** Where a panel has room beside the chat. The same width is written out in app.css. */
 const WIDE = '(min-width: 67.5rem)'
@@ -109,7 +115,27 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const [opened, setOpened] = useState<PlayerId | null>(null)
   const [complaint, setComplaint] = useState<string | null>(null)
 
-  const shown = feed.slice(0, count)
+  /** How much had been shown when the viewer scrolled up. Null while following. */
+  const [readTo, setReadTo] = useState<number | null>(null)
+  const isNight = (n: number) => feed[n - 1]?.kind === 'whisper'
+  const turns = count > 1 && isNight(count) !== isNight(count - 1) && canMove()
+  const turnTime = TURN_FOR * (SPEEDS[speed]!.factor < 1 ? 0.5 : 1)
+  /** How much the chat has caught up with. Between day and night it waits until the sky covers it. */
+  const [settled, setSettled] = useState(count)
+  const turning = turns && count === settled + 1 && readTo === null
+  /** Which message the sky is changing for. */
+  const [sky, setSky] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    if (!turning) {
+      setSettled(count)
+      setSky((old) => (old === count ? old : null))
+      return
+    }
+    setSky(count)
+  }, [turning, count])
+
+  const at = turning ? settled : count
+  const shown = feed.slice(0, at)
   const over = count === feed.length
   const out = departures(shown)
   const now = shown.at(-1)!
@@ -117,10 +143,13 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   // A dialog covers the chat, so the game waits.
   const running = playing && !over && dialog === null && opened === null
 
-  const wait = readingTime(now) * SPEEDS[speed]!.factor
+  const wait = readingTime(feed[count - 1]!) * SPEEDS[speed]!.factor + (turns ? turnTime : 0)
   // At high speed the dots would only flicker.
   const next = running && wait > 2 * TYPING_FOR ? feed[count]! : null
-  const typing = next?.kind === 'speech' ? next.speaker : null
+  const typing =
+    next?.kind === 'speech' ? { name: players[next.speaker]!.name }
+    : next?.kind === 'whisper' && now.kind === 'whisper' ? { name: wolfName(next.voice), voice: next.voice ?? undefined }
+    : null
 
   useEffect(() => {
     if (!running) return
@@ -135,12 +164,13 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   // Follow new messages unless the viewer has scrolled up to reread.
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true)
-  /** How much had been shown when the viewer scrolled up. Null while following. */
-  const [readTo, setReadTo] = useState<number | null>(null)
   const unread = readTo === null ? 0 : count - readTo
+  /** The line the viewer went back to from somebody's own page. */
+  const [found, setFound] = useState<{ readonly index: number } | null>(null)
   const follow = () => {
     following.current = true
     setReadTo(null)
+    setFound(null)
   }
   /** At night only the wolves are writing, so the chat turns into theirs, unless the viewer is reading back. */
   const night = now.kind === 'whisper' && readTo === null
@@ -154,9 +184,35 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     box.scrollTop = box.scrollHeight
     const moved = box.scrollTop - from
     // Only a new message rolls in. Opening the chat again lands at the end at once.
-    if (rolledTo.current !== count && moved > 0 && moved < box.clientHeight) rollIn(roll.current!, moved)
-    rolledTo.current = count
-  }, [count, panel, night])
+    if (rolledTo.current !== at && moved > 0 && moved < box.clientHeight) rollIn(roll.current!, moved)
+    rolledTo.current = at
+  }, [at, panel, night])
+
+  /** Shows a line where it was said, with the game held so that nothing pushes it away. */
+  const find = (index: number) => {
+    following.current = false
+    setReadTo((old) => old ?? count)
+    setPlaying(false)
+    setPanel(null)
+    setOpened(null)
+    setFound({ index })
+  }
+  useLayoutEffect(() => {
+    const line = found && roll.current!.querySelector<HTMLElement>(`[data-line="${found.index}"]`)
+    if (!line) return
+    const box = scroller.current!
+    box.scrollTop = line.offsetTop - box.clientHeight / 3
+    line.focus({ preventScroll: true })
+  }, [found])
+
+  // A phone colours its own bars after this, and at night they go dark with the rest.
+  useEffect(() => {
+    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (!night || !bar) return
+    const byDay = bar.content
+    bar.content = getComputedStyle(document.documentElement).getPropertyValue('--night').trim()
+    return () => void (bar.content = byDay)
+  }, [night])
 
   // The playback buttons disappear at the end. Catch the focus they held, but never take it from anything else.
   const closing = useRef<HTMLParagraphElement>(null)
@@ -235,6 +291,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
         <Members
           players={players}
           departures={out}
+          stress={session.stress[at - 1]!}
           speaker={now.kind === 'speech' ? now.speaker : null}
           notes={notes}
           onOpen={setOpened}
@@ -256,13 +313,13 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
         >
           <div className="talk">
             <div className="talk-roll" ref={roll}>
-              <Feed items={shown} from={tonight} players={players} onOpen={setOpened} />
+              <Feed items={shown} from={tonight} players={players} onOpen={setOpened} found={found?.index} />
               {typing !== null && (
-                <p key={count} className="typing" aria-hidden="true" style={{ animationDelay: `${wait - TYPING_FOR}ms` }}>
+                <p key={count} className="typing" data-voice={typing.voice} aria-hidden="true" style={{ animationDelay: `${wait - TYPING_FOR}ms` }}>
                   <i />
                   <i />
                   <i />
-                  {players[typing]!.name}กำลังพิมพ์
+                  {typing.name}กำลังพิมพ์
                 </p>
               )}
             </div>
@@ -358,6 +415,8 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           )}
         </footer>
 
+        {sky === count && <Sky key={count} to={isNight(count) ? 'night' : 'day'} time={turnTime} onCovered={() => setSettled(count)} onEnd={() => setSky(null)} />}
+
         {dialog === 'submit' && (
           <Dialog title="ส่งคำตอบนี้ใช่ไหม" onClose={() => setDialog(null)}>
             <p>ส่งได้ครั้งเดียว ส่งแล้วจะเห็นเฉลยทันที</p>
@@ -386,6 +445,9 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             departure={out.get(opened)}
             roleCounts={roleCounts}
             notes={notes}
+            items={shown}
+            players={players}
+            onFind={find}
             onGuess={(role) => changeNotes(withGuess(notes, opened, role))}
             onNote={(text) => changeNotes(withText(notes, opened, text))}
             onClose={() => setOpened(null)}

@@ -4,8 +4,6 @@ import type { Difficulty } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Speech } from './Feed.tsx'
 import { DIFFICULTY_LABEL, DIFFICULTY_NOTE } from './labels.ts'
-import { RoleList } from './RoleList.tsx'
-import { roleCountsFor } from './session.ts'
 
 const CAST = NAMES.map((name) => ({ name }))
 /** A moment from a real game. */
@@ -32,7 +30,7 @@ export function Start({ headingRef, difficulty, onDifficulty, searching, failedA
     <main className="start">
       <div className="start-main">
         <h1 ref={headingRef} tabIndex={-1}>ใครคือหมาป่า</h1>
-        <p>คุณแอบอยู่ในแชทกลุ่มของเพื่อน {cast.length} คน พวกเขาไม่รู้ว่าคุณอ่านอยู่ อ่านให้ทัน แล้วบอกให้ถูกว่าใครเป็นใคร</p>
+        <p>คุณคือผู้ตัดสิน ตอบได้ครั้งเดียว ต้องถูกทุกคน</p>
 
         <form
           className="start-form"
@@ -53,51 +51,42 @@ export function Start({ headingRef, difficulty, onDifficulty, searching, failedA
 
           {failedAfter !== null && (
             <p className="alert" role="alert">
-              ลองแล้ว {failedAfter} เกม ยังไม่เจอเกมที่มีเบาะแสพอให้ทาย ลองใหม่โดยเว้นรหัสว่างไว้ หรือใช้รหัสอื่น
+              รหัสนี้ไม่มีเกมที่เบาะแสพอให้ตัดสิน ใช้รหัสอื่น หรือเว้นว่างไว้
             </p>
           )}
           <button className="button primary" type="submit" aria-disabled={searching}>
-            {searching ? 'กำลังหาเกมที่ทายได้…' : failedAfter !== null ? 'หาเกมใหม่' : 'เข้ากลุ่มเงียบๆ'}
+            {searching ? 'กำลังเตรียมเกม…' : failedAfter !== null ? 'ลองใหม่' : 'เริ่ม'}
           </button>
 
-          <details className="fold">
-            <summary>เล่นเกมเดียวกับเพื่อน</summary>
-            <label className="field">
-              <span>รหัสเกม</span>
-              <input
-                type="text"
-                value={seed}
-                maxLength={40}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                onChange={(event) => setSeed(event.target.value)}
-              />
-              <small>รหัสและความยากเดียวกันได้เกมเดียวกัน ไม่ใส่ก็เล่นได้</small>
-            </label>
-          </details>
+          <div className="code-room">
+            <details className="fold">
+              <summary>ใส่รหัสเกม</summary>
+              <div className="field">
+                <label className="unseen" htmlFor="seed">รหัสเกม</label>
+                <div className="with-button">
+                  <input
+                    id="seed"
+                    aria-describedby="seed-note"
+                    enterKeyHint="go"
+                    type="text"
+                    value={seed}
+                    maxLength={40}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    onChange={(event) => setSeed(event.target.value)}
+                  />
+                  <button className="button" type="submit" aria-disabled={searching || seed.trim() === ''} onClick={(event) => seed.trim() === '' && event.preventDefault()}>
+                    เล่น
+                  </button>
+                </div>
+                <small id="seed-note">
+                  ระดับ<b>{DIFFICULTY_LABEL[difficulty]}</b> ต้องตรงกับเพื่อนจึงได้เกมเดียวกัน
+                </small>
+              </div>
+            </details>
+          </div>
         </form>
-
-        <details className="fold">
-          <summary>บทในเกมนี้</summary>
-          <RoleList counts={roleCountsFor(difficulty)} />
-        </details>
-
-        <details className="fold rules">
-          <summary>กติกาย่อ</summary>
-          <ol>
-            <li>เริ่มด้วยเช้าที่ทุกคนแนะนำตัว ยังไม่มีใครตายและยังไม่โหวต</li>
-            <li>บางคนเป็นเพื่อนกันมาก่อน สุ่มแยกจากบท เพื่อนจึงเป็นหมาป่าได้</li>
-            <li>กลางคืนแต่ละบทใช้พลัง ตอนเช้าประกาศแค่ว่าใครตาย</li>
-            <li>คุณแอบอ่านแชทหมาป่าตอนกลางคืนได้ แต่ชื่อโดนปิดและไม่รู้ว่าใครพิมพ์</li>
-            <li>กลางวันคุยและเถียงกัน แล้วประกาศโหวตทีละคน เปลี่ยนโหวตได้คนละ 1 ครั้ง เสมอกันไม่มีใครออก</li>
-            <li>คนที่โดนโหวตออกจะประกาศแค่ว่าเป็นหมาป่าหรือไม่ ส่วนบทของคนตายไม่มีการเปิด</li>
-            <li>ใครอ้างว่าเป็นบทอะไรก็ได้ และทุกคนโกหกได้ อย่าเพิ่งเชื่อ</li>
-            <li>กดที่หน้าตัวละครดูนิสัยและทายบทได้ คนฉลาดน้อยโดนกดดันแล้วหลุดปากง่าย แต่หลุดได้ทุกบท ไม่ใช่แค่หมาป่า</li>
-            <li>คนที่ออกจากเกมได้พูดทิ้งท้าย แต่ไม่ใช่เบาะแส เพราะสุ่มโดยไม่ดูบทหรือคนฆ่า</li>
-            <li>เกมจบแล้วส่งคำตอบได้ครั้งเดียว ต้องถูกครบทุกคนจึงชนะ</li>
-          </ol>
-        </details>
       </div>
 
       <div className="sample">

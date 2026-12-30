@@ -108,6 +108,14 @@ describe('what the wolves write to each other', () => {
     }
   })
 
+  it('has them take turns, and nobody talk to themselves', () => {
+    for (const g of [...games('normal'), ...games('hard')]) g.whispers.forEach((w, i, all) => {
+      const before = all[i - 1]
+      if (before?.day !== w.day || new Set(all.filter((x) => x.day === w.day).map((x) => x.by)).size < 2) return
+      expect(w.by, `${before.words.join('')} / ${w.words.join('')}`).not.toBe(before.by)
+    })
+  })
+
   it('sometimes argues over two names, and sometimes agrees at once', () => {
     const names = [...games('normal'), ...games('hard')].flatMap(chats).filter(({ words }) => new Set(words.map((w) => w.by)).size > 1)
       .map(({ words }) => new Set(words.flatMap((w) => w.words.filter((x) => typeof x === 'number'))).size)

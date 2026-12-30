@@ -3,7 +3,8 @@ import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
 import { moodOf, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
 import type { Notes } from './notes.ts'
-import { countRoles, type Session, type Traits } from './session.ts'
+import { Record as Spoken } from './Record.tsx'
+import { countRoles, type FeedItem, type Session, type Traits } from './session.ts'
 
 const TRAIT_LABEL: Readonly<Record<keyof Traits, string>> = {
   boldness: 'กล้า',
@@ -24,13 +25,17 @@ interface Props {
   departure: string | undefined
   roleCounts: Session['roleCounts']
   notes: Notes
+  /** What has been shown so far. */
+  items: readonly FeedItem[]
+  players: Session['players']
+  onFind: (index: number) => void
   onGuess: (role: Role | null) => void
   onNote: (text: string) => void
   onClose: () => void
 }
 
 /** Everything about one member of the group, and what the viewer makes of them. */
-export function MemberDialog({ player: { id, name, traits }, stress, friend, departure, roleCounts, notes, onGuess, onNote, onClose }: Props) {
+export function MemberDialog({ player: { id, name, traits }, stress, friend, departure, roleCounts, notes, items, players, onFind, onGuess, onNote, onClose }: Props) {
   const placed = countRoles(notes.guesses)
   return (
     <Dialog
@@ -66,6 +71,7 @@ export function MemberDialog({ player: { id, name, traits }, stress, friend, dep
         จดพิรุธ
         <textarea rows={2} value={notes.texts[id]} onChange={(event) => onNote(event.target.value)} />
       </label>
+      <Spoken id={id} items={items} players={players} onFind={onFind} />
       <button className="button primary" type="button" onClick={onClose}>
         เสร็จ
       </button>
