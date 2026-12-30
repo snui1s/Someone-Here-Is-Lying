@@ -9,7 +9,7 @@ const CAST = NAMES.map((name) => ({ name }))
 /** A moment from a real game. */
 const SAMPLE: readonly { readonly id: number; readonly text: string; readonly rise?: number; readonly answers?: string }[] = [
   { id: 5, text: 'ตะวัน เธอไม่ยอมบอกบท จับได้แล้ว' },
-  { id: 8, text: 'ฟ้าใสไม่ใช่ผู้หยั่งรู้ พี่ต่างหาก เมื่อคืนไปดูน้ำหวานมา เป็นหมาป่า', rise: 24, answers: 'ฟ้าใส: ตะวัน เธอไม่ยอมบอกบท จับได้แล้ว' },
+  { id: 8, text: 'ฟ้าใสไม่ใช่จอมเวท พี่ต่างหาก เมื่อคืนไปดูน้ำหวานมา เป็นหมาป่า', rise: 24, answers: 'ฟ้าใส: ตะวัน เธอไม่ยอมบอกบท จับได้แล้ว' },
   { id: 6, text: 'น้ำหวานเหรอวะ' },
 ]
 

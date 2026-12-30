@@ -4,9 +4,10 @@ import type { PlayerId, Role, Vote } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
 import { Feed, wolfName } from './Feed.tsx'
-import { DIFFICULTY_LABEL, KEY_ROLES, ROLE_LABEL } from './labels.ts'
+import { DIFFICULTY_LABEL, KEY_ROLES, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
 import { MemberDialog } from './MemberDialog.tsx'
 import { Members } from './Members.tsx'
+import { heardWith } from './heard.ts'
 import { canMove, loadScenes } from './movement.ts'
 import { withGuess, withText, type Notes } from './notes.ts'
 import { Poll } from './Poll.tsx'
@@ -17,6 +18,8 @@ import type { Painted } from './scenes.js'
 import { SceneView } from './SceneView.tsx'
 import { countRoles, type FeedItem, type Session } from './session.ts'
 import { Sky } from './Sky.tsx'
+import { isSoundOn, onSoundChange, play, playTrack, prepare, prepareTrack, setAmbience, wake, type Track } from './sound.ts'
+import { SoundButton } from './SoundButton.tsx'
 import { Web } from './Web.tsx'
 
 const SPEEDS = [
@@ -152,6 +155,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
       setSky((old) => (old?.at === count ? old : null))
       return
     }
+    if (!scene) play(isNight(count) ? 'dusk' : 'sunrise')
     setSky({ at: count, scene })
     if (scene) setStaged(count)
   }, [turning, count])
@@ -183,12 +187,50 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   }, [ahead, scenes])
   useEffect(() => () => painted.current?.painted.release(), [])
 
+  const isHeard = useSyncExternalStore(onSoundChange, isSoundOn)
+  const isFast = SPEEDS[speed]!.factor < 1
+  const trackFor = ({ scene, again }: Staged): Track => ({ scene, again, rate: (again ? AGAIN_RATE : 1) * (isFast ? 2 : 1) })
+  useEffect(() => {
+    if (!isHeard) return
+    prepare(['message', 'dusk', 'vote', 'doubt', 'gone'], ['day', 'night', 'voting'])
+    prepare(['sunrise'])
+  }, [isHeard])
+  // A page that opened in the middle of a game may not be heard before the first click. That click may start a scene, so this comes before anything else does.
+  useEffect(() => {
+    window.addEventListener('click', wake, true)
+    window.addEventListener('keydown', wake, true)
+    return () => {
+      window.removeEventListener('click', wake, true)
+      window.removeEventListener('keydown', wake, true)
+    }
+  }, [])
+
   const at = turning ? settled : count
+  /** The next scene there will be, however far off. Its sound takes longer to make than its drawing. While one begins it is still that one. */
+  const upcoming = [...scenes.keys()].find((n) => n > at) ?? null
+  useEffect(() => {
+    if (isHeard && upcoming !== null && canMove()) prepareTrack(trackFor(scenes.get(upcoming)!))
+  }, [isHeard, upcoming, isFast, scenes])
   const shown = feed.slice(0, at)
   const over = at === feed.length
   const out = departures(shown)
   const now = shown.at(-1)!
   const votes = openVotes(shown)
+  const mood = isPlayed || over ? null : now.kind === 'whisper' ? 'night' : votes.length > 0 ? 'voting' : 'day'
+  useEffect(() => setAmbience(mood), [mood])
+  useEffect(() => () => setAmbience(null), [])
+  const heardTo = useRef(at)
+  useEffect(() => {
+    const isNew = at === heardTo.current + 1
+    heardTo.current = at
+    // A scene has a sound of its own, and going back or picking a game up again makes none.
+    if (!isNew || isPlayed) return
+    if (!canMove() && isNight(at) !== isNight(at - 1)) play(isNight(at) ? 'dusk' : 'sunrise')
+    for (const [name, after] of heardWith(feed[at - 1]!)) play(name, after)
+  }, [at])
+  useEffect(() => {
+    if (over && isHeard) prepare(['gather', 'score', 'roll', ...ROLE_ORDER.filter((role) => roleCounts[role] > 0), 'solved'])
+  }, [over, isHeard])
   // A dialog covers the chat, so the game waits.
   const running = playing && !over && dialog === null && opened === null && !isPlayed
 
@@ -329,6 +371,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             <h1 ref={headingRef} tabIndex={-1}>{night ? 'กลุ่มลับ' : `แก๊งหมู่บ้าน (${players.length - out.size})`}</h1>{' '}
             <p>รหัส {session.seed}</p>
           </div>
+          <SoundButton />
           <button className="button" type="button" aria-label="พลังของแต่ละบท" aria-pressed={panel === 'powers'} onClick={toggle('powers')} onKeyDown={closeOnEscape}>
             พลัง<span className="long">ของแต่ละบท</span>
           </button>
@@ -474,7 +517,8 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
             painted={sky.scene!.painted}
             lifts={!turns}
             again={sky.scene!.again}
-            rate={(sky.scene!.again ? AGAIN_RATE : 1) * (SPEEDS[speed]!.factor < 1 ? 2 : 1)}
+            rate={trackFor(sky.scene!).rate}
+            onSound={() => playTrack(trackFor(sky.scene!))}
             onCovered={() => setSettled(count)}
             onEnd={endScene}
             onSkip={endScene}

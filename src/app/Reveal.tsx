@@ -1,9 +1,10 @@
-import { useState, type RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
 import type { Beat, Duel, Feud } from './duel.ts'
 import { DIFFICULTY_LABEL, moodOf, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
 import { canMove } from './movement.ts'
 import type { Reveal as RevealData, Session, TimelineEntry } from './session.ts'
+import { play } from './sound.ts'
 import { Truth } from './Truth.tsx'
 
 interface Props {
@@ -20,6 +21,9 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   const { players } = session
   const [copyStatus, setCopyStatus] = useState('')
   const [isPlayed, setPlayed] = useState(canMove)
+  useEffect(() => {
+    if (reveal.won && !isPlayed) play('solved')
+  }, [reveal.won, isPlayed])
   const copySeed = async () => {
     try {
       await navigator.clipboard.writeText(session.seed)

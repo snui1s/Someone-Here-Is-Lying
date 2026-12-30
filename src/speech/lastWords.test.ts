@@ -88,7 +88,7 @@ describe('what last words give away', () => {
   it('is nothing about roles, friends or how it all ends', () => {
     for (const { lines } of pools) {
       for (const line of lines) {
-        expect(line).not.toMatch(/ผู้หยั่งรู้|บอดี้การ์ด|ตัวตลก|ชาวบ้าน|ลูกหมาป่า|เพื่อน|ชนะ|แพ้|ในใจ|บทจริง/)
+        expect(line).not.toMatch(/จอมเวท|อัศวิน|ตัวตลก|ชาวบ้าน|ลูกหมาป่า|เพื่อน|ชนะ|แพ้|ในใจ|บทจริง/)
         for (const name of NAMES) expect(line).not.toContain(name)
       }
     }

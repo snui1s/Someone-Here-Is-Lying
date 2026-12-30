@@ -6,6 +6,7 @@ import { loadScenes } from './movement.ts'
 import type { Truth as TruthScene } from './scene.ts'
 import type { Painted } from './scenes.js'
 import { SceneView } from './SceneView.tsx'
+import { play } from './sound.ts'
 
 interface Props {
   names: readonly string[]
@@ -20,6 +21,9 @@ const ORDER: readonly Role[] = ['villager', 'jester', 'bodyguard', 'seer', 'cub'
 const FIRST = 1000
 /** Until the next one turns. Villagers go by quickly, since nothing happens to them. */
 const PAUSE = { villager: 170, other: 720 }
+/** In seconds: the score follows the shadow, and the drum leads up to the first wolf. */
+const SCORE_AFTER = 0.3
+const ROLL_LASTS = 0.53
 /** The height of a shadow in its own units, with room for one that swells. */
 const TALLEST = 2.6
 
@@ -78,11 +82,21 @@ export function Truth({ names, roles, guess, points, onEnd }: Props) {
     }
   }, [])
 
-  const known = new Set(orderOf(roles).slice(0, turned))
+  const order = orderOf(roles)
+  const turnTo = (count: number) => {
+    setTurned(count)
+    const id = order[count - 1]!
+    const next = order[count]
+    play(roles[id]!)
+    if (points[id]! > 0) play('score', SCORE_AFTER)
+    if (next !== undefined && roles[next] === 'wolf' && roles[id] !== 'wolf') play('roll', PAUSE.other / 1000 - ROLL_LASTS)
+  }
+
+  const known = new Set(order.slice(0, turned))
   const score = points.reduce((sum, n, id) => (known.has(id) ? sum + n : sum), 0)
   return (
     <div className="truth" ref={box} data-lifting={isLifting || undefined} aria-hidden="true" onClick={onEnd}>
-      {painted && <SceneView painted={painted} again={false} rate={1} onTurn={setTurned} onCovered={() => setLifting(true)} onEnd={onEnd} onSkip={onEnd} />}
+      {painted && <SceneView painted={painted} again={false} rate={1} onSound={() => play('gather')} onTurn={turnTo} onCovered={() => setLifting(true)} onEnd={onEnd} onSkip={onEnd} />}
       <p className="truth-score">
         <span key={score}>{score}</span>
       </p>

@@ -123,7 +123,7 @@ describe('once the real seer is known', () => {
       g.state.events.forEach((e, at) => {
         if (e.type !== 'speech') return
         const { text } = g.lines[line++]!
-        if (e.intent.type !== 'remark' || !/ผู้หยั่งรู้/.test(text) || !/กันแน่|พิสูจน์|คนไหนจริง|กี่คน|ใครล่ะ/.test(text)) return
+        if (e.intent.type !== 'remark' || !/จอมเวท/.test(text) || !/กันแน่|พิสูจน์|คนไหนจริง|กี่คน|ใครล่ะ/.test(text)) return
         expect(factsBefore(g, at).provenSeer, text).toBeNull()
       })
     }

@@ -31,12 +31,31 @@ vi.mock('./scenes.js', () => ({
   },
 }))
 
+/** Nor can it be heard. */
+const heard = vi.hoisted(() => ({ played: [] as string[], under: [] as (string | null)[], tracks: [] as { scene: object; ended: boolean }[], prepared: [] as unknown[] }))
+vi.mock('./sound.ts', async (original) => ({
+  ...(await original<typeof import('./sound.ts')>()),
+  play: (name: string) => {
+    heard.played.push(name)
+    return () => {}
+  },
+  setAmbience: (name: string | null) => void (heard.under.at(-1) !== name && heard.under.push(name)),
+  prepare: (...names: unknown[]) => void heard.prepared.push(...names),
+  prepareTrack: (track: unknown) => void heard.prepared.push(track),
+  playTrack: ({ scene }: { scene: object }) => {
+    const track = { scene, ended: false }
+    heard.tracks.push(track)
+    return () => void (track.ended = true)
+  },
+}))
+
 const SEED = 'ui-test'
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const
 
 beforeEach(() => {
   localStorage.clear()
   Object.assign(drawing, { isReady: false, asked: [], played: [], released: 0 })
+  Object.assign(heard, { played: [], under: [], tracks: [], prepared: [] })
   vi.useFakeTimers()
   window.scrollTo = vi.fn()
   // jsdom does not implement modal dialogs.
@@ -52,6 +71,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 /** Whether the screen has room for something beside the chat. */
@@ -135,13 +155,13 @@ describe('answering', () => {
   it('says which roles are over or short, and never asks for villagers', async () => {
     await startGame()
     watchToEnd()
-    guess('มะลิ', 'ผู้หยั่งรู้')
-    guess('กวิน', 'ผู้หยั่งรู้')
+    guess('มะลิ', 'จอมเวท')
+    guess('กวิน', 'จอมเวท')
     guess('พลอย', 'ชาวบ้าน')
     fireEvent.click(submitButton())
     const alert = screen.getByRole('alert').textContent
     expect(alert).toContain('หมาป่า ขาด 2')
-    expect(alert).toContain('ผู้หยั่งรู้ เกิน 1')
+    expect(alert).toContain('จอมเวท เกิน 1')
     expect(alert).not.toContain('ชาวบ้าน')
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -271,7 +291,6 @@ describe('keyboard focus', () => {
 
 describe('small screens', () => {
   beforeEach(() => width(false))
-  afterEach(() => void vi.unstubAllGlobals())
 
   it('hold the game while the web covers it, and wide ones do not', async () => {
     await startGame()
@@ -545,6 +564,76 @@ describe('scenes', () => {
   })
 })
 
+describe('sound', () => {
+  const step = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
+
+  it('follows what comes up in the chat, once each, and says nothing on the way back', async () => {
+    await startGame()
+    const { state } = truth()
+    step()
+    expect(heard.played).toEqual(['message'])
+    fireEvent.click(screen.getByRole('button', { name: 'ย้อนหนึ่งข้อความ' }))
+    expect(heard.played).toEqual(['message'])
+    watchToEnd()
+    const count = (name: string) => heard.played.filter((one) => one === name).length
+    const speeches = state.events.filter((e) => e.type === 'speech' && e.intent.type !== 'vote')
+    const votes = state.events.filter((e) => e.type === 'speech' && e.intent.type === 'vote')
+    const left = state.events.filter((e) => (e.type === 'dawn' && e.died !== null) || (e.type === 'vote' && e.eliminated !== null) || e.type === 'drag')
+    expect(count('vote')).toBe(votes.length)
+    expect(count('gone')).toBe(left.length)
+    expect(count('message')).toBeGreaterThanOrEqual(speeches.length)
+    expect(count('doubt')).toBeGreaterThan(0)
+  })
+
+  it('has the village by day, owls by night, a fire while people vote, and quiet at the end', async () => {
+    await startGame()
+    watchToEnd()
+    expect(heard.under.slice(0, 4)).toEqual(['day', 'night', 'day', 'voting'])
+    expect(heard.under.at(-1)).toBeNull()
+  })
+
+  it('leaves a scene to its own sound, and ends that with the scene', async () => {
+    Element.prototype.animate = vi.fn()
+    drawing.isReady = true
+    try {
+      await startGame()
+      while (!document.querySelector('.scene')) {
+        step()
+        await pass(0)
+      }
+      expect(heard.under.at(-1)).toBeNull()
+      expect(heard.tracks.at(-1)).toEqual({ scene: drawing.played[0]!.scene, ended: false })
+      // Making the next one lets go of this one, so that has to wait until this one is on.
+      const lastMade = () => (heard.prepared.findLast((one) => typeof one === 'object' && one !== null && 'scene' in one) as { scene: object }).scene
+      expect(lastMade()).toEqual(drawing.played[0]!.scene)
+      const before = heard.played.length
+      act(() => drawing.played[0]!.onCovered())
+      expect(heard.played).toHaveLength(before)
+      step()
+      expect(heard.tracks.at(-1)!.ended).toBe(true)
+      expect(heard.under.at(-1)).toBe('day')
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'animate')
+    }
+  })
+
+  it('never gives a role away before the answer', async () => {
+    await startGame()
+    watchToEnd()
+    expect(JSON.stringify([heard.played, heard.tracks])).not.toMatch(/wolf|cub|seer|bodyguard|jester|villager/)
+    // Which roles there are is told from the start. Who has them is not.
+    for (const { name } of truth().state.players) expect(JSON.stringify(heard.prepared)).not.toContain(name)
+  })
+
+  it('can be turned off, and stays off', async () => {
+    await startGame()
+    fireEvent.click(screen.getByRole('button', { name: 'ปิดเสียง' }))
+    expect(localStorage.getItem('sound')).toBe('off')
+    fireEvent.click(screen.getByRole('button', { name: 'เปิดเสียง' }))
+    expect(localStorage.getItem('sound')).toBe('on')
+  })
+})
+
 describe('last words', () => {
   const words = () => [...document.querySelectorAll('.feed .last-words')]
   const step = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
@@ -621,7 +710,6 @@ describe('the start page', () => {
 
 describe('what each role can do', () => {
   beforeEach(() => width(true))
-  afterEach(() => void vi.unstubAllGlobals())
   const button = () => screen.getByRole('button', { name: 'พลังของแต่ละบท' })
 
   it('opens from the top like the web, and is no longer on the page of a member', async () => {
@@ -669,7 +757,6 @@ describe('what each role can do', () => {
 describe('the web of ties', () => {
   // Beside the chat, where it stays open while the game moves on.
   beforeEach(() => width(true))
-  afterEach(() => void vi.unstubAllGlobals())
 
   const web = () => document.querySelector<HTMLElement>('.web')
   const button = () => screen.getByRole('button', { name: 'สายใย' })
@@ -821,11 +908,11 @@ describe('a member’s own page', () => {
     expect(mark()).toBe('หมาป่า')
     withMember('แบงค์', (member) => {
       expect(roleButton(member, 'หมาป่า').textContent).toBe('หมาป่า 1/2')
-      expect(roleButton(member, 'ผู้หยั่งรู้').textContent).toBe('ผู้หยั่งรู้ 0/1')
+      expect(roleButton(member, 'จอมเวท').textContent).toBe('จอมเวท 0/1')
     })
-    guess('มะลิ', 'ผู้หยั่งรู้')
-    expect(mark()).toBe('ผู้หยั่งรู้')
-    guess('มะลิ', 'ผู้หยั่งรู้')
+    guess('มะลิ', 'จอมเวท')
+    expect(mark()).toBe('จอมเวท')
+    guess('มะลิ', 'จอมเวท')
     expect(mark()).toBeUndefined()
   })
 
@@ -953,13 +1040,11 @@ describe('sharing', () => {
     await finish()
     expect(writeText).toHaveBeenCalledWith(SEED)
     expect(screen.getByRole('status').textContent).toContain('คัดลอกแล้ว')
-    vi.unstubAllGlobals()
   })
 
   it('says so when the browser refuses', async () => {
     vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
     await finish()
     expect(screen.getByRole('status').textContent).toContain('คัดลอกไม่ได้')
-    vi.unstubAllGlobals()
   })
 })

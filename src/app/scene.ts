@@ -10,6 +10,9 @@ export type Scene =
   /** The game is over. All of them stand there alike, whoever won. */
   | { readonly kind: 'end'; readonly seats: number }
 
+/** The start of a scene that has been seen before is left out: the torches fly at once, and the eyes are open already. In milliseconds. */
+export const CUT = { vote: 1700, night: 1500 }
+
 /** What everybody really was. Only the page that comes after the answer may hold one. */
 export interface Truth {
   readonly kind: 'truth'

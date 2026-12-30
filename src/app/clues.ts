@@ -54,7 +54,7 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
         add(`อ้างผลตรวจ ${claims.length} ครั้ง และไม่มีข้อไหนขัดกับเหตุการณ์ในเกม`, ...claims.map((c) => c.index))
         // Only the night right after speaking up is one on which the bodyguard was sure to be there, where there is one.
         const waited = game.mode !== 'easy' && killed?.day === claims[0]!.day + 2 && deaths.find((d) => d.day === killed.day - 1 && d.died !== null)
-        if (killed && waited) add(`เปิดตัวแล้วรอดคืนที่ ${waited.day} ที่คนอื่นตาย แต่โดนฆ่าคืนที่ ${killed.day} เหมือนหมาป่ารอให้บอดี้การ์ดกันซ้ำไม่ได้`, waited.index, killed.index)
+        if (killed && waited) add(`เปิดตัวแล้วรอดคืนที่ ${waited.day} ที่คนอื่นตาย แต่โดนฆ่าคืนที่ ${killed.day} เหมือนหมาป่ารอให้อัศวินกันซ้ำไม่ได้`, waited.index, killed.index)
         else if (killed) add(`เปิดตัวแล้วโดนฆ่าในคืนที่ ${killed.day} เหมือนหมาป่ากลัวคนนี้`, killed.index)
       }
       for (const wolf of pack) {
@@ -68,7 +68,7 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
     }
 
     const backed = posedAfterBacking(speeches, player)
-    if (backed !== null && role !== 'seer') add(`อ้างเป็นผู้หยั่งรู้ ทั้งที่ก่อนหน้านั้นเคยเชื่อ ${name(backed)} ที่อ้างบทเดียวกัน`, claims[0]!.index)
+    if (backed !== null && role !== 'seer') add(`อ้างเป็นจอมเวท ทั้งที่ก่อนหน้านั้นเคยเชื่อ ${name(backed)} ที่อ้างบทเดียวกัน`, claims[0]!.index)
 
     if (isWolf(role)) {
       const threat = own.find((s) => s.intent.type === 'threaten')
@@ -84,14 +84,14 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
     const rivals = stood?.role === 'bodyguard' ? [...facts.held].flatMap(([id, h]) => (id !== player && h.role === 'bodyguard' ? [id] : [])) : []
     if (rivals.length > 0) {
       const claimed = own.find((s) => claimedIn(s.intent) === 'bodyguard')!
-      add(`อ้างเป็นบอดี้การ์ดชนกับ ${rivals.map(name).join(', ')} ซึ่งเป็นจริงได้ไม่เกิน 1 คน`, claimed.index)
+      add(`อ้างเป็นอัศวินชนกับ ${rivals.map(name).join(', ')} ซึ่งเป็นจริงได้ไม่เกิน 1 คน`, claimed.index)
     }
 
     if (isWolf(role) || role === 'jester') {
       const posing = own.find((s) => s.intent.type === 'claim_role' && s.intent.role === 'jester')
       if (posing && isWolf(role)) add('อ้างว่าเป็นตัวตลกตอนโดนรุม ซึ่งช่วยให้คนไม่กล้าโหวต', posing.index)
       const rival = claims.length > 0 ? speeches.find((s) => s.speaker !== player && s.intent.type === 'claim_result') : undefined
-      if (rival && !lie) add(`อ้างเป็นผู้หยั่งรู้ชนกับ ${name(rival.speaker)} ซึ่งเป็นจริงได้ไม่เกิน 1 คน`, claims[0]!.index, rival.index)
+      if (rival && !lie) add(`อ้างเป็นจอมเวทชนกับ ${name(rival.speaker)} ซึ่งเป็นจริงได้ไม่เกิน 1 คน`, claims[0]!.index, rival.index)
     }
 
     if (isWolf(role)) {
@@ -114,8 +114,8 @@ export function findClues(game: PublicGame, roles: readonly Role[]): Clue[] {
       const hint = own.find((s) => s.intent.type === 'defend' && s.intent.reason.kind === 'no_death')
       const quiet = deaths.find((d) => d.died === null)
       if (hint?.intent.type === 'defend') add(`หลุดปากโยงคืนที่ไม่มีคนตายเข้ากับ ${name(hint.intent.target)} ซึ่งคนอื่นไม่น่ารู้`, hint.index)
-      if (claim) add('เปิดตัวว่าเป็นบอดี้การ์ด และไม่มีเหตุการณ์ไหนหักล้าง', claim.index)
-      if (quiet && !hint && !claim) add(`คืนที่ ${quiet.day} ไม่มีคนตาย บอดี้การ์ดจึงต้องยังรอดอยู่คืนนั้น ซึ่งตัดคนที่ออกไปก่อนหน้าได้`, quiet.index)
+      if (claim) add('เปิดตัวว่าเป็นอัศวิน และไม่มีเหตุการณ์ไหนหักล้าง', claim.index)
+      if (quiet && !hint && !claim) add(`คืนที่ ${quiet.day} ไม่มีคนตาย อัศวินจึงต้องยังรอดอยู่คืนนั้น ซึ่งตัดคนที่ออกไปก่อนหน้าได้`, quiet.index)
     }
 
     if (role === 'jester' || isWolf(role)) {
