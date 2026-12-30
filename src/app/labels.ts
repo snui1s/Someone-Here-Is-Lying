@@ -1,6 +1,8 @@
 import type { Difficulty, Role, Round, Winner } from '../engine/types.ts'
 
 export const ROLE_ORDER: readonly Role[] = ['wolf', 'cub', 'seer', 'bodyguard', 'jester', 'villager']
+/** The roles the viewer has to name. */
+export const KEY_ROLES = ROLE_ORDER.filter((role) => role !== 'villager')
 export const ROLE_LABEL: Readonly<Record<Role, string>> = {
   wolf: 'หมาป่า',
   cub: 'ลูกหมาป่า',

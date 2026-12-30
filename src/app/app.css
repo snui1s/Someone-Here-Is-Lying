@@ -223,6 +223,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .side .poll { margin-top: 0.5rem; }
 .left div { display: flex; justify-content: space-between; padding: 0.3125rem 0; border-bottom: 1px solid var(--line); }
 .left dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.left + p { margin-top: 0.375rem; font-size: 0.875rem; }
 
 .controls { grid-area: controls; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.375rem; padding: 0.5rem 0.5rem max(0.5rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
 .controls > .button { padding: 0 0.875rem; }
@@ -553,6 +554,8 @@ body:has(.watch[data-night]) { background: var(--night); }
 :is(.answers, .clues) .avatar { display: inline-block; width: 2.25rem; margin-right: 0.375rem; vertical-align: middle; }
 .answers [data-right='true'] td:last-child { color: var(--blue); font-weight: 700; }
 .answers [data-right='false'] td:last-child { color: var(--ink-soft); }
+.answers .points { font-variant-numeric: tabular-nums; }
+.answers [data-right='false'] .points { color: var(--blue); font-weight: 700; }
 .clues { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
 .clues article { padding: 0.875rem 1rem; border-radius: var(--radius-l); background: var(--card); }
 .duel h3 small { display: block; color: var(--ink-soft); font-weight: 400; }

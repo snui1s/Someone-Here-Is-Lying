@@ -61,9 +61,7 @@ export function MemberDialog({ player: { id, name, traits }, stress, friend, dep
         {ROLE_ORDER.filter((role) => roleCounts[role] > 0).map((role) => (
           <button key={role} type="button" aria-pressed={notes.guesses[id] === role} onClick={() => onGuess(notes.guesses[id] === role ? null : role)}>
             {ROLE_LABEL[role]}{' '}
-            <small>
-              {placed[role]}/{roleCounts[role]}
-            </small>
+            <small>{role === 'villager' ? 'ไม่ต้องเลือกก็ได้' : `${placed[role]}/${roleCounts[role]}`}</small>
           </button>
         ))}
       </div>
