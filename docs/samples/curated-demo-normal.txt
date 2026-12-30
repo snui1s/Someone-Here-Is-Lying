@@ -592,7 +592,7 @@ seed=demo ระดับ=normal
   ตะวัน: villager
   สมศรี: villager
 
-solver: เหลือหมาป่าที่เป็นไปได้ 2 แบบ ห่างอันดับ 2 = 6.08
+solver: เหลือหมาป่าที่เป็นไปได้ 2 แบบ ห่างอันดับ 2 = 6.16
   1. 21.05 jester=มะลิ wolf=แบงค์ seer=กวิน wolf=ฟ้าใส bodyguard=อาร์ม  (ตรงกับความจริง)
-  2. 14.97 wolf=มะลิ wolf=แบงค์ jester=พลอย seer=กวิน bodyguard=อาร์ม
-  3. 14.80 wolf=แบงค์ jester=พลอย seer=กวิน wolf=ฟ้าใส bodyguard=อาร์ม
+  2. 14.89 wolf=แบงค์ jester=พลอย seer=กวิน wolf=ฟ้าใส bodyguard=อาร์ม
+  3. 14.81 wolf=มะลิ wolf=แบงค์ jester=พลอย seer=กวิน bodyguard=อาร์ม
