@@ -27,7 +27,7 @@ type Shift = readonly [to: PlayerId, kind: 'doubt' | 'trust', amount: number]
 function shiftsOf(intent: SpeechIntent): readonly Shift[] {
   switch (intent.type) {
     case 'accuse':
-      return [[intent.target, 'doubt', intent.reason.kind === 'gut' ? 0.7 : 1]]
+      return [[intent.target, 'doubt', intent.reason.kind === 'gut' ? 0.7 : intent.reason.kind === 'chose' ? 0.4 : 1]]
     case 'question':
       return [[intent.target, 'doubt', isMild(intent) ? 0.15 : 0.5]]
     case 'press':

@@ -51,7 +51,7 @@ it('has a clever pack leave alone whoever has just voted for one of them, when n
 
 const cache = new Map<Difficulty, ReturnType<typeof playGame>[]>()
 const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 160 }, (_, i) => playGame(`story${i}`, level))
+  const known = cache.get(level) ?? Array.from({ length: 240 }, (_, i) => playGame(`story${i}`, level))
   cache.set(level, known)
   return known
 }

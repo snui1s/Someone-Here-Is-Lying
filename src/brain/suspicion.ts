@@ -1,11 +1,12 @@
 import { createRng } from '../engine/rng.ts'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
-import { hunterOf, posedAfterBacking, uncheckedBy, cameAfter, contendersFor, explained, holdersOf, isShameless, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
+import { hunterOf, posedAfterBacking, uncheckedBy, cameAfter, contendersFor, explained, holdersOf, isShameless, speaksFor, mayBeSeer, mayHold, mismatches, namedSave, stanceAgainstSeer, trustedSeer, UNIQUE_ROLES, votesWithWolf, type Facts } from './facts.ts'
 import { doubleActs } from './cops.ts'
 import { habitsOf } from './habits.ts'
 import { bitesOn } from './lures.ts'
 import { SHARP, type Personality } from './personality.ts'
+import { choicesIn, misquotesIn } from './tricks.ts'
 import { cameTrue, isTooHandy, pushOn, wordSince } from './plans.ts'
 
 export type Suspicion = Record<PlayerId, number>
@@ -59,6 +60,19 @@ const HUNTED = 0.6
 const STORY = 0.25
 /** Whoever told such a story, once a vote has shown whether it was right. */
 const STORYTELLER = { right: 0.6, wrong: 0.3 }
+/** Agreed to something they never said, in the eyes of whoever made it up and of those who noticed. */
+const WENT_ALONG = { mine: 1.1, theirs: 0.6 }
+/** Put it right at once, as whoever has nothing to hide would. */
+const PUT_RIGHT = 0.25
+/** Made it up. */
+const MADE_UP = 0.15
+/** Took credit for what I did, and believed them. */
+const THIEF = 1.5
+const FAN = 0.35
+/** Took credit for a save and was let talk, the one who really made it, and whoever was quick to believe the first. */
+const OUTPLAYED = { thief: 0.7, guard: 0.7, fan: 0.25 }
+/** Had the choice between a wolf and somebody else, and named the other one. */
+const SPARED = 0.7
 /** Nobody else wants this one's role any more. */
 const UNRIVALLED = 0.9
 /** Someone who took my own role is lying, though not every liar is a wolf. */
@@ -163,7 +177,13 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   if (view.role !== 'bodyguard') for (const [id, h] of facts.held) {
     if (h.role !== 'bodyguard' || id === me || facts.caught.has(id)) continue
     const rivals = contendersFor(facts, id, 'bodyguard')
-    if (rivals.every((rival) => cameAfter(facts, id, rival)) && namedSave(facts, id)) add(id, -PROVEN_GUARD)
+    const exposed = facts.said.find((s) => s.intent.type === 'claim_guard' && s.intent.exposes === id && rivals.includes(s.speaker))
+    if (exposed) {
+      // Whoever asked how it was done, and only then said that they had done it, came first in all but words.
+      add(id, OUTPLAYED.thief)
+      if (exposed.speaker !== me) add(exposed.speaker, -OUTPLAYED.guard)
+      if (wit >= SHARP) for (const fan of new Set(facts.said.filter((s) => s.day === exposed.day && s.speaker !== exposed.speaker && speaksFor(s.intent, id)).map((s) => s.speaker))) if (fan !== me) add(fan, OUTPLAYED.fan)
+    } else if (rivals.every((rival) => cameAfter(facts, id, rival)) && namedSave(facts, id)) add(id, -PROVEN_GUARD)
     else if (rivals.length > 0 && rivals.every((rival) => facts.notWolf.has(rival) && !cameAfter(facts, id, rival))) add(id, LAST_GUARD)
   }
 
@@ -323,6 +343,22 @@ export function suspicionOf(view: PlayerView, facts: Facts, personality: Persona
   }
   for (const id of view.pack ?? []) add(id, -KIN)
   for (const r of view.seerResults ?? []) score[r.target] = r.isWolf ? KNOWN : -KNOWN
+  for (const q of misquotesIn(facts.said)) {
+    if (q.answer === 'along' && q.whom !== me) add(q.whom, q.by === me ? WENT_ALONG.mine : WENT_ALONG.theirs * wit)
+    if (q.answer === 'corrected') q.by === me ? add(q.whom, -PUT_RIGHT) : add(q.by, MADE_UP * (q.whom === me ? 2 : 1))
+  }
+  // Only the real bodyguard knows who made up a save, and remembers who was quick to believe it.
+  const { save } = view.bodyguard ?? {}
+  if (save && view.mode === 'hard') for (const s of facts.said) if (s.day === save.day && s.intent.type === 'claim_guard' && s.intent.night === save.day && s.speaker !== me) {
+    add(s.speaker, THIEF)
+    for (const fan of new Set(facts.said.filter((x) => x.day === save.day && x.speaker !== me && speaksFor(x.intent, s.speaker)).map((x) => x.speaker))) add(fan, FAN)
+  }
+  for (const c of choicesIn(facts.said)) {
+    if (c.pick === null || c.whom === me) continue
+    const spared = c.names.find((id) => id !== c.pick)!
+    if (facts.caught.has(spared) && !facts.caught.has(c.pick)) add(c.whom, SPARED)
+    if (facts.caught.has(c.pick)) add(c.whom, -SPARED)
+  }
   // The wolf never attacks itself, so whoever the guard saved is innocent.
   if (view.bodyguard?.save) score[view.bodyguard.save.target] = -KNOWN
   return score

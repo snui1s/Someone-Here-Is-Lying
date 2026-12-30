@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decideArgument, decideChat, decideSpeech } from '../brain/decide.ts'
 import { answersTo, attackedBy, readFacts, reasonsAgainst, settles, speaksFor, strikes, unanswered } from '../brain/facts.ts'
-import { createPersonalities } from '../brain/personality.ts'
+import { createPersonalities, CUNNING } from '../brain/personality.ts'
 import { isNews, linkOf, peopleIn, putTo } from '../brain/thread.ts'
 import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
@@ -132,10 +132,13 @@ describe('an open question', () => {
         const asked = all.slice(0, i).findLast((x) => x.speaker === answers && x.intent.type !== 'press' && attackedBy(x.intent) === s.speaker)!
         // Or for the name someone says they know, or what they make of a name that was thrown out.
         const isAboutName = asked.intent.type === 'question' && asked.intent.reason.kind === 'meant_you' && asked.intent.reason.about === target
-        expect(isOpen(asked.intent) || isAboutName || (asked.intent.type === 'question' && asked.intent.reason.kind === 'withheld')).toBe(true)
+        // Or for one of two, or what they make of somebody in particular.
+        const isTried = asked.intent.type === 'question' && (asked.intent.reason.kind === 'choose' || asked.intent.reason.kind === 'sounding')
+        expect(isOpen(asked.intent) || isAboutName || isTried || (asked.intent.type === 'question' && asked.intent.reason.kind === 'withheld')).toBe(true)
         expect([answers, s.speaker]).not.toContain(target)
         const { role } = g.state.players[s.speaker]!
-        if (isWolf(role)) expect(isWolf(g.state.players[target]!.role)).toBe(false)
+        // Only the most cunning wolves name one of their own, and only when they are being tried.
+        if (isWolf(role) && !(isTried && g.personalities[s.speaker]!.wit >= CUNNING)) expect(isWolf(g.state.players[target]!.role)).toBe(false)
         expect(all.slice(0, i).some((x) => x.day === s.day && x.speaker === s.speaker && speaksFor(x.intent, target))).toBe(false)
       })
     }

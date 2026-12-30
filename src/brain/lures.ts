@@ -83,3 +83,11 @@ export function openBites(facts: Facts, day: number): Bite[] {
   const blamed = facts.said.flatMap((s) => (s.day === day && s.speaker === setter ? [calledOut(s.intent)] : []))
   return bitesOn(facts, day).filter((b) => !blamed.includes(b.by) && (b.pushedBy === null || !blamed.includes(b.pushedBy)))
 }
+
+/** The first to ask for the name that `setter` held back, as long as nobody had jumped by then. */
+export function readerOf(facts: Facts, setter: PlayerId, day: number): PlayerId | null {
+  const lure = lureOn(facts, day)
+  if (lure === null || lure.by !== setter || lure.about !== null) return null
+  const at = facts.said.findIndex((s, i) => i > lure.at && s.day === day && s.intent.type === 'question' && s.intent.reason.kind === 'withheld' && s.intent.target === setter)
+  return at < 0 || bitesOn(facts, day).some((b) => b.at < at) ? null : facts.said[at]!.speaker
+}

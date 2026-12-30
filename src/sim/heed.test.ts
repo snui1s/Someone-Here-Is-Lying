@@ -13,7 +13,7 @@ import { playGame, type PlayedGame } from './play.ts'
 type Speech = Extract<PublicEvent, { type: 'speech' }>
 const cache = new Map<Difficulty, PlayedGame[]>()
 const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 200 }, (_, i) => playGame(`heed${i}`, level))
+  const known = cache.get(level) ?? Array.from({ length: 320 }, (_, i) => playGame(`heed${i}`, level))
   cache.set(level, known)
   return known
 }

@@ -130,7 +130,8 @@ describe('a stand taken today', () => {
     for (const { s, today } of lines(level)) {
       if (s.day === 0 || s.intent.type !== 'question' || s.intent.reason.kind !== 'gut') continue
       const { target } = s.intent
-      expect(today.some((e) => e.speaker === target && e.intent.type === 'accuse'), JSON.stringify(s)).toBe(false)
+      // A choice between two names is not one of their own.
+      expect(today.some((e) => e.speaker === target && e.intent.type === 'accuse' && e.intent.reason.kind !== 'chose'), JSON.stringify(s)).toBe(false)
     }
   })
 

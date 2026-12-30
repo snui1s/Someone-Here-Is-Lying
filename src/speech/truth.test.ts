@@ -35,7 +35,7 @@ function namedIn(line: Line, bank: unknown, key: string): PlayerId[] {
 }
 
 /** Asking what someone thinks says nothing against them. */
-const isMild = (intent: SpeechIntent) => intent.type === 'question' && (intent.reason.kind === 'gut' || intent.reason.kind === 'friend')
+const isMild = (intent: SpeechIntent) => intent.type === 'question' && ['gut', 'friend', 'misquote', 'choose', 'sounding', 'how_saved'].includes(intent.reason.kind)
 const isAgainst = ({ intent }: Line, id: PlayerId) => strikes(intent, id) && !isMild(intent)
 const takesSides = ({ intent }: Line) => (struckBy(intent).length > 0 && !isMild(intent)) || ['defend', 'accept', 'credit'].includes(intent.type)
 /** Whether the last word of `id` on anyone today is against `target`, by name. */

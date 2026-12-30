@@ -13,7 +13,7 @@ import { voiceOf } from './voices.ts'
 
 /* What a Thai friend would trip over when reading a whole game out loud. */
 
-const GAMES = Array.from({ length: 90 }, (_, i) => spend(`ear-${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!).lines)
+const GAMES = Array.from({ length: 180 }, (_, i) => spend(`ear-${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!).lines)
 const LINES = GAMES.flat()
 const everyone = NAMES.map((_, id) => id)
 const linesOf = (id: PlayerId) => LINES.filter(({ context }) => context.speaker === id)

@@ -51,7 +51,7 @@ function weightOf(intent: SpeechIntent): number {
     case 'float':
       return 8
     case 'accuse':
-      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 1.5 : 3
+      return intent.reason.kind === 'chose' ? 0.7 : intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' ? 1.5 : 3
     case 'snap':
     case 'withhold':
     case 'spring':
@@ -66,7 +66,7 @@ function weightOf(intent: SpeechIntent): number {
     case 'dispute':
       return 2
     case 'question':
-      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' || (intent.reason.kind === 'meant_you' && intent.reason.about !== null) ? 0.7 : 1.5
+      return intent.reason.kind === 'gut' || intent.reason.kind === 'hid_role' || intent.reason.kind === 'choose' || intent.reason.kind === 'misquote' || intent.reason.kind === 'sounding' || intent.reason.kind === 'how_saved' || (intent.reason.kind === 'meant_you' && intent.reason.about !== null) ? 0.7 : 1.5
     case 'side':
       return 1
     default:

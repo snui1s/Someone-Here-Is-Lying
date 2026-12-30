@@ -23,7 +23,7 @@ const facts = (s: GameState) => readFacts(playerView(s, B))
 
 const cache = new Map<Difficulty, PlayedGame[]>()
 const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 200 }, (_, i) => playGame(`lure${i}`, level))
+  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`lure${i}`, level))
   cache.set(level, known)
   return known
 }

@@ -8,7 +8,7 @@ export type Twist = 'story' | 'claim' | 'clash' | 'slip' | 'trap' | 'spot' | 'sw
 
 /** What takes someone who was paying attention. The rest is gossip, feelings, or what a seer said. */
 const NOTICED: readonly Reason['kind'][] = [
-  'switched', 'mismatch', 'false_claim', 'double_act', 'cleared_by_wolf', 'took_their_word', 'unchecked', 'voted_with_wolf', 'defended_wolf', 'dragged_in', 'hounded', 'quick_to_blame', 'odd_save',
+  'switched', 'mismatch', 'false_claim', 'double_act', 'cleared_by_wolf', 'took_their_word', 'unchecked', 'voted_with_wolf', 'defended_wolf', 'dragged_in', 'read_bait', 'went_along', 'made_up', 'spared_wolf', 'hounded', 'quick_to_blame', 'odd_save',
 ]
 
 const chargeIn = (intent: SpeechIntent): { readonly target: PlayerId; readonly kind: Reason['kind'] } | null =>

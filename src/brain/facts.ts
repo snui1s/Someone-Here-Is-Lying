@@ -1,3 +1,4 @@
+import { choicesIn, misquotesIn } from './tricks.ts'
 import { habitsOf, involves } from './habits.ts'
 import { actsOf } from './cops.ts'
 import { pusherOf } from './lures.ts'
@@ -388,7 +389,9 @@ export const targetsOf = (facts: Facts, speaker: PlayerId, day: number): PlayerI
 
 /** Asking what someone thinks, of others or of a name thrown out, or teasing a friend, holds nothing against anybody. */
 export const isMild = (intent: SpeechIntent): boolean =>
-  intent.type === 'question' && (intent.reason.kind === 'gut' || intent.reason.kind === 'friend' || (intent.reason.kind === 'meant_you' && intent.reason.about !== null))
+  (intent.type === 'question' && (intent.reason.kind === 'gut' || intent.reason.kind === 'friend' || intent.reason.kind === 'misquote' || intent.reason.kind === 'choose' || intent.reason.kind === 'sounding' || intent.reason.kind === 'how_saved' || (intent.reason.kind === 'meant_you' && intent.reason.about !== null))) ||
+  // Nor does a name given because one of two had to be.
+  (intent.type === 'accuse' && intent.reason.kind === 'chose')
 
 export const accusersOf = (facts: Facts, target: PlayerId, day: number): PlayerId[] =>
   facts.said.flatMap((s) =>
@@ -462,7 +465,7 @@ export function struckBy(intent: SpeechIntent): PlayerId[] {
 export function settles(intent: SpeechIntent, attacker: PlayerId): boolean {
   if (intent.type === 'claim_result' || intent.type === 'claim_role' || intent.type === 'claim_guard' || intent.type === 'threaten' || intent.type === 'snap') return true
   if (intent.type === 'deny') return intent.accuser === attacker || (intent.also?.includes(attacker) ?? false)
-  if (intent.type === 'accuse' && intent.answers === attacker) return true
+  if ((intent.type === 'accuse' || intent.type === 'defend') && intent.answers === attacker) return true
   return intent.type !== 'vote' && attackedBy(intent) === attacker
 }
 
@@ -633,6 +636,15 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   }
   // With an innocent partner, or over a wolf, there was nothing to it.
   for (const act of actsOf(facts, target)) if (!facts.notWolf.has(act.with) && !wasWolf(act.over)) reasons.push({ kind: 'double_act', ...act })
+  for (const q of misquotesIn(facts.said)) {
+    if (q.whom === target && q.answer === 'along' && !wasWolf(q.by)) reasons.push({ kind: 'went_along', day: q.day, by: q.by, about: q.about })
+    // Whoever caught somebody that way has been forgiven for it.
+    if (q.by === target && q.answer === 'corrected') reasons.push({ kind: 'made_up', day: q.day, whom: q.whom, about: q.about })
+  }
+  for (const c of choicesIn(facts.said)) {
+    const spared = c.pick === null ? undefined : c.names.find((id) => id !== c.pick)
+    if (c.whom === target && spared !== undefined && wasWolf(spared) && !wasWolf(c.pick!)) reasons.push({ kind: 'spared_wolf', day: c.day, wolf: spared, chosen: c.pick! })
+  }
   // Whoever turned it on a wolf was right to ask.
   for (const s of facts.said) if (s.speaker === target && s.intent.type === 'question' && s.intent.reason.kind === 'meant_you' && !wasWolf(s.intent.target)) reasons.push({ kind: 'dragged_in', day: s.day, whom: s.intent.target, by: s.intent.reason.by })
   for (const s of facts.said) if (s.intent.type === 'unmask' && s.intent.target === target && !wasWolf(s.speaker)) reasons.push({ kind: 'took_bait', day: s.day, by: s.speaker, about: null })
@@ -642,7 +654,8 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   for (const s of facts.said) {
     if (s.speaker !== target) continue
     if (s.intent.type === 'deny' && s.intent.accuser === null) reasons.push({ kind: 'nervous', day: s.day })
-    if (s.intent.type !== 'accuse' || wasWolf(s.intent.target)) continue
+    // A name given because one of two had to be says nothing about how they came by it.
+    if (s.intent.type !== 'accuse' || isMild(s.intent) || wasWolf(s.intent.target)) continue
     const against = s.intent.target
     // An inspection told afterwards explains the hunch.
     const isExplained = facts.standing.some((c) => c.speaker === target && c.target === against && c.isWolf)
@@ -650,7 +663,7 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
     const isPrompted = s.intent.answers !== undefined && pusherOf(facts.said.slice(0, facts.said.indexOf(s)), target, s.day) === s.intent.answers
     if (s.intent.reason.kind === 'gut' && !isExplained && !isPrompted && !gaveReason(facts, target, against, s.day)) reasons.push({ kind: 'no_reason', day: s.day, against })
     const joined = openedOn(facts, target, against, s.day)
-    const others = new Set(facts.said.slice(0, joined).flatMap((o) => (o.day === s.day && o.intent.type === 'accuse' && o.intent.target === against ? [o.speaker] : [])))
+    const others = new Set(facts.said.slice(0, joined).flatMap((o) => (o.day === s.day && o.intent.type === 'accuse' && !isMild(o.intent) && o.intent.target === against ? [o.speaker] : [])))
     // Joined in only after at least two others had already spoken up.
     if (others.size >= 2) reasons.push({ kind: 'followed', day: s.day, against })
   }

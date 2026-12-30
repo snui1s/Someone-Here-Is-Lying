@@ -23,13 +23,18 @@ export function peopleIn(intent: SpeechIntent): PlayerId[] {
   const reason = 'reason' in intent ? intent.reason : null
   const aside = [
     intent.type === 'credit' ? intent.wolf : null,
+    intent.type === 'claim_guard' ? (intent.exposes ?? null) : null,
     intent.type === 'set_right' ? intent.real : null,
     intent.type === 'set_right' ? intent.said : null,
-    intent.type === 'accuse' ? (intent.answers ?? null) : null,
+    intent.type === 'accuse' || intent.type === 'defend' ? (intent.answers ?? null) : null,
     reason && 'with' in reason ? reason.with : null,
     reason && 'by' in reason ? reason.by : null,
     reason?.kind === 'dragged_in' ? reason.whom : null,
-    reason?.kind === 'meant_you' ? reason.about : null,
+    reason?.kind === 'meant_you' || reason?.kind === 'misquote' || reason?.kind === 'sounding' || reason?.kind === 'went_along' || reason?.kind === 'made_up' ? reason.about : null,
+    reason?.kind === 'made_up' || reason?.kind === 'how_saved' ? reason.whom : null,
+    reason?.kind === 'choose' ? reason.one : null,
+    reason?.kind === 'choose' ? reason.other : null,
+    reason?.kind === 'chose' ? reason.over : null,
   ]
   return [...new Set([...spokenOf(intent), ...aside.filter((id) => id !== null)])]
 }

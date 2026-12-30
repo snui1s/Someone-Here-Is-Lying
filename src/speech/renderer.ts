@@ -705,6 +705,23 @@ class Scene {
         return { ...named(reason.by, reason.about ?? reason.by), ...(reason.pushedBy !== undefined && { p: this.name(reason.pushedBy) }) }
       case 'meant_you':
         return named(reason.by, reason.about ?? reason.by)
+      case 'read_bait':
+        return named(reason.by)
+      case 'misquote':
+      case 'sounding':
+        return named(reason.about)
+      case 'how_saved':
+        return named(reason.whom)
+      case 'went_along':
+        return named(reason.by, reason.about)
+      case 'made_up':
+        return named(reason.whom, reason.about)
+      case 'choose':
+        return named(reason.one, reason.other)
+      case 'chose':
+        return named(reason.over, reason.by)
+      case 'spared_wolf':
+        return named(reason.wolf, reason.chosen)
       case 'dragged_in':
         return named(reason.by, reason.whom)
       case 'double_act':
@@ -856,7 +873,8 @@ class Scene {
   /** Whether `other` was the first of the two to go after the other one. */
   startedIt(other: PlayerId): boolean {
     const { speaker, heard } = this.context
-    return heard.find(({ speaker: by, intent }) => !isMild(intent) && ((by === speaker && strikes(intent, other)) || (by === other && strikes(intent, speaker))))?.speaker === other
+    // Even a name that had to be given is a name.
+    return heard.find(({ speaker: by, intent }) => (!isMild(intent) || intent.type === 'accuse') && ((by === speaker && strikes(intent, other)) || (by === other && strikes(intent, speaker))))?.speaker === other
   }
 
   /** Whether the speaker takes this player at their word: the votes have proven them right, or the speaker has backed them. */
@@ -1134,6 +1152,7 @@ const noticed = (reason: Reason, target: PlayerId, scene: Scene): say.Phrases =>
   reason.kind === 'took_bait' && reason.about !== null ? (reason.by === scene.context.speaker ? say.TOOK_MY_NAME : say.TOOK_NAME) :
   reason.kind === 'took_bait' && reason.by === scene.context.speaker ? say.TOOK_MINE :
   reason.kind === 'left_word' && reason.by === scene.context.speaker ? say.LEFT_MINE :
+  reason.kind === 'went_along' && reason.by === scene.context.speaker ? say.MADE_THAT_UP :
   reason.kind !== 'seer_said' ? toTheFacts([...say.NOTICED[reason.kind], ...scene.inParticular(reason, target, 'noticed')], reason, target, scene) : reason.by === scene.context.speaker ? say.I_CHECKED : say.SEER_SAID
 
 /** With someone else named first, "they" would seem to be that one. */
@@ -1155,6 +1174,8 @@ function naming({ target, reason, betrays }: Extract<SpeechIntent, { type: 'accu
   const why = scene.whoSaid(reason, target).length > 0 ? stillAgainst(reason, target, scene) : reason.kind === 'gut' ? say.NAMED_GUT : noticed(reason, target, scene)
   const call = scene.spokeJustNow(asker) ? [] : ['{who}']
   const asked = scene.attack(asker, context.speaker)?.intent
+  if (asked?.type === 'question' && asked.reason.kind === 'sounding') return [{ parts: [call, say.THINKS_ILL, why], extra: [], vars: scene.vars({ ...details, T: scene.name(target), t: 'เขา', who }), mood: null, direct: true, called: call.length > 0 }]
+  if (reason.kind === 'chose') return [{ parts: [call, say.CHOSE], extra: [], vars: scene.vars({ ...details, T: scene.name(target), who }), mood: null, direct: true, called: call.length > 0 }]
   if (asked?.type === 'question' && asked.reason.kind === 'meant_you') return [{ parts: [call, say.GOES_ALONG], extra: [], vars: scene.vars({ T: scene.name(target), who }), mood: null, direct: true, called: call.length > 0, vague: true }]
   return [{ parts: [call, betrays ? say.NAMED_FRIEND : say.NAMED[scene.wanted(asker, context.speaker)], why], vars: scene.vars({ ...details, T: scene.name(target), t: 'เขา', who }), mood: 'muse', direct: true, called: call.length > 0 }]
 }
@@ -1277,6 +1298,11 @@ function asking(target: PlayerId, reason: Reason, scene: Scene): Plan[] {
     return (['suspect', 'suspect', 'suspect', 'trust', 'odd', 'mind'] as const).flatMap((after) => [plan(lines[after], after), plan(scene.evening.ask[after], after)])
   }
   if (reason.kind === 'meant_you' && reason.about !== null) return [{ parts: [say.ASK_NAME], vars, mood: null, direct: true }]
+  if (reason.kind === 'misquote') return [{ parts: [say.MISQUOTE], extra: [], vars, mood: null, direct: true, called: true }]
+  if (reason.kind === 'sounding') return [{ parts: [say.SOUND_OUT], extra: [], vars, mood: null, direct: true, called: true }]
+  if (reason.kind === 'how_saved') return [{ parts: [say.HOW_SAVED], extra: [], vars, mood: null, direct: true, called: true }]
+  if (reason.kind === 'choose') return [{ parts: [say.CHOOSE], extra: [], vars, mood: null, direct: true, called: true }]
+  if (reason.kind === 'made_up' && reason.whom === scene.context.speaker) return [{ parts: [say.NEVER_SAID], extra: [], vars, mood: null, direct: true, called: true }]
   if (scene.whoSaid(reason, target).length > 0) {
     const voices = scene.voicesOver(reason, target).length
     if (voices > 1 && !scene.whoSaid(reason, target).includes(scene.context.speaker)) return [{ parts: [say.LET_THEM_ANSWER], vars: { ...vars, n: ` ${voices} ` }, mood: null, vague: true, direct: true }]
@@ -1374,7 +1400,7 @@ function denying({ accuser, also = [], clearedBy, slip, stung }: Extract<SpeechI
   const outburst: Plan[] = scene.heated ? [{ ...reply(hot.cornered), extra: [], tied: true }] : []
 
   if (slip) return [{ ...reply(slipsOf(slip, scene)), extra: [], mood: null }]
-  if (stung) return [toThePoint({ ...reply(say.STUNG_BY), extra: [], mood: null })]
+  if (stung) return [toThePoint({ ...reply(why?.kind === 'misquote' ? say.AGREES_TO_IT : say.STUNG_BY), extra: [], mood: null })]
   if (attack?.type === 'snap' && attack.blurt === 'wolf' && also.length === 0) return [{ ...reply(say.SNAPPED_WOLF), mood: null, direct: false, extra: [] }]
   if (attack?.type === 'snap' && also.length === 0) return [{ ...reply(snappedAt), ...(scene.heated && { mood: null, direct: false }) }]
   if (attack?.type === 'accuse' && attack.links && also.length === 0) return [{ ...reply([]), parts: [call, say.STORY_ANSWER, say.ANSWER[attack.reason.kind].filter((phrase) => !/^(แค่|ก็)/.test(phrase))], mood: null, extra: [] }]
@@ -2003,6 +2029,7 @@ function wordingsOf(intent: SpeechIntent, scene: Scene): Plan[] {
     case 'threaten':
       return plain([say.THREATEN], { T: scene.name(intent.target) })
     case 'claim_guard':
+      if (intent.exposes !== undefined) return [{ parts: [say.TAKES_IT_BACK], extra: [], vars: scene.vars({ night: nightWord(intent.night, day), T: intent.target === speaker ? 'ตัวเอง' : scene.name(intent.target), x: scene.name(intent.exposes) }), mood: null }]
       return plain([scene.hasClaimed('bodyguard') ? say.CLAIM_GUARD_AGAIN : say.CLAIM_GUARD], { night: nightWord(intent.night, day), T: intent.target === speaker ? 'ตัวเอง' : scene.name(intent.target) })
   }
 }

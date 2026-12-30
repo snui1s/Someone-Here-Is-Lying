@@ -13,12 +13,12 @@ describe('the war of wits, told afterwards', () => {
     for (let i = 0; i < 60; i++) expect(duelsOf(playGame(`duel${i}`, 'easy'))).toEqual([])
   })
 
-  it('starts with whoever laid the trap, and stays within the day', () => {
+  it('starts with whoever laid the trap, and says so when something came later', () => {
     for (const { game, duel } of found) {
       const first = duel.beats[duel.kind === 'cops' ? 1 : 0]!
       expect(first).toMatchObject({ player: duel.by, move: 'set' })
       for (const beat of duel.beats) {
-        const at = game.lines.findIndex((l) => l.day === duel.day && l.speaker === beat.player && l.text === beat.text)
+        const at = game.lines.findIndex((l) => l.day === (beat.when?.day ?? duel.day) && l.speaker === beat.player && l.text === beat.text)
         expect(at, beat.text).toBeGreaterThanOrEqual(0)
         expect(beat.thought.length).toBeGreaterThan(0)
       }

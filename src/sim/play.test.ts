@@ -115,7 +115,7 @@ describe('full games', () => {
             expect(said.some((s) => s.day === reason.day && s.speaker === target && s.intent.type === 'deny' && s.intent.accuser === null)).toBe(true)
             break
           case 'followed': {
-            const same = said.filter((s) => s.day === reason.day && s.intent.type === 'accuse' && s.intent.target === reason.against)
+            const same = said.filter((s) => s.day === reason.day && s.intent.type === 'accuse' && s.intent.reason.kind !== 'chose' && s.intent.target === reason.against)
             expect(same.findIndex((s) => s.speaker === target)).toBeGreaterThanOrEqual(2)
             break
           }
@@ -146,6 +146,23 @@ describe('full games', () => {
             break
           case 'withheld':
             expect(said.some((s) => s.day === reason.day && s.speaker === target && s.intent.type === 'withhold')).toBe(true)
+            break
+          case 'misquote': {
+            // The speaker knows that it is not so, and anyone who looks it up can tell.
+            expect(said.some((s) => s.speaker === target && s.intent.type === 'defend' && s.intent.target === reason.about)).toBe(false)
+            break
+          }
+          case 'sounding':
+          case 'how_saved':
+          case 'went_along':
+          case 'made_up':
+          case 'choose':
+          case 'chose':
+          case 'spared_wolf':
+            // Held against the talk in tricks.test.ts
+            break
+          case 'read_bait':
+            expect(said.find((s) => s.day === reason.day && s.intent.type === 'question' && s.intent.reason.kind === 'withheld' && s.intent.target === reason.by)?.speaker).toBe(target)
             break
           case 'took_bait':
             expect(said.some((s) => s.day === reason.day && s.speaker === reason.by && ((s.intent.type === 'spring' && s.intent.target === target && s.intent.about === reason.about) || (s.intent.type === 'unmask' && s.intent.target === target && reason.about === null)))).toBe(true)

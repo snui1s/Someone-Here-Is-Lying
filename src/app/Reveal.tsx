@@ -166,7 +166,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   )
 }
 
-const MOVE_LABEL: Readonly<Record<Beat['move'], string>> = { set: 'วางหมาก', smell: 'อ่านออก', bite: 'หลุด', spring: 'เฉลย', press: 'ตำรวจร้าย', spark: 'ต้นเรื่อง', push: 'โยนความผิด', follow: 'เชื่อตาม', collect: 'ทวงคำพูด', counter: 'ย้อนถาม', turn: 'ดันคนอื่น', see: 'จับทางได้' }
+const MOVE_LABEL: Readonly<Record<Beat['move'], string>> = { set: 'วางหมาก', smell: 'อ่านออก', bite: 'หลุด', spring: 'เฉลย', press: 'ตำรวจร้าย', spark: 'ต้นเรื่อง', push: 'โยนความผิด', follow: 'เชื่อตาม', collect: 'ทวงคำพูด', counter: 'ย้อนถาม', parry: 'ตั้งรับ', pick: 'เลือก', answer: 'ตอบ', turn: 'ดันคนอื่น', see: 'จับทางได้' }
 
 function titleOf({ kind, by, about, beats, ending }: Duel, name: (id: number) => string): string {
   switch (kind) {
@@ -180,6 +180,14 @@ function titleOf({ kind, by, about, beats, ending }: Duel, name: (id: number) =>
       return `${name(beats[0]!.player)} บี้ ${name(about!)} ส่วน ${name(by)} แกล้งเข้าช่วย`
     case 'framed':
       return `หมาป่าฆ่า ${ending.how === 'blamed' ? name(ending.victim) : ''} เพื่อให้ทุกคนหันไปมอง ${name(about!)}`
+    case 'quote':
+      return `${name(by)} แต่งคำพูดใส่ปาก ${name(about!)} ดูว่าจะแย้งไหม`
+    case 'sounding':
+      return `${name(by)} หยั่งเสียง ถาม ${name(about!)} ว่าคิดยังไงกับอีกคน`
+    case 'thief':
+      return `${name(about!)} อ้างผลงานของ ${name(by)} แต่เจ้าตัวแกล้งชม`
+    case 'choice':
+      return `${name(by)} บังคับให้ ${name(about!)} เลือกหนึ่งในสองคน`
     case 'word':
       return `${name(by)} ฝากไว้ว่า ถ้าตายคืนนี้ให้ดู ${name(about!)}`
   }
@@ -195,6 +203,31 @@ function endingOf({ day, by, about, beats, ending }: Duel, name: (id: number) =>
     case 'turned': {
       const fate = ending.out ? 'และโดนโหวตออกวันนั้นเลย' : 'แต่วงยังไม่โหวตออก'
       return `${name(by)} ปล่อย ${name(ending.spared)} แล้วหันไปหาคนที่ดัน ${ending.wolf ? 'อ่านถูก' : 'แต่ผิดตัว'} ${name(ending.target)} เป็น${role(ending.target)} ${fate}`
+    }
+    case 'read': {
+      const fate = ending.out ? 'และโดนโหวตออกวันนั้นเลย' : 'แต่วงยังไม่โหวตออก'
+      return `ไม่มีใครหลุด ${name(by)} เลยหันไปหาคนที่รู้ทัน ${ending.wolf ? 'อ่านถูก' : 'แต่ผิดตัว'} ${name(ending.target)} เป็น${role(ending.target)} ${fate}`
+    }
+    case 'quoted': {
+      const truth = `${name(about!)} เป็น${role(about!)}`
+      if (ending.answer === null) return `${name(about!)} ไม่ทันได้ตอบ ${truth}`
+      if (ending.answer === 'corrected') return `${name(about!)} แย้งทันทีว่าไม่เคยเข้าข้าง ${name(ending.about)} ${truth}`
+      return `${name(about!)} รับคำที่ไม่เคยพูด ${ending.wolf ? 'และ' : 'แต่'}${truth} ${ending.out ? 'โดนโหวตออกวันนั้นเลย' : 'วงยังไม่โหวตออก'}`
+    }
+    case 'sounded': {
+      const said = ending.answer === 'for' ? `ปกป้อง ${name(ending.about)}` : ending.answer === 'against' ? `ว่า ${name(ending.about)}` : ending.answer === 'nothing' ? 'ตอบกลางๆ' : 'ไม่ทันได้ตอบ'
+      const what = `${name(ending.about)} เป็น${role(ending.about)} ส่วน ${name(about!)} เป็น${role(about!)}`
+      return `${name(about!)} ${said} ${ending.knew ? `ทั้งที่ ${name(by)} ตรวจรู้ผลอยู่ก่อนแล้ว ` : ''}${what}`
+    }
+    case 'robbed':
+      return `${ending.told ? `${name(by)} เปิดตัวทีหลังในวันเดียวกัน` : `${name(by)} ไม่ทันได้เปิดตัว`} ${name(about!)} เป็น${role(about!)} ${ending.out ? 'โดนโหวตออกวันนั้นเลย' : 'และวันนั้นยังไม่โดนโหวตออก'}`
+    case 'chosen': {
+      const [a, b] = ending.names
+      const what = `${name(a)} เป็น${role(a)} ส่วน ${name(b)} เป็น${role(b)}`
+      if (ending.pick === null) return `${name(about!)} ไม่ยอมเลือก ${what}`
+      const isRight = ending.wolves.includes(ending.pick)
+      const verdict = ending.wolves.length === 0 ? 'ไม่มีใครเป็นหมาป่าเลย' : isRight ? 'เลือกถูกตัว' : 'เลือกผิดตัว'
+      return `${name(about!)} ตอบ ${name(ending.pick)} ${verdict} ${what}${ending.wolf ? ` และ ${name(about!)} เองก็เป็น${role(about!)}` : ''}`
     }
     case 'missed':
       return 'มีคนหลุดแล้ว แต่ไม่ได้เฉลยให้วงรู้'
