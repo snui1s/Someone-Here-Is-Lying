@@ -1,6 +1,6 @@
 {
-  "name": "find-the-wolf",
-  "description": "8–10 characters play werewolf among themselves in a group chat. You watch, then guess every role.",
+  "name": "someone-here-is-lying",
+  "description": "8–10 characters play werewolf in a group chat, and someone is lying. Watch, then guess every role.",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",

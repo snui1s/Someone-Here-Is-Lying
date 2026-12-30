@@ -29,7 +29,7 @@ export function Start({ headingRef, difficulty, onDifficulty, searching, failedA
   return (
     <main className="start">
       <div className="start-main">
-        <h1 ref={headingRef} tabIndex={-1}>ใครคือหมาป่า</h1>
+        <h1 ref={headingRef} tabIndex={-1} lang="en">Someone Here Is Lying</h1>
         <p>คุณคือผู้ตัดสิน ตอบได้ครั้งเดียว ต้องถูกทุกคน</p>
 
         <form
