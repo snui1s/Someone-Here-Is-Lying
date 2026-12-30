@@ -585,7 +585,7 @@ function hunted(stage, w, h, scale, { spared: isSpared }) {
 
 /* 3. It is over. Everybody who ever sat in the group stands there, all with the same eyes, and nothing in it depends on who won. */
 function gathered(stage, w, h, scale, { seats }) {
-  const DIES = 2000, OPEN = 2500, TILT = 3150, SHUT = 4900, DARK = 5150
+  const DIES = 2000, OPEN = 2500, DIM = 3850, SHUT = 4900, DARK = 5150
   return drawn(stage, w, h, scale, { covered: DARK, length: DARK + LIFT }, function* ({ c, rig, put, ahead }) {
     const u = min(w, h), tall = h > w * 1.2, cx = floor(w / 2), mr = u * (tall ? 0.36 : 0.33), mx = cx, my = h * (tall ? 0.36 : 0.4), base = h * (tall ? 0.7 : 0.74)
     const sky = skyOf(w, h, [['#0a0508', '#1a0a10', '#030204', '#2a1016'], ['#1a0a10', '#34121a', '#08040a', '#4a1a1c'], ['#34121a', '#5a1c1a', '#14070c', '#7a2a1a'], ['#4a160f', '#7a2a14', '#1c0808', '#a3401c']], mx, my, 53)
@@ -602,17 +602,17 @@ function gathered(stage, w, h, scale, { seats }) {
     const flames = flamesOf(ahead, u * 0.34, u * 0.42, 11, 6, FIRE.slice(0, 5)), rows = tall ? 2 : 1, per = Math.ceil(seats / rows), people = []
     for (let i = 0; i < seats; i++) {
       const row = floor(i / per), inRow = row === rows - 1 ? seats - per * row : per, kind = mobOf([0, 1, 4, 3, 6, 2, 5, 11, 9, 7][i % 10]), hh = floor(h * (tall ? 0.38 : 0.6) * (0.94 + hash(i, 5) * 0.12)), ww = floor((hh * 230) / 620), k = hh / 620
-      people.push({ x: ((i % per) + 0.5) / inRow * w * 0.88 + w * 0.06, low: h * (tall ? (row ? 0.32 : 0.14) : 0.3) + (i % 2 ? h * 0.02 : 0), hh, ww, k, kind, row, at: 350 + (i % per) * 120 + row * 260, flip: (i % per) + 0.5 > inRow / 2 ? -1 : 1, d: hash(i, 14) * 9, body: paper(ww, hh, (g) => { g.globalAlpha = 0.6; g.drawImage(kind.rim, ww * 0.016, -hh * 0.005, ww, hh); g.globalAlpha = 1; g.drawImage(kind.shape, 0, 0, ww, hh) }) })
+      people.push({ x: ((i % per) + 0.5) / inRow * w * 0.88 + w * 0.06, low: h * (tall ? (row ? 0.32 : 0.14) : 0.3) + (i % 2 ? h * 0.02 : 0), hh, ww, k, kind, row, at: 350 + (i % per) * 120 + row * 260, flip: (i % per) + 0.5 > inRow / 2 ? -1 : 1, body: paper(ww, hh, (g) => { g.globalAlpha = 0.6; g.drawImage(kind.rim, ww * 0.016, -hh * 0.005, ww, hh); g.globalAlpha = 1; g.drawImage(kind.shape, 0, 0, ww, hh) }) })
       yield
     }
     return (t) => {
       const [sx, sy] = shake(t, [OPEN], u * 0.018); put(rig, sx, sy, 1.02 + t * 0.000012)
-      const embers = part(t, DIES, DIES + 600, soft), night = part(t, DIES, OPEN, soft) * 0.55 + part(t, TILT + 700, SHUT - 200, soft) * 0.45, fireUp = 0.85 * (1 - embers) + 0.12
+      const embers = part(t, DIES, DIES + 600, soft), night = part(t, DIES, OPEN, soft) * 0.55 + part(t, DIM, SHUT - 200, soft) * 0.45, fireUp = 0.85 * (1 - embers) + 0.12
       drawSky(c, sky, w, h, t, 0.8); glow(c, mx, my, mr * 1.9, '#c9764a', 0.5); c.drawImage(moon, floor(mx - moon.width / 2), floor(my - moon.height / 2)); c.drawImage(front, 0, 0)
       glow(c, cx, base, u * 0.75, '#ff5a14', 0.75 * fireUp * (0.85 + 0.15 * noise(t * 0.01))); flames(c, cx, base + u * 0.05, fireUp, t, 0.6 + 0.4 * fireUp)
       for (let i = 0; i < 40; i++) { const k = (t * 0.0003 * (0.6 + hash(i, 1)) + hash(i, 2)) % 1, r = u * 0.006 * (1 - k); c.globalAlpha = (1 - k) * (1 - night); c.fillStyle = i % 3 ? '#ff7a1e' : '#ffd98a'; c.fillRect(cx + (hash(i, 3) - 0.5) * u * 0.5 * (1 + k) + sin(k * 8 + i) * u * 0.03, base - k * h * 0.6, r, r * 1.6) } c.globalAlpha = 1
-      // The light goes, and what is left of them is the eyes.
-      const place = (p) => { const up = part(t, p.at, p.at + 700, soft), tilt = part(t, TILT, TILT + 550, soft) * 0.13; c.translate(p.x, base + p.low + (1 - up) * p.hh * 1.1 + sin(t * 0.0016 + p.d) * p.hh * 0.004); c.rotate(tilt); c.scale(p.flip, 1) }
+      // They come up and then stand quite still. The light goes, and what is left of them is the eyes.
+      const place = (p) => { c.translate(p.x, base + p.low + (1 - part(t, p.at, p.at + 700, soft)) * p.hh * 1.1); c.scale(p.flip, 1) }
       for (const row of [0, 1]) {
         for (const p of people) if (p.row === row) { c.save(); place(p); c.drawImage(p.body, -p.ww / 2, -p.hh); c.restore() }
         if (row === 0 && rows > 1) { c.globalAlpha = 0.35; c.fillStyle = INK; c.fillRect(0, 0, w, h); c.globalAlpha = 1 }
