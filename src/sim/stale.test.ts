@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Difficulty } from '../engine/types.ts'
 import * as say from '../speech/phrases.ts'
 import { spend } from '../speech/recorded.ts'
+import { LEVELS } from '../testing.ts'
 
-const LEVELS = ['easy', 'normal', 'hard'] as const
 const GAMES = 100
 const CHARGE = new Set<string>([...say.NOTICED.voted_for, ...say.POINT.voted_for, ...say.OUSTED.noticed, ...say.OUSTED.point])
 

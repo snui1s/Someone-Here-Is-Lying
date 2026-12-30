@@ -4,24 +4,14 @@ import { attackedBy, claimedIn, heldRoles, mayBeSeer, readFacts, reasonsAgainst,
 import { createPersonalities } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
 import { topicsOf } from '../brain/topic.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveDrag, resolveNight, resolveVote, say } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveDrag, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
+import type { Difficulty, GameState, PlayerId, Role, SpeechIntent, Speech } from '../engine/types.ts'
+import { sharedGames, LEVELS, met, share, talk, tries, type Choice } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`settled${i}`, level))
-  cache.set(level, known)
-  return known
-}
+const games = sharedGames(300)
 
 const [WOLF, FRIEND, SEER, GUARD, JESTER, DOUBTER, ALLY, OTHER, QUIET, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((state, [who, intent]) => say(state, who, 1, intent), s)
+const ROLES = ROLE_SETS.normal
 const ballots = (s: GameState, votes: Readonly<Record<number, PlayerId>>) => {
   const open = endDiscussion(s)
   const list = Object.entries(votes).map(([voter, target]) => ({ voter: Number(voter), target }))
@@ -30,8 +20,7 @@ const ballots = (s: GameState, votes: Readonly<Record<number, PlayerId>>) => {
 
 /** The seer names the wolf, the wolf claims to be the seer instead, and the village votes the wolf out. */
 function exposed(roles = ROLES, mode: Difficulty = 'normal'): GameState {
-  const met = roles.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: 'villager' }), createGameWithRoles(mode, roles))
-  const morning = resolveNight(endIntro(met), { kill: VICTIM, guard: GUARD, inspect: WOLF })
+  const morning = resolveNight(met(roles, mode), { kill: VICTIM, guard: GUARD, inspect: WOLF })
   const talked = talk(morning, [
     [SEER, { type: 'claim_result', night: 1, target: WOLF, isWolf: true }],
     [WOLF, { type: 'claim_result', night: 1, target: SEER, isWolf: true }],
@@ -44,9 +33,7 @@ function exposed(roles = ROLES, mode: Difficulty = 'normal'): GameState {
 const after = (seerLives: boolean) => resolveNight(exposed(), { kill: seerLives ? QUIET : SEER, guard: OTHER, inspect: JESTER })
 const facts = (s: GameState) => readFacts(playerView(s, OTHER))
 /** What one character would do in the same spot, over many moods and temperaments. */
-function often<T>(s: GameState, id: PlayerId, decide: (view: ReturnType<typeof playerView>, p: ReturnType<typeof createPersonalities>[number], rng: ReturnType<typeof createRng>) => T, n = 120): T[] {
-  return Array.from({ length: n }, (_, i) => decide(playerView(s, id), createPersonalities(`m${i}`, 'normal')[id]!, createRng(`m${i}`, 'mood')))
-}
+const often = <T,>(s: GameState, id: PlayerId, decide: Choice<T>, n = 120): T[] => tries('m', s, id, decide, n)
 const intents = (list: readonly (Decision<SpeechIntent> | null)[]) => list.flatMap((d) => (d ? [d.value] : []))
 const about = (i: SpeechIntent, id: PlayerId) =>
   ('target' in i && i.target === id) || (i.type === 'side' && (i.with === id || i.against === id)) || ('reason' in i && 'seer' in i.reason && i.reason.seer === id)

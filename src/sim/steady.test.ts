@@ -1,36 +1,25 @@
 import { describe, expect, it } from 'vitest'
 import { decideArgument, decideBallot, decideSpeech } from '../brain/decide.ts'
 import { isMild, strikes } from '../brain/facts.ts'
-import { createPersonalities } from '../brain/personality.ts'
-import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, say } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Reason, Role, Round, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { createGameWithRoles, endDiscussion, endIntro, resolveNight, ROLE_SETS } from '../engine/game.ts'
+import type { Difficulty, GameState, PlayerId } from '../engine/types.ts'
+import { sharedGames, talkOf, share, talk, tries, accuse } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 const LEVELS = ['normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 150 }, (_, i) => playGame(`steady${i}`, level))
-  cache.set(level, known)
-  return known
-}
+const games = sharedGames(150)
 /** Every line, with what was said before it that day. */
 const lines = (level: Difficulty) =>
-  games(level).flatMap(({ state }) => {
-    const all = state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
+  games(level).flatMap((g) => {
+    const { state } = g
+    const all = talkOf(g)
     return all.map((s, i) => ({ s, role: state.players[s.speaker]!.role, today: all.slice(0, i).filter((x) => x.day === s.day) }))
   })
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
 
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.normal
 const [WOLF, , SEER, GUARD, JESTER, A, B, C, , VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const morning = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: VICTIM, guard: GUARD, inspect: WOLF })
-const talk = (s: GameState, said: readonly (readonly [PlayerId, SpeechIntent])[], round: Round = 1) => said.reduce((now, [id, intent]) => say(now, id, round, intent), s)
-const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech, n = 300): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decide(playerView(s, id), createPersonalities(`d${i}`, 'normal')[id]!, createRng(`d${i}`, 'mood')).value)
+const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech, n = 300) => tries('d', s, id, decide, n).map((d) => d.value)
 const votesFor = (s: GameState, id: PlayerId, target: PlayerId) => share(often(s, id, decideBallot as typeof decideSpeech).map((i) => i.type === 'vote' && i.target === target))
-const accuse = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'accuse', target, reason })
 
 describe('an open question', () => {
   it('is not answered with a role', () => {

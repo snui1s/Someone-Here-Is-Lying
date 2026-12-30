@@ -1,40 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { decideBallot, decideRecount, decideSpeech, type Decision } from '../brain/decide.ts'
 import { heldRoles, quarrelWithout, readFacts, reasonsAgainst, speaksFor, strikes } from '../brain/facts.ts'
-import { createPersonalities } from '../brain/personality.ts'
 import { isNews } from '../brain/thread.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveNight, say } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveNight, say, ROLE_SETS } from '../engine/game.ts'
+import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
+import { sharedGames, LEVELS, talkOf, goneIn, talk, tries, question, type Choice } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 150 }, (_, i) => playGame(`recall${i}`, level))
-  cache.set(level, known)
-  return known
-}
+const games = sharedGames(150)
 /** Every line of every game, with what was said before it and who was left. */
 const lines = (level: Difficulty) =>
-  games(level).flatMap(({ state }) => {
-    const all = state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
-    const goneBy = (s: Speech) => state.events.slice(0, state.events.indexOf(s)).flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : e.type === 'drag' ? [e.victim] : []))
-    return all.map((s, i) => ({ s, past: all.slice(0, i), today: all.slice(0, i).filter((x) => x.day === s.day), left: () => state.players.filter((p) => !goneBy(s).includes(p.id)) }))
+  games(level).flatMap((g) => {
+    const { state } = g
+    const all = talkOf(g)
+    const goneBy = (s: Speech) => goneIn(state.events.slice(0, state.events.indexOf(s)))
+    return all.map((s, i) => ({ s, past: all.slice(0, i), today: all.slice(0, i).filter((x) => x.day === s.day), left: () => state.players.filter((p) => !goneBy(s).has(p.id)) }))
   })
 
 const [WOLF, , SEER, GUARD, , DOUBTER, ALLY, OTHER, QUIET, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
-const talk = (s: GameState, said: readonly (readonly [PlayerId, SpeechIntent])[], round: 'intro' | 1 = 1) => said.reduce((state, [who, intent]) => say(state, who, round, intent), s)
+const ROLES = ROLE_SETS.normal
 const introduced = (who: Readonly<Record<number, 'villager' | null>> = {}) =>
   endIntro(talk(createGameWithRoles('normal', ROLES), ROLES.map((_, id) => [id, { type: 'introduce', role: id in who ? who[id]! : 'villager' }] as const), 'intro'))
 const morning = (s = introduced()) => resolveNight(s, { kill: VICTIM, guard: GUARD, inspect: WOLF })
 const facts = (s: GameState, id: PlayerId = OTHER) => readFacts(playerView(s, id))
-const often = <T,>(s: GameState, id: PlayerId, decide: (view: ReturnType<typeof playerView>, p: ReturnType<typeof createPersonalities>[number], rng: ReturnType<typeof createRng>) => T, n = 200): T[] =>
-  Array.from({ length: n }, (_, i) => decide(playerView(s, id), createPersonalities(`r${i}`, 'normal')[id]!, createRng(`r${i}`, 'recall')))
+const often = <T,>(s: GameState, id: PlayerId, decide: Choice<T>, n = 200): T[] => tries('r', s, id, decide, n, { stream: 'recall' })
 const intents = (list: readonly (Decision<SpeechIntent> | null)[]) => list.flatMap((d) => (d ? [d.value] : []))
-const ask = (target: PlayerId): SpeechIntent => ({ type: 'question', target, reason: { kind: 'gut' } })
 
 describe('what people remember about themselves', () => {
   it('nobody holds a hidden role against anyone while hiding their own', () => {
@@ -94,7 +83,7 @@ describe('what people remember about themselves', () => {
 
 describe('a friendly question', () => {
   it('is no quarrel to take sides in', () => {
-    const s = talk(morning(), [[DOUBTER, ask(ALLY)], [ALLY, { type: 'deny', accuser: DOUBTER }]])
+    const s = talk(morning(), [[DOUBTER, question(ALLY)], [ALLY, { type: 'deny', accuser: DOUBTER }]])
     expect(quarrelWithout(facts(s), OTHER, 1)).toBeNull()
     const charged = talk(morning(), [[DOUBTER, { type: 'accuse', target: ALLY, reason: { kind: 'gut' } }], [ALLY, { type: 'deny', accuser: DOUBTER }]])
     expect(quarrelWithout(facts(charged), OTHER, 1)).toEqual({ attacker: DOUBTER, target: ALLY })
@@ -109,7 +98,7 @@ describe('a friendly question', () => {
   })
 
   it('leaves nothing to forgive once it is answered', () => {
-    const s = talk(morning(), [[OTHER, ask(ALLY)], [ALLY, { type: 'deny', accuser: OTHER }]])
+    const s = talk(morning(), [[OTHER, question(ALLY)], [ALLY, { type: 'deny', accuser: OTHER }]])
     for (const i of intents(often(s, OTHER, decideSpeech, 400))) expect(i.type).not.toBe('accept')
   })
 })

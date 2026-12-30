@@ -4,7 +4,7 @@ import { actsOf } from './cops.ts'
 import { pusherOf } from './lures.ts'
 import { isWolf, ROLE_SETS } from '../engine/game.ts'
 import type { ClaimedRole, Loss, PlayerId, PlayerView, PublicGame, Reason, SpeechIntent, Vote } from '../engine/types.ts'
-import { cameToTheRescue, gaveReason, isOldNews, keepsName, madeUpWith, openedOn, startedOn, tookPart } from './record.ts'
+import { gaveReason, isOldNews, keepsName, madeUpWith, openedOn, startedOn, tookPart } from './record.ts'
 import { peopleIn, putTo } from './thread.ts'
 
 export interface Said {
@@ -399,8 +399,19 @@ export const accusersOf = (facts: Facts, target: PlayerId, day: number): PlayerI
   )
 
 /** Whether this line is an inspection that its speaker has since taken back. */
-export const isWithdrawn = (facts: Facts, { speaker, intent }: Said): boolean =>
+const isWithdrawn = (facts: Facts, { speaker, intent }: Said): boolean =>
   intent.type === 'claim_result' && !facts.standing.some((c) => c.speaker === speaker && c.night === intent.night && c.target === intent.target)
+
+/** The wolves this one went after on that day, in words or with a vote. */
+export const chasedBy = (facts: Facts, pack: readonly PlayerId[], id: PlayerId, day: number): PlayerId[] =>
+  pack.filter((wolf) => accusersOf(facts, wolf, day).includes(id) || facts.votes.some((v) => v.day === day && v.voter === id && v.target === wolf))
+
+/** A wolf and all of its kind, dead or alive. */
+export const packOf = ({ self, pack = [] }: PlayerView): PlayerId[] => [self, ...pack]
+
+/** Whom everyone had last declared against in that day's talk. */
+export const votesOn = (said: readonly Said[], day: number): Map<PlayerId, PlayerId> =>
+  new Map(said.flatMap((s) => (s.day === day && s.intent.type === 'vote' ? [[s.speaker, s.intent.target] as const] : [])))
 
 /** The role a sentence claims for its speaker, if any. */
 export function claimedIn(intent: SpeechIntent): ClaimedRole | null {
@@ -682,7 +693,7 @@ function findFaults(facts: Facts, target: PlayerId): Reason[] {
   for (const m of mismatches(facts, target)) if (!wasWolf(m.voted)) reasons.push({ kind: 'mismatch', ...m })
   for (const [wolf, day] of facts.caught) {
     const stood = facts.said.find(
-      (s) => s.speaker === target && s.day <= day && ((s.intent.type === 'defend' && s.intent.target === wolf) || (s.intent.type === 'side' && s.intent.with === wolf)),
+      (s) => s.speaker === target && s.day <= day && speaksFor(s.intent, wolf),
     )
     // Whoever helped to vote that wolf out in the end has nothing to answer for.
     if (stood && wolf !== target && !facts.votes.some((v) => v.day === day && v.voter === target && v.target === wolf)) reasons.push({ kind: 'defended_wolf', day: stood.day, wolf })

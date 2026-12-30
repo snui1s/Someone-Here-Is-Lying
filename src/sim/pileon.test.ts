@@ -1,30 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { decideArgument, decideBallot, decideSpeech } from '../brain/decide.ts'
 import { settles, strikes } from '../brain/facts.ts'
-import { createPersonalities } from '../brain/personality.ts'
-import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, say } from '../engine/game.ts'
-import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Reason, Role, Round, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { endDiscussion, resolveNight } from '../engine/game.ts'
+import type { GameState, PlayerId, Reason, SpeechIntent } from '../engine/types.ts'
+import { sharedGames, LEVELS, talkOf, share, talk, met, tries, accuse } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 120 }, (_, i) => playGame(`pileon${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const speeches = ({ state }: PlayedGame) => state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
+const games = sharedGames(120)
 
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
 const [WOLF, , SEER, GUARD, , A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const morning = () => resolveNight(endIntro(ROLES.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: 'villager' }), createGameWithRoles('normal', ROLES))), { kill: VICTIM, guard: GUARD, inspect: WOLF })
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[], round: Round = 1) => lines.reduce((now, [id, intent]) => say(now, id, round, intent), s)
-const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech, n = 250): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decide(playerView(s, id), createPersonalities(`p${i}`, 'normal')[id]!, createRng(`p${i}`, 'mood')).value)
-const accuse = (target: PlayerId, reason: Reason): SpeechIntent => ({ type: 'accuse', target, reason })
+const morning = () => resolveNight(met(), { kill: VICTIM, guard: GUARD, inspect: WOLF })
+const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech, n = 250) => tries('p', s, id, decide, n).map((d) => d.value)
 
 const NERVOUS: Reason = { kind: 'nervous', day: 1 }
 const makes = (kind: Reason['kind']) => (i: SpeechIntent) => (i.type === 'accuse' || i.type === 'question') && i.target === D && i.reason.kind === kind
@@ -72,7 +57,7 @@ describe('over a whole day', () => {
   it.each(LEVELS)('hardly any point is made by more than three people, except to answer someone, in %s', (level) => {
     let [charges, worn] = [0, 0]
     for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach(({ day, speaker, intent }, i) => {
         if ((intent.type !== 'accuse' && intent.type !== 'question') || intent.reason.kind === 'gut') return
         const today = all.slice(0, i).filter((s) => s.day === day)

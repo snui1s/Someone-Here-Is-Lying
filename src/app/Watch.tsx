@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import { friendIn } from '../engine/game.ts'
 import type { PlayerId, Role, Vote } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
 import { Dialog } from './Dialog.tsx'
@@ -442,7 +443,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           <MemberDialog
             player={players[opened]!}
             stress={session.stress[count - 1]![opened]!}
-            friend={friends.find((pair) => pair.includes(opened))?.flatMap((id) => (id === opened ? [] : [players[id]!.name]))[0]}
+            friend={players.find(({ id }) => id === friendIn(friends, opened))?.name}
             departure={out.get(opened)}
             roleCounts={roleCounts}
             notes={notes}

@@ -26,5 +26,5 @@ jobs:
       - run: npm ci
       # Type check and build
       - run: npm run build
-      # The whole suite plays thousands of games and takes half an hour, so it is run by hand before merging.
+      # The whole suite plays thousands of games and takes over ten minutes, so it is run by hand before merging.
       - run: npm run test:quick

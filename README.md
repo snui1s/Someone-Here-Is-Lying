@@ -71,7 +71,7 @@ The same game code on the same level always gives the same game, so you can send
 ```sh
 npm run build        # check types, then build the site into dist/
 npm run test:quick   # the quick tests, about 2 minutes, the same set CI runs
-npm test             # every test, about half an hour
+npm test             # every test, about 13 minutes, or 5 when the games it played last time still hold
 npm run report       # simulate 1,000 games per level: win rates and selection rate
 npm run fit          # refit the solver's weights
 

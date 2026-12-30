@@ -4,14 +4,14 @@ import { createPersonalities } from '../brain/personality.ts'
 import { MOODS, tableMoodOf } from '../brain/table.ts'
 import { NAMES } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { PlayerId, PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
+import type { PlayerId, Reason, SpeechIntent, Speech } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { EVENINGS } from './moods.ts'
 import * as say from './phrases.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
 import { voiceOf } from './voices.ts'
+import { LEVELS, accuse, question } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 interface Line {
   readonly s: Speech
   readonly text: string
@@ -23,7 +23,7 @@ interface Line {
 const name = (id: PlayerId) => NAMES[id]!
 /** Every line of a good many games, as the table heard it. */
 const lines: readonly Line[] = Array.from({ length: 240 }, (_, i) => `joint${i}`).flatMap((seed, i) => {
-  const { state, lines: said } = playGame(seed, (['easy', 'normal', 'hard'] as const)[i % 3]!)
+  const { state, lines: said } = playGame(seed, LEVELS[i % 3]!)
   const out: Line[] = []
   const past: Speech[] = []
   const caught: PlayerId[] = []
@@ -43,11 +43,6 @@ const lines: readonly Line[] = Array.from({ length: 240 }, (_, i) => `joint${i}`
   return out
 })
 const today = ({ s, past }: Line) => past.filter((e) => e.day === s.day)
-/** What `line` answers, if it is an answer. */
-const attackOn = (line: Line): Speech | undefined => {
-  const { intent, speaker } = line.s
-  return intent.type === 'deny' && intent.accuser !== null ? line.past.findLast((e) => e.speaker === intent.accuser && strikes(e.intent, speaker)) : undefined
-}
 /** The words of a phrase that has nothing to fill in, as they would be heard. */
 const plainWords = (phrases: readonly string[]) => phrases.filter((p) => !p.includes('{')).map((p) => p.replace(/[?.]+$/, ''))
 /** Calls, names and closing words, which are nobody's opinion. */
@@ -68,8 +63,6 @@ function sayMany(heard: readonly (readonly [PlayerId, SpeechIntent])[], opts: { 
     return text
   })
 }
-const accuse = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'accuse', target, reason })
-const question = (target: PlayerId, reason: Reason): SpeechIntent => ({ type: 'question', target, reason })
 
 describe('a retort', () => {
   it('is the whole reply, never the start of an answer that contradicts it', () => {

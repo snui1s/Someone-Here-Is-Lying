@@ -4,15 +4,15 @@ import { createPersonalities } from '../brain/personality.ts'
 import { isNews, linkOf } from '../brain/thread.ts'
 import { NAMES } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { PlayerId, PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
+import type { PlayerId, Reason, SpeechIntent, Speech } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { EVENINGS } from './moods.ts'
 import * as say from './phrases.ts'
 import { reactionsOf } from './reactions.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
 import { callsThem, voiceOf } from './voices.ts'
+import { LEVELS } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 /** What a phrase looks like once it is spoken, whoever is named in it. */
 const spoken = (phrase: string): string => phrase.replace(/[?.]$/, '').replace(/[()[\]\\^$*+|]/g, '\\$&').replace(/\{\w+\}/g, '.*?').replace(/ /g, ' ?')
 /** Whether a line contains one of these phrases. */
@@ -575,9 +575,11 @@ describe('an answer without an answer', () => {
   })
 })
 
+/** A third of them on each level. */
+const mixed = Array.from({ length: 150 }, (_, i) => playGame(`flow${i}`, LEVELS[i % 3]!))
+
 describe('within one line', () => {
-  const games = Array.from({ length: 150 }, (_, i) => playGame(`flow${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!))
-  const texts = games.flatMap((g) => g.lines.map((l) => l.text))
+  const texts = mixed.flatMap((g) => g.lines.map((l) => l.text))
 
   it('never says the same thing twice', () => {
     for (const text of texts) {
@@ -600,8 +602,7 @@ describe('within one line', () => {
 
 describe('across a whole game', () => {
   /** The talk without the words thrown in, which nobody takes up. */
-  const games = Array.from({ length: 150 }, (_, i) => {
-    const { state, lines } = playGame(`flow${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!)
+  const games = mixed.map(({ state, lines }) => {
     const all = state.events.filter((e): e is Speech => e.type === 'speech')
     const kept = all.map(({ intent }) => intent.type !== 'react')
     return { said: all.filter((_, at) => kept[at]), lines: lines.filter((_, at) => kept[at]) }

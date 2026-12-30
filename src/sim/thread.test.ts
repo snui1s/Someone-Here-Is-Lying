@@ -3,29 +3,19 @@ import { decideArgument, decideChat, decideSpeech } from '../brain/decide.ts'
 import { answersTo, attackedBy, readFacts, reasonsAgainst, settles, speaksFor, strikes, unanswered } from '../brain/facts.ts'
 import { createPersonalities, CUNNING } from '../brain/personality.ts'
 import { isNews, linkOf, peopleIn, putTo } from '../brain/thread.ts'
-import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
+import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, FriendPair, GameState, PlayerId, PublicEvent, Role, Round, SpeechIntent } from '../engine/types.ts'
+import type { Difficulty, FriendPair, GameState, PlayerId, Round, SpeechIntent, Speech } from '../engine/types.ts'
 import { freeToArgue, nextSpeaker } from './argue.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { sharedGames, LEVELS, talkOf, share, talk } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 150 }, (_, i) => playGame(`thread${i}`, level))
-  cache.set(level, known)
-  return known
-}
-/** Everything said, apart from a gasp or a joke here and there: nobody takes those up. */
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
+const games = sharedGames(150)
 const isOpen = (intent: SpeechIntent) => intent.type === 'question' && intent.reason.kind === 'gut'
 const DISCUSSION: readonly Round[] = ['chat', 1, 2, 'clash', 'rebuttal']
 /** Every line of open talk with the one right before it in the same round. */
 const pairs = (level: Difficulty) =>
   games(level).flatMap((g) => {
-    const all = speeches(g)
+    const all = talkOf(g)
     return all.flatMap((s, i) => {
       const before = all[i - 1]
       return before && before.day === s.day && before.round === s.round && DISCUSSION.includes(s.round) ? [{ g, before, s, past: all.slice(0, i) }] : []
@@ -35,7 +25,7 @@ const pairs = (level: Difficulty) =>
 describe('whoever is asked answers right away', () => {
   it.each(LEVELS)('in the very next line, in %s', (level) => {
     const answered = games(level).flatMap((g) => {
-      const all = speeches(g)
+      const all = talkOf(g)
       return all.flatMap((s, i) => {
         const [asked, next] = [putTo(s.intent), all[i + 1]]
         if (asked === null || next?.day !== s.day) return []
@@ -49,7 +39,7 @@ describe('whoever is asked answers right away', () => {
   it.each(LEVELS)('with a line on top of their turn if need be, at most three a round and never for anything else, in %s', (level) => {
     let extras = 0
     for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       const gone = new Set<PlayerId>()
       const rounds = new Map<string, { readonly alive: readonly PlayerId[]; readonly spoken: PlayerId[]; extra: number }>()
       for (const e of g.state.events) {
@@ -92,7 +82,7 @@ describe('keeping to the matter at hand', () => {
   })
 
   it.each(LEVELS)('hardly anyone follows up on their own line, not even when a new round begins, in %s', (level) => {
-    const next = games(level).flatMap((g) => speeches(g).flatMap((s, i, all) => {
+    const next = games(level).flatMap((g) => talkOf(g).flatMap((s, i, all) => {
       const before = all[i - 1]
       return before?.day === s.day && before.round !== s.round && DISCUSSION.includes(s.round) && s.intent.type !== 'snap' ? [s.speaker === before.speaker] : []
     }))
@@ -113,7 +103,7 @@ describe('an open question', () => {
   })
 
   it.each(LEVELS)('gets no name on the first morning, when the only thing to accuse anyone of is a role two people claim, in %s', (level) => {
-    for (const g of games(level)) for (const { day, intent } of speeches(g)) {
+    for (const g of games(level)) for (const { day, intent } of talkOf(g)) {
       if (day === 0 && intent.type === 'accuse') expect([intent.answers, intent.reason.kind]).toEqual([undefined, 'same_role'])
     }
   })
@@ -121,7 +111,7 @@ describe('an open question', () => {
   it.each(LEVELS)('is never answered with a name that makes no sense, in %s', (level) => {
     let seen = 0
     for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach((s, i) => {
         if (s.intent.type !== 'accuse' || s.intent.answers === undefined) return
         seen++
@@ -146,11 +136,10 @@ describe('an open question', () => {
   })
 })
 
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, SEER, GUARD, , ME, ASKER, OTHER, THIRD, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const met = (friends: readonly FriendPair[] = []) => ROLES.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: 'villager' }), createGameWithRoles('normal', ROLES, friends))
 const morning = (friends?: readonly FriendPair[]) => resolveNight(endIntro(met(friends)), { kill: VICTIM, guard: GUARD, inspect: WOLF })
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[], round: Round = 1) => lines.reduce((state, [who, intent]) => say(state, who, round, intent), s)
 const often = (s: GameState, id: PlayerId, decide: typeof decideSpeech = decideSpeech): SpeechIntent[] =>
   Array.from({ length: 200 }, (_, i) => decide(playerView(s, id), createPersonalities(`q${i}`, 'normal')[id]!, createRng(`q${i}`, 'mood')).value)
 const accuse = (target: PlayerId): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'gut' } })
@@ -283,7 +272,7 @@ describe('who speaks next', () => {
 describe('nobody hogs the floor', () => {
   it.each(LEVELS)('others cut in on two people who go on at each other, unless hardly anyone is left, in %s', (level) => {
     const long = games(level).flatMap((g) => {
-      const all = speeches(g)
+      const all = talkOf(g)
       return all.flatMap((s, i) => {
         const run = all.slice(i, i + 7)
         const living = new Set(all.filter((x) => x.day === s.day).map((x) => x.speaker)).size
@@ -297,7 +286,7 @@ describe('nobody hogs the floor', () => {
   it.each(LEVELS)('the fourth person in a row does not make the same point again, except to answer someone, in %s', (level) => {
     const about = (i: SpeechIntent) => ('reason' in i && (i.type === 'accuse' || i.type === 'question') && i.reason.kind !== 'gut' ? `${i.target}:${i.reason.kind}` : i.type === 'credit' ? `credit ${i.target}` : null)
     for (const g of games(level)) {
-      const all = speeches(g)
+      const all = talkOf(g)
       all.forEach((s, i) => {
         const run = all.slice(i, i + 4)
         const [point, fourth] = [about(s.intent), run[3]]

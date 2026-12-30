@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { ROLE_SETS } from '../engine/game.ts'
-import type { Difficulty, Role } from '../engine/types.ts'
+import type { Role } from '../engine/types.ts'
 import { pointsFor } from './score.ts'
+import { LEVELS } from '../testing.ts'
 
 const total = (points: readonly number[]) => points.reduce((a, b) => a + b, 0)
-const LEVELS: readonly Difficulty[] = ['easy', 'normal', 'hard']
 /** The same roles, with the players at these two places trading theirs. */
 const traded = (roles: readonly Role[], a: number, b: number) => roles.map((role, id) => (id === a ? roles[b]! : id === b ? roles[a]! : role))
 

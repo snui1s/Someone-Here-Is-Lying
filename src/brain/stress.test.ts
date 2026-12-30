@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicEvent, PublicGame, SpeechIntent } from '../engine/types.ts'
 import { NAMES } from '../engine/game.ts'
-import { playGame } from '../sim/play.ts'
 import type { Personality } from './personality.ts'
 import { stressOf } from './stress.ts'
+import { gamesOf, accuse, says, dawn } from '../testing.ts'
 
 const calm: Personality = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, temper: 1, quirk: 0.5 }
-const said = (speaker: number, intent: SpeechIntent, day = 1): PublicEvent => ({ type: 'speech', day, round: 1, speaker, intent })
-const dawn = (day: number, died: number | null): PublicEvent => ({ type: 'dawn', day, died })
-const accuse = (target: number): SpeechIntent => ({ type: 'accuse', target, reason: { kind: 'gut' } })
 const game = (events: PublicEvent[]): PublicGame => {
   const gone = events.flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : []))
   return { mode: 'normal', friends: [], events, players: NAMES.slice(0, 8).map((name, id) => ({ id, name, alive: !gone.includes(id) })) }
@@ -18,34 +15,34 @@ const stress = (events: PublicEvent[], p = calm, id = 0) => stressOf(game(events
 describe('stress', () => {
   it('climbs with every accusation and stays between 0 and 1', () => {
     const start = stress([dawn(1, 7)])
-    const once = stress([dawn(1, 7), said(1, accuse(0))])
-    const thrice = stress([dawn(1, 7), said(1, accuse(0)), said(2, accuse(0)), said(3, accuse(0))])
+    const once = stress([dawn(1, 7), says(1, accuse(0))])
+    const thrice = stress([dawn(1, 7), says(1, accuse(0)), says(2, accuse(0)), says(3, accuse(0))])
     expect(once).toBeGreaterThan(start)
     expect(thrice).toBeGreaterThan(once)
-    const swarm = stress([dawn(1, 7), ...Array.from({ length: 60 }, (_, i) => said(1 + (i % 6), accuse(0)))])
+    const swarm = stress([dawn(1, 7), ...Array.from({ length: 60 }, (_, i) => says(1 + (i % 6), accuse(0)))])
     expect(swarm).toBeLessThanOrEqual(1)
     expect(stress([])).toBeGreaterThanOrEqual(0)
   })
 
   it('ignores accusations against others', () => {
-    expect(stress([dawn(1, 7), said(1, accuse(2))])).toBe(stress([dawn(1, 7), said(1, { type: 'remark' })]))
+    expect(stress([dawn(1, 7), says(1, accuse(2))])).toBe(stress([dawn(1, 7), says(1, { type: 'remark' })]))
   })
 
   it('eases when someone stands up for the character, and only partly overnight', () => {
-    const hot = [dawn(1, 7), said(1, accuse(0)), said(2, accuse(0)), said(3, accuse(0))]
-    expect(stress([...hot, said(4, { type: 'defend', target: 0, reason: { kind: 'gut' } })])).toBeLessThan(stress(hot))
+    const hot = [dawn(1, 7), says(1, accuse(0)), says(2, accuse(0)), says(3, accuse(0))]
+    expect(stress([...hot, says(4, { type: 'defend', target: 0, reason: { kind: 'gut' } })])).toBeLessThan(stress(hot))
     expect(stress([...hot, dawn(2, 6)])).toBeGreaterThan(stress([dawn(1, 7), dawn(2, 6)]))
   })
 
   it('takes being pressed on harder than a question, and easier than a charge', () => {
-    const [asked, pressed, charged] = (['question', 'press', 'accuse'] as const).map((type) => stress([said(1, { type, target: 0, reason: { kind: 'hid_role' } })]))
+    const [asked, pressed, charged] = (['question', 'press', 'accuse'] as const).map((type) => stress([says(1, { type, target: 0, reason: { kind: 'hid_role' } })]))
     expect(pressed!).toBeGreaterThan(asked! + 0.02)
     expect(charged!).toBeGreaterThan(pressed! + 0.03)
   })
 
   it('wears off while people talk about something else, down to the weight of who is gone', () => {
-    const chatter = (lines: number) => Array.from({ length: lines }, (_, i) => said(1 + (i % 6), accuse(((i + 1) % 6) + 1)))
-    const hot = [dawn(1, 7), said(1, accuse(0)), said(2, accuse(0)), said(3, accuse(0))]
+    const chatter = (lines: number) => Array.from({ length: lines }, (_, i) => says(1 + (i % 6), accuse(((i + 1) % 6) + 1)))
+    const hot = [dawn(1, 7), says(1, accuse(0)), says(2, accuse(0)), says(3, accuse(0))]
     const levels = [0, 5, 15, 30, 200].map((lines) => stress([...hot, ...chatter(lines)]))
     expect(levels).toEqual([...levels].sort((a, b) => b - a))
     expect(new Set(levels).size).toBe(levels.length)
@@ -55,10 +52,10 @@ describe('stress', () => {
     // Whoever is gone stays gone.
     expect(stress([dawn(1, 7), ...chatter(200)])).toBe(quiet)
     // Someone a friend has already calmed does not get worse for being left alone.
-    const eased = [dawn(1, 7), said(1, { type: 'defend', target: 0, reason: { kind: 'gut' } })]
+    const eased = [dawn(1, 7), says(1, { type: 'defend', target: 0, reason: { kind: 'gut' } })]
     expect(stress([...eased, ...chatter(30)])).toBe(stress(eased))
     // One's own words do not calm anybody down.
-    expect(stress([...hot, said(0, { type: 'remark' })])).toBe(levels[0])
+    expect(stress([...hot, says(0, { type: 'remark' })])).toBe(levels[0])
   })
 
   it('climbs as fewer players are left', () => {
@@ -68,34 +65,34 @@ describe('stress', () => {
   })
 
   it('jumps when someone who claimed to be the seer dies', () => {
-    const claim = said(6, { type: 'claim_result', night: 1, target: 2, isWolf: false })
+    const claim = says(6, { type: 'claim_result', night: 1, target: 2, isWolf: false })
     expect(stress([dawn(1, 7), claim, dawn(2, 6)])).toBeGreaterThan(stress([dawn(1, 7), claim, dawn(2, 5)]) + 0.05)
   })
 
   it('hits a paranoid character harder than a bold one', () => {
-    const events = [dawn(1, 7), said(1, accuse(0)), said(2, accuse(0))]
+    const events = [dawn(1, 7), says(1, accuse(0)), says(2, accuse(0))]
     expect(stress(events, { ...calm, paranoia: 1, boldness: 0 })).toBeGreaterThan(stress(events, { ...calm, paranoia: 0, boldness: 1 }))
   })
 })
 
 describe('reaching 100 percent', () => {
-  const swarm = [dawn(1, 7), ...Array.from({ length: 40 }, (_, i) => said(1 + (i % 6), accuse(0)))]
+  const swarm = [dawn(1, 7), ...Array.from({ length: 40 }, (_, i) => says(1 + (i % 6), accuse(0)))]
   const outburst: SpeechIntent = { type: 'snap', target: 1, blurt: null }
 
   it('takes words, and stays there however kind people are', () => {
     expect(stress(swarm)).toBe(1)
-    expect(stress([...swarm, said(2, { type: 'defend', target: 0, reason: { kind: 'gut' } })])).toBe(1)
+    expect(stress([...swarm, says(2, { type: 'defend', target: 0, reason: { kind: 'gut' } })])).toBe(1)
     const deaths = Array.from({ length: 6 }, (_, i) => dawn(i + 1, 7 - i))
     expect(stress(deaths, { ...calm, paranoia: 1, boldness: 0 })).toBeLessThan(1)
   })
 
   it('passes overnight', () => {
-    expect(stress([...swarm, said(0, outburst), dawn(2, null)])).toBe(0.5)
+    expect(stress([...swarm, says(0, outburst), dawn(2, null)])).toBe(0.5)
   })
 
   it('rattles everyone who had to watch', () => {
-    const quiet = [dawn(1, 7), said(3, { type: 'remark' })]
-    const loud = [dawn(1, 7), said(3, outburst)]
+    const quiet = [dawn(1, 7), says(3, { type: 'remark' })]
+    const loud = [dawn(1, 7), says(3, outburst)]
     expect(stress(loud)).toBeGreaterThan(stress(quiet))
     expect(stress(loud, calm, 1)).toBeGreaterThan(stress(loud))
   })
@@ -108,7 +105,7 @@ describe('stress in real games', () => {
   const speeches = (from: number) => {
     const known = played.get(from)
     if (known) return known
-    const found = Array.from({ length: 100 }, (_, i) => playGame(`stress${from + i}`, 'normal').thoughts.filter((t) => t.kind === 'speech')).flat()
+    const found = gamesOf('stress', 100, from)('normal').flatMap((g) => g.thoughts.filter((t) => t.kind === 'speech'))
     played.set(from, found)
     return found
   }
@@ -133,9 +130,9 @@ describe('stress in real games', () => {
   it('goes down within a day as well as up', () => {
     let up = 0
     let down = 0
-    for (let i = 0; i < 100; i++) {
+    for (const { thoughts } of gamesOf('calm', 100)('normal')) {
       const last = new Map<string, number>()
-      for (const { kind, day, player, stress: now } of playGame(`calm${i}`, 'normal').thoughts) {
+      for (const { kind, day, player, stress: now } of thoughts) {
         if (kind !== 'speech' && kind !== 'vote') continue
         const before = last.get(`${day}:${player}`)
         if (before !== undefined && now > before + 0.02) up++

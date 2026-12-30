@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createGameWithRoles, endIntro, NAMES, resolveNight, say } from '../engine/game.ts'
-import type { Difficulty, PublicEvent, Role } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { Role, Speech } from '../engine/types.ts'
+import type { PlayedGame } from './play.ts'
+import { sharedGames, LEVELS } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 400 }, (_, i) => playGame(`i${i}`, level))
-  cache.set(level, known)
-  return known
-}
+const games = sharedGames(400)
 const opening = (g: PlayedGame) => g.state.events.slice(0, g.state.events.findIndex((e) => e.type === 'dawn')) as Speech[]
 
 describe('the morning before the first night', () => {

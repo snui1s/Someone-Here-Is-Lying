@@ -1,5 +1,5 @@
 import type { PlayerId, PlayerView, SpeechIntent } from '../engine/types.ts'
-import { clearedByProven, isMild, settles, strikes, type Facts, type Said } from './facts.ts'
+import { clearedByProven, isMild, settles, strikes, votesOn, type Facts, type Said } from './facts.ts'
 import { lureOn } from './lures.ts'
 import { SHARP, type Personality } from './personality.ts'
 
@@ -42,7 +42,7 @@ function clashesOn(said: readonly Said[], a: PlayerId, b: PlayerId, day: number)
   const blows = ours.filter(({ speaker, intent }) => intent.type !== 'vote' && !isMild(intent) && strikes(intent, other(speaker)))
   const answers = ours.filter(({ speaker, intent }) => intent.type === 'deny' && settles(intent, other(speaker)))
   if (new Set(blows.map((s) => s.speaker)).size > 1 && blows.length + answers.length >= BACK_AND_FORTH) found.push({ day, by: blows[0]!.speaker, on: other(blows[0]!.speaker), how: 'quarrelled' })
-  const votes = new Map(ours.flatMap(({ speaker, intent }) => (intent.type === 'vote' ? [[speaker, intent.target] as const] : [])))
+  const votes = votesOn(ours, day)
   if (votes.get(a) === b && votes.get(b) === a) found.push({ day, by: [...votes.keys()][0]!, on: other([...votes.keys()][0]!), how: 'voted' })
   return found
 }

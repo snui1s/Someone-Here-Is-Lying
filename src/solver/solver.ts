@@ -1,14 +1,13 @@
-import type { Mode, PlayerId, PublicGame, Role } from '../engine/types.ts'
+import type { KeyRole, Mode, PlayerId, PublicGame, Role } from '../engine/types.ts'
 import { isWolf, ROLE_SETS } from '../engine/game.ts'
 import { featuresOf, type Features } from './features.ts'
 import { WEIGHTS } from './weights.ts'
 
 /** Roles indexed by player id. */
 export type Assignment = readonly Role[]
-export type Special = Exclude<Role, 'villager'>
 
 export interface Weights {
-  readonly solo: Readonly<Record<Special, readonly number[]>>
+  readonly solo: Readonly<Record<KeyRole, readonly number[]>>
   /** Seer with each wolf, bodyguard with each wolf, and the two wolves together. */
   readonly seerWolf: readonly number[]
   readonly guardWolf: readonly number[]
@@ -19,7 +18,7 @@ export interface Weights {
 export type Pack = readonly PlayerId[]
 
 /** Who holds each special role. Everyone else is a villager. */
-export interface Seats {
+interface Seats {
   readonly pack: Pack
   readonly seer: PlayerId
   readonly jester: PlayerId
@@ -45,7 +44,7 @@ function* seatings(mode: Mode, pack: Pack, seers: readonly PlayerId[], jesters: 
   }
 }
 
-export function toAssignment(mode: Mode, seats: Seats): Assignment {
+function toAssignment(mode: Mode, seats: Seats): Assignment {
   const roles = ROLE_SETS[mode].map((): Role => 'villager')
   packRoles(mode).forEach((role, i) => (roles[seats.pack[i]!] = role))
   roles[seats.seer] = 'seer'
@@ -143,7 +142,7 @@ export interface Scores {
 }
 
 export function scorer(mode: Mode, features: Features, weights: Weights): Scores {
-  const solo = (role: Special) => features.solo.map((v) => dot(weights.solo[role], v))
+  const solo = (role: KeyRole) => features.solo.map((v) => dot(weights.solo[role], v))
   const table = (rows: readonly (readonly (readonly number[])[])[], w: readonly number[]) => rows.map((row) => row.map((v) => dot(w, v)))
   const roles = packRoles(mode)
   const wolves = roles.map(solo)

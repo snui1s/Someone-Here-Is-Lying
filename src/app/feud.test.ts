@@ -2,17 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { SHARP } from '../brain/personality.ts'
 import { clashesBetween } from '../brain/rival.ts'
 import { isWolf } from '../engine/game.ts'
-import { playGame } from '../sim/play.ts'
 import { feudOf } from './duel.ts'
+import { gamesOf } from '../testing.ts'
 
-const all = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 80 }, (_, i) => playGame(`feud${i}`, level))).map((game) => ({ game, feud: feudOf(game) }))
+const all = (['normal', 'hard'] as const).flatMap(gamesOf('feud', 80)).map((game) => ({ game, feud: feudOf(game) }))
 const found = all.flatMap(({ game, feud }) => (feud ? [{ game, feud }] : []))
 
 describe('the two who would not let go of each other', () => {
   it('are there in a good part of the games, though not in all, and never on easy', () => {
     expect(found.length / all.length).toBeGreaterThan(0.15)
     expect(found.length / all.length).toBeLessThan(0.6)
-    for (let i = 0; i < 30; i++) expect(feudOf(playGame(`feud${i}`, 'easy'))).toBeNull()
+    for (const game of gamesOf('feud', 30)('easy')) expect(feudOf(game)).toBeNull()
   })
 
   it('went at each other on more than one day, and one of them at least has the wits to keep count', () => {

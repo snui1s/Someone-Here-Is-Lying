@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { attackedBy, heldRoles, readFacts, stanceOn, UNIQUE_ROLES } from '../brain/facts.ts'
 import { publicGame } from '../engine/game.ts'
-import type { ClaimedRole, Difficulty, PublicEvent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { ClaimedRole, Difficulty, Speech } from '../engine/types.ts'
+import type { PlayedGame } from './play.ts'
+import { sharedGames, LEVELS, share } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`rival${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
+const games = sharedGames(300)
 
 interface Clash {
   readonly game: PlayedGame

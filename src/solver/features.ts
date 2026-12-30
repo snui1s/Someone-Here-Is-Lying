@@ -3,7 +3,7 @@ import { actsOf } from '../brain/cops.ts'
 import { habitsOf } from '../brain/habits.ts'
 import { bitesOn } from '../brain/lures.ts'
 import { cameTrue, isTooHandy, pushOn } from '../brain/plans.ts'
-import type { PlayerId, PublicEvent, PublicGame, Reason } from '../engine/types.ts'
+import type { PlayerId, PublicEvent, PublicGame, Reason, Speech } from '../engine/types.ts'
 
 /**
  * Observable behaviour a careful viewer could point at. Everything here comes from the
@@ -46,13 +46,12 @@ export interface Features {
   readonly pack: readonly (readonly (readonly number[])[])[]
 }
 
-type SpeechEvent = Extract<PublicEvent, { type: 'speech' }>
 type VoteEvent = Extract<PublicEvent, { type: 'vote' }>
 
 export function featuresOf(game: PublicGame): Features {
   const facts = readFacts(game)
   const ids = game.players.map((p) => p.id)
-  const speeches = game.events.filter((e): e is SpeechEvent => e.type === 'speech')
+  const speeches = game.events.filter((e): e is Speech => e.type === 'speech')
   const votes = game.events.filter((e): e is VoteEvent => e.type === 'vote')
   const quietNights = game.events.flatMap((e) => (e.type === 'dawn' && e.died === null ? [e.day] : []))
   return {
@@ -86,14 +85,14 @@ export function featuresOf(game: PublicGame): Features {
   }
 }
 
-function packOf(a: PlayerId, b: PlayerId, speeches: readonly SpeechEvent[], votes: readonly VoteEvent[], friends: boolean): Record<(typeof PACK)[number], number | boolean> {
+function packOf(a: PlayerId, b: PlayerId, speeches: readonly Speech[], votes: readonly VoteEvent[], friends: boolean): Record<(typeof PACK)[number], number | boolean> {
   const between = speeches.filter(({ speaker, intent, day }) => {
     const other = speaker === a ? b : speaker === b ? a : null
     if (other === null || day === 0 || intent.type === 'vote') return false
     return ('target' in intent && intent.target === other) || (intent.type === 'side' && (intent.with === other || intent.against === other)) || (intent.type === 'deny' && intent.accuser === other)
   })
-  const count = (test: (s: SpeechEvent) => boolean) => between.filter(test).length
-  const attacks = (s: SpeechEvent) => attackedBy(s.intent) !== null && s.intent.type !== 'claim_result'
+  const count = (test: (s: Speech) => boolean) => between.filter(test).length
+  const attacks = (s: Speech) => attackedBy(s.intent) !== null && s.intent.type !== 'claim_result'
   let mutual = 0
   let alike = 0
   let both = 0
@@ -125,14 +124,14 @@ function soloOf(
   id: PlayerId,
   game: PublicGame,
   facts: Facts,
-  speeches: readonly SpeechEvent[],
+  speeches: readonly Speech[],
   votes: readonly VoteEvent[],
   quietNights: readonly number[],
 ): Record<(typeof SOLO)[number], number | boolean> {
   const own = speeches.filter((s) => s.speaker === id && s.day > 0 && s.intent.type !== 'vote' && s.intent.type !== 'react')
   const ballotsSaid = speeches.flatMap((s) => (s.speaker === id && s.intent.type === 'vote' ? [s.intent] : []))
-  const count = (test: (s: SpeechEvent) => boolean) => own.filter(test).length
-  const rate = (test: (s: SpeechEvent) => boolean) => (own.length === 0 ? 0 : count(test) / own.length)
+  const count = (test: (s: Speech) => boolean) => own.filter(test).length
+  const rate = (test: (s: Speech) => boolean) => (own.length === 0 ? 0 : count(test) / own.length)
   const claims = facts.claims.filter((c) => c.speaker === id)
   const death = facts.victims.find((v) => v.victim === id)
   const claimedGuard = facts.guardClaimers.has(id)
@@ -299,7 +298,7 @@ function seerWolfOf(
   seer: PlayerId,
   wolf: PlayerId,
   facts: Facts,
-  speeches: readonly SpeechEvent[],
+  speeches: readonly Speech[],
   votes: readonly VoteEvent[],
 ): Record<(typeof SEER_WOLF)[number], number | boolean> {
   const own = speeches.filter((s) => s.speaker === seer)

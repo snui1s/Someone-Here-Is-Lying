@@ -5,14 +5,11 @@ import { stressOf } from '../brain/stress.ts'
 import { MOODS, tableMoodOf, type TableMood } from '../brain/table.ts'
 import { isNews } from '../brain/thread.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
-import type { PublicEvent } from '../engine/types.ts'
 import { playGame, type PlayedGame } from './play.ts'
+import { speechesOf, average } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 const seeds = Array.from({ length: 300 }, (_, i) => `table${i}`)
 const games = seeds.map((seed) => ({ mood: tableMoodOf(seed), game: playGame(seed, 'normal') }))
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech')
-const average = (list: readonly number[]) => list.reduce((a, b) => a + b, 0) / list.length
 const inMood = (mood: TableMood, measure: (g: PlayedGame) => number) => average(games.filter((g) => g.mood === mood).map((g) => measure(g.game)))
 
 describe('the mood of the table', () => {
@@ -22,8 +19,8 @@ describe('the mood of the table', () => {
   })
 
   it('makes for evenings that go differently', () => {
-    const snaps = (g: PlayedGame) => speeches(g).filter((s) => s.intent.type === 'snap').length
-    const firstDay = (g: PlayedGame) => speeches(g).filter((s) => s.day === 1).length
+    const snaps = (g: PlayedGame) => speechesOf(g).filter((s) => s.intent.type === 'snap').length
+    const firstDay = (g: PlayedGame) => speechesOf(g).filter((s) => s.day === 1).length
     const tension = (g: PlayedGame) => average(g.thoughts.filter((t) => t.day === 1 && t.kind === 'speech').map((t) => t.stress))
     expect(inMood('hot', snaps)).toBeGreaterThan(inMood('mellow', snaps) + 1)
     expect(inMood('hot', firstDay)).toBeGreaterThan(inMood('wary', firstDay) + 5)
@@ -39,13 +36,13 @@ describe('the mood of the table', () => {
 })
 
 describe('a word thrown in', () => {
-  const reactions = games.flatMap(({ game }) => speeches(game).flatMap((s, at, all) => (s.intent.type === 'react' ? [{ game, s, intent: s.intent, before: all[at - 1], today: all.slice(0, at).filter((x) => x.day === s.day) }] : [])))
+  const reactions = games.flatMap(({ game }) => speechesOf(game).flatMap((s, at, all) => (s.intent.type === 'react' ? [{ game, s, intent: s.intent, before: all[at - 1], today: all.slice(0, at).filter((x) => x.day === s.day) }] : [])))
 
   it('about the night opens every day, and never comes from the friend of whoever died', () => {
     for (const { game } of games) {
       for (const dawn of game.state.events) {
         if (dawn.type !== 'dawn') continue
-        const first = speeches(game).find((s) => s.day === dawn.day)
+        const first = speechesOf(game).find((s) => s.day === dawn.day)
         if (!first) continue
         expect(first.intent).toEqual({ type: 'react', what: dawn.died === null ? 'nobody_died' : 'died', to: null })
         expect(game.state.friends.some((pair) => pair.includes(first.speaker) && pair.some((id) => id === dawn.died))).toBe(false)
@@ -76,7 +73,7 @@ describe('a word thrown in', () => {
 
   it('stays rare: two in the morning and three more a day at most, and nobody speaks right after their own', () => {
     for (const { game } of games) {
-      const all = speeches(game)
+      const all = speechesOf(game)
       for (const day of new Set(all.map((s) => s.day))) {
         const words = all.flatMap((s) => (s.day === day && s.intent.type === 'react' ? [s.intent] : []))
         expect(words.filter((w) => w.to === null).length).toBeLessThanOrEqual(2)
@@ -90,7 +87,7 @@ describe('a word thrown in', () => {
 
   it('says nothing about who anyone is', () => {
     const wolves = reactions.filter(({ game, s }) => isWolf(game.state.players[s.speaker]!.role)).length / reactions.length
-    const lines = games.flatMap(({ game }) => speeches(game).flatMap((s) => (s.day > 0 && s.intent.type !== 'react' ? [isWolf(game.state.players[s.speaker]!.role)] : [])))
+    const lines = games.flatMap(({ game }) => speechesOf(game).flatMap((s) => (s.day > 0 && s.intent.type !== 'react' ? [isWolf(game.state.players[s.speaker]!.role)] : [])))
     // Over 900 games: 22.8% of the words thrown in, and 23.2% of all the others.
     expect(Math.abs(wolves - lines.filter(Boolean).length / lines.length)).toBeLessThan(0.05)
   })

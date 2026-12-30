@@ -1,6 +1,6 @@
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId, PlayerView, Reason } from '../engine/types.ts'
-import { accusersOf, type Facts } from './facts.ts'
+import { chasedBy, packOf, type Facts } from './facts.ts'
 
 /* Plans that are laid on one day and collected on the next, read back from the public record. */
 
@@ -50,7 +50,7 @@ const hasPower = (facts: Facts, id: PlayerId): boolean => ['seer', 'bodyguard'].
  */
 export function frameOf(facts: Facts, view: PlayerView, victim: PlayerId, aloud = true): PlayerId | null {
   const yesterday = view.day - 1
-  const pack = [view.self, ...(view.pack ?? [])]
+  const pack = packOf(view)
   const blamed = blamedFor(facts, victim, view.day, aloud)
   // Having a jester voted out would hand the win to somebody else.
   if (view.mode === 'easy' || blamed === null || pack.includes(blamed) || facts.jesterClaimers.has(blamed)) return null
@@ -58,8 +58,7 @@ export function frameOf(facts: Facts, view: PlayerView, victim: PlayerId, aloud 
   if (hasPower(facts, victim) || (yesterday > 0 && victimOn(facts, yesterday) === null)) return null
   // A word left behind outweighs whatever else they said that day.
   if (wordOn(facts, yesterday)?.by === victim) return blamed
-  const isOnTrail = pack.some((wolf) => accusersOf(facts, wolf, yesterday).includes(victim) || facts.votes.some((v) => v.day === yesterday && v.voter === victim && v.target === wolf))
-  return isOnTrail ? null : blamed
+  return chasedBy(facts, pack, victim, yesterday).length > 0 ? null : blamed
 }
 
 export interface Frame {

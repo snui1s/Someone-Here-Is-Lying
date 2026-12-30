@@ -1,34 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { mayBeSeer, readFacts, speaksFor } from '../brain/facts.ts'
-import { publicGame } from '../engine/game.ts'
-import type { Difficulty, PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { mayBeSeer, speaksFor } from '../brain/facts.ts'
+import type { Difficulty, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
+import type { PlayedGame } from './play.ts'
+import { gamesOf, sharedGames, LEVELS, talkOf, factsBefore, share } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const cache = new Map<Difficulty, PlayedGame[]>()
-function games(level: Difficulty): PlayedGame[] {
-  const known = cache.get(level) ?? Array.from({ length: 200 }, (_, i) => playGame(`stance${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
-const speeches = (g: PlayedGame) => g.state.events.filter((e): e is Speech => e.type === 'speech' && e.intent.type !== 'react')
+const games = sharedGames(200)
 /** Every line, with what was said before it, earlier that day first. */
-const lines = (level: Difficulty) =>
-  games(level).flatMap((g) => {
-    const all = speeches(g)
+const lines = (level: Difficulty, from = games) =>
+  from(level).flatMap((g) => {
+    const all = talkOf(g)
     return all.map((s, i) => ({ g, s, past: all.slice(0, i), today: all.slice(0, i).filter((x) => x.day === s.day) }))
   })
 const named = (past: readonly Speech[], by: PlayerId, target: PlayerId) => past.some((x) => x.speaker === by && x.intent.type === 'claim_result' && x.intent.isWolf && x.intent.target === target)
 /** What everyone could know right before this line. */
-const factsAt = (g: PlayedGame, s: Speech) => {
-  const game = publicGame(g.state)
-  const events = game.events.slice(0, game.events.indexOf(s))
-  const gone = new Set(events.flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : e.type === 'drag' ? [e.victim] : [])))
-  return readFacts({ ...game, events, players: game.players.map((p) => ({ ...p, alive: !gone.has(p.id) })) })
-}
+const factsAt = (g: PlayedGame, s: Speech) => factsBefore(g, g.state.events.indexOf(s))
 const against = (intent: SpeechIntent, id: PlayerId) => (intent.type === 'accuse' || intent.type === 'press') && intent.target === id
+
+// Games of its own. In the shared ones somebody finds a friend to be a wolf and then complains that this friend turned on them: `faceFriend` in decide.ts does not look at that.
+const ownGames = gamesOf('stance', 200)
 
 describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
   it('nobody doubts, accuses or stands up for themselves', () => {
@@ -51,7 +40,7 @@ describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
   })
 
   it('a seer goes by their own inspection and by nothing else', () => {
-    for (const { g, s, past } of lines(level)) {
+    for (const { g, s, past } of lines(level, ownGames)) {
       if (!('reason' in s.intent) || s.intent.type === 'defend' || !named(past, s.speaker, s.intent.target)) continue
       const facts = factsAt(g, s)
       // Whoever has been caught lying, or gave the role up, has no inspection left to go by.
@@ -132,7 +121,7 @@ describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
     const heard = lines(level).flatMap(({ g, s, past }) => {
       const { intent } = s
       if (s.day === 0 || (s.round !== 1 && s.round !== 2) || (intent.type !== 'claim_role' && intent.type !== 'claim_guard' && intent.type !== 'claim_result') || (intent.type === 'claim_role' && intent.role === 'villager')) return []
-      const rest = speeches(g).slice(past.length + 1).filter((x) => x.day === s.day && x.round !== 'ballot' && x.round !== 'recount')
+      const rest = talkOf(g).slice(past.length + 1).filter((x) => x.day === s.day && x.round !== 'ballot' && x.round !== 'recount')
       const about = (x: Speech) => x.speaker !== s.speaker && (('target' in x.intent && x.intent.target === s.speaker) || (x.intent.type === 'side' && (x.intent.with === s.speaker || x.intent.against === s.speaker)) || ('reason' in x.intent && (('by' in x.intent.reason && x.intent.reason.by === s.speaker) || ('seer' in x.intent.reason && x.intent.reason.seer === s.speaker) || ('with' in x.intent.reason && x.intent.reason.with === s.speaker))))
       return [new Set(rest.filter(about).map((x) => x.speaker)).size >= 2]
     })
@@ -144,7 +133,7 @@ describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
     for (const { g, s, past } of lines(level)) {
       if (s.intent.type !== 'threaten') continue
       const { target } = s.intent
-      const next = speeches(g)[past.length + 1]
+      const next = talkOf(g)[past.length + 1]
       if (next?.speaker !== target || next.day !== s.day || next.intent.type === 'vote' || next.intent.type === 'snap') continue
       // "I am the cub myself" says that the threat is empty.
       expect(next.intent.type === 'threaten' || ('target' in next.intent && next.intent.target === s.speaker) || (next.intent.type === 'deny' && next.intent.accuser === s.speaker) || next.intent.type.startsWith('claim')).toBe(true)

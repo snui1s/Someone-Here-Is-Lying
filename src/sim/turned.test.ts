@@ -3,26 +3,22 @@ import { duelsOf } from '../app/duel.ts'
 import { decideSpeech } from '../brain/decide.ts'
 import { isMild, readFacts, reasonsAgainst } from '../brain/facts.ts'
 import { bitesOn, calledOut, lureOn, openBites, pushesIn, sprungOn } from '../brain/lures.ts'
-import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
+import { createPersonalities, SHARP } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
-import { createGameWithRoles, endIntro, isWolf, NAMES, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
+import { createGameWithRoles, endIntro, isWolf, NAMES, playerView, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
+import type { Difficulty, GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
 import { TemplateRenderer, type Heard } from '../speech/renderer.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import { gamesOf, sharedGames, speechesOf, share, tell, temperOf, tries } from '../testing.ts'
 
 /* A trap that somebody turns on a third player. */
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, , , JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const [SMART, DULL, CUNNING] = [0.75, 0.3, 0.95]
 const morning = () => resolveNight(endIntro(createGameWithRoles('normal', ROLES)), { kill: E, guard: 3, inspect: A })
-const talk = (s: GameState, ...lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
-const temper = (i: number, id: PlayerId, wit: number): Personality => ({ ...createPersonalities(`l${i}`, 'normal')[id]!, wit })
-const lines = (s: GameState, id: PlayerId, wit: number, n = 400): SpeechIntent[] =>
-  Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), temper(i, id, wit), createRng(`l${i}`, 'mood')).value)
-const share = (all: readonly SpeechIntent[], test: (i: SpeechIntent) => boolean) => all.filter(test).length / all.length
+const temper = temperOf('l')
+const lines = (s: GameState, id: PlayerId, wit: number, n = 400) => tries('l', s, id, decideSpeech, n, { wit }).map((d) => d.value)
 const facts = (s: GameState) => readFacts(publicGame(s))
 
 const HELD: SpeechIntent = { type: 'withhold' }
@@ -32,15 +28,9 @@ const stung = (accuser: PlayerId): SpeechIntent => ({ type: 'deny', accuser, stu
 const isPush = (i: SpeechIntent) => i.type === 'question' && i.reason.kind === 'meant_you'
 const spring = (target: PlayerId, about: PlayerId | null = null): SpeechIntent => ({ type: 'spring', target, about })
 /** C has been a little too eager this morning, and A says that they know who it is. */
-const nervous = (setter: PlayerId = A) => talk(morning(), [C, { type: 'accuse', target: D, reason: { kind: 'gut' } }], [setter, HELD])
+const nervous = (setter: PlayerId = A) => tell(morning(), [C, { type: 'accuse', target: D, reason: { kind: 'gut' } }], [setter, HELD])
 
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 250 }, (_, i) => playGame(`turned${i}`, level))
-  cache.set(level, known)
-  return known
-}
-const speechesOf = ({ state }: PlayedGame) => state.events.filter((e): e is Speech => e.type === 'speech')
+const games = sharedGames(250)
 
 describe('turning a trap on somebody else', () => {
   it('is something a sharp wolf does, to whoever looks shaky, and never to its partner or a friend', () => {
@@ -55,7 +45,7 @@ describe('turning a trap on somebody else', () => {
   })
 
   it('happens with a name that was thrown out as well, and leaves that name alone', () => {
-    const s = talk(morning(), [A, thrown(C)])
+    const s = tell(morning(), [A, thrown(C)])
     const all = lines(s, WOLF, SMART).filter(isPush)
     expect(all.length).toBeGreaterThan(12)
     for (const i of all) expect(i).toMatchObject({ reason: { by: A, about: C } })
@@ -65,9 +55,9 @@ describe('turning a trap on somebody else', () => {
   })
 
   it('is done once a day, before anyone has jumped, and not to someone who has had their say', () => {
-    expect(share(lines(talk(nervous(), [B, onto(D, A)]), WOLF, SMART), isPush)).toBe(0)
-    expect(share(lines(talk(nervous(), [B, { type: 'deny', accuser: null }]), WOLF, SMART), isPush)).toBe(0)
-    const heard = lines(talk(nervous(), [C, { type: 'question', target: A, reason: { kind: 'withheld', day: 1 } }]), WOLF, SMART)
+    expect(share(lines(tell(nervous(), [B, onto(D, A)]), WOLF, SMART), isPush)).toBe(0)
+    expect(share(lines(tell(nervous(), [B, { type: 'deny', accuser: null }]), WOLF, SMART), isPush)).toBe(0)
+    const heard = lines(tell(nervous(), [C, { type: 'question', target: A, reason: { kind: 'withheld', day: 1 } }]), WOLF, SMART)
     for (const i of heard) if (isPush(i) && 'target' in i) expect(i.target).not.toBe(C)
   })
 
@@ -100,42 +90,42 @@ describe('someone who has been singled out', () => {
   const jumps = (i: SpeechIntent) => (i.type === 'deny' && i.accuser === null) || (i.type === 'accuse' && i.reason.kind === 'withheld')
 
   it('loses their nerve more easily than alone, a slow wolf sooner than a slow villager, and nobody for certain', () => {
-    const [pushed, alone] = [share(lines(talk(nervous(), [D, onto(B, A)]), B, DULL), falls), share(lines(nervous(), B, DULL), jumps)]
-    const wolf = share(lines(talk(nervous(), [D, onto(WOLF, A)]), WOLF, DULL), falls)
+    const [pushed, alone] = [share(lines(tell(nervous(), [D, onto(B, A)]), B, DULL), falls), share(lines(nervous(), B, DULL), jumps)]
+    const wolf = share(lines(tell(nervous(), [D, onto(WOLF, A)]), WOLF, DULL), falls)
     expect(pushed).toBeGreaterThan(alone + 0.05)
     expect(wolf).toBeGreaterThan(pushed * 1.3)
     expect(wolf).toBeLessThan(0.8)
   })
 
   it('is asked about a name, and may go along with it only because of that', () => {
-    const s = talk(morning(), [A, thrown(C)], [D, onto(B, A, C)])
+    const s = tell(morning(), [A, thrown(C)], [D, onto(B, A, C)])
     const along = (i: SpeechIntent) => i.type === 'accuse' && i.target === C && i.reason.kind === 'gut' && i.answers === D
     expect(share(lines(s, B, DULL), along)).toBeGreaterThan(0.1)
     expect(share(lines(s, B, DULL), along)).toBeLessThan(0.6)
     // Everyone else gives an answer that takes no side.
     expect(share(lines(s, B, SMART), (i) => i.type === 'deny' && i.accuser === D)).toBeGreaterThan(0.4)
-    const after = facts(talk(s, [B, { type: 'accuse', target: C, reason: { kind: 'gut' }, answers: D }]))
+    const after = facts(tell(s, [B, { type: 'accuse', target: C, reason: { kind: 'gut' }, answers: D }]))
     expect(bitesOn(after, 1)).toMatchObject([{ by: B, pushedBy: D }])
     expect(reasonsAgainst(after, E, B).map((r) => r.kind)).not.toContain('no_reason')
   })
 
   it('never falls for it when cunning, and may ask why they were dragged into it', () => {
-    const s = talk(nervous(), [D, onto(WOLF, A)])
+    const s = tell(nervous(), [D, onto(WOLF, A)])
     expect(share(lines(s, WOLF, CUNNING), falls)).toBe(0)
     expect(share(lines(s, WOLF, CUNNING), (i) => calledOut(i) === D)).toBeGreaterThan(0.25)
-    expect(share(lines(talk(nervous(), [D, onto(JESTER, A)]), JESTER, SMART), falls)).toBeGreaterThan(0.2)
+    expect(share(lines(tell(nervous(), [D, onto(JESTER, A)]), JESTER, SMART), falls)).toBeGreaterThan(0.2)
   })
 })
 
 describe('the one who laid the trap', () => {
-  const fallen = () => talk(nervous(), [WOLF, onto(C, A)], [C, stung(WOLF)])
+  const fallen = () => tell(nervous(), [WOLF, onto(C, A)], [C, stung(WOLF)])
   const springs = (i: SpeechIntent) => i.type === 'spring' && i.target === C
 
   it('can read from the talk that whoever bit had been pushed', () => {
     expect(bitesOn(facts(fallen()), 1)).toMatchObject([{ by: C, pushedBy: WOLF }])
-    expect(bitesOn(facts(talk(nervous(), [C, { type: 'deny', accuser: null }])), 1)).toMatchObject([{ by: C, pushedBy: null }])
+    expect(bitesOn(facts(tell(nervous(), [C, { type: 'deny', accuser: null }])), 1)).toMatchObject([{ by: C, pushedBy: null }])
     // A calm answer is no bite.
-    expect(bitesOn(facts(talk(nervous(), [WOLF, onto(C, A)], [C, { type: 'deny', accuser: WOLF }])), 1)).toEqual([])
+    expect(bitesOn(facts(tell(nervous(), [WOLF, onto(C, A)], [C, { type: 'deny', accuser: WOLF }])), 1)).toEqual([])
   })
 
   it('springs it all the same when sharp, and mostly looks at the other one when cunning', () => {
@@ -143,11 +133,11 @@ describe('the one who laid the trap', () => {
     expect(share(lines(fallen(), A, CUNNING), (i) => calledOut(i) === WOLF)).toBeGreaterThan(0.5)
     expect(share(lines(fallen(), A, CUNNING), springs)).toBeLessThan(0.35)
     // A wolf hardly gives its partner away, apart from the little it always does to keep its distance.
-    expect(share(lines(talk(nervous(PARTNER), [WOLF, onto(C, PARTNER)], [C, stung(WOLF)]), PARTNER, CUNNING), (i) => calledOut(i) === WOLF)).toBeLessThan(0.02)
+    expect(share(lines(tell(nervous(PARTNER), [WOLF, onto(C, PARTNER)], [C, stung(WOLF)]), PARTNER, CUNNING), (i) => calledOut(i) === WOLF)).toBeLessThan(0.02)
   })
 
   it('has let the one who fell go by doing so', () => {
-    const s = talk(fallen(), [A, { type: 'accuse', target: WOLF, reason: { kind: 'dragged_in', day: 1, whom: C, by: A } }], [WOLF, { type: 'accuse', target: A, reason: { kind: 'withheld', day: 1 } }])
+    const s = tell(fallen(), [A, { type: 'accuse', target: WOLF, reason: { kind: 'dragged_in', day: 1, whom: C, by: A } }], [WOLF, { type: 'accuse', target: A, reason: { kind: 'withheld', day: 1 } }])
     expect(openBites(facts(s), 1)).toEqual([])
     expect(share(lines(s, A, SMART), (i) => i.type === 'spring')).toBe(0)
     expect(sprungOn(facts(s), 1)).toBeNull()
@@ -159,14 +149,14 @@ describe('being fair to someone who was pushed', () => {
     const view = playerView(state, id)
     return Array.from({ length: 100 }, (_, i) => suspicionOf(view, readFacts(view), temper(i, id, wit))[about]!).reduce((a, b) => a + b, 0) / 100
   }
-  const pushed = () => talk(nervous(), [WOLF, onto(C, A)], [C, stung(WOLF)])
-  const alone = () => talk(nervous(), [C, { type: 'deny', accuser: null }])
+  const pushed = () => tell(nervous(), [WOLF, onto(C, A)], [C, stung(WOLF)])
+  const alone = () => tell(nervous(), [C, { type: 'deny', accuser: null }])
 
   it('holds less against them than against someone who jumped alone', () => {
-    const cost = (s: GameState, id: PlayerId) => doubt(talk(s, [A, spring(C)]), id, C) - doubt(s, id, C)
+    const cost = (s: GameState, id: PlayerId) => doubt(tell(s, [A, spring(C)]), id, C) - doubt(s, id, C)
     for (const id of [A, B]) expect(cost(pushed(), id)).toBeLessThan(cost(alone(), id) * 0.6)
     expect(cost(pushed(), A)).toBeGreaterThan(0.2)
-    const reasons = reasonsAgainst(facts(talk(pushed(), [A, spring(C)])), B, C)
+    const reasons = reasonsAgainst(facts(tell(pushed(), [A, spring(C)])), B, C)
     expect(reasons).toContainEqual({ kind: 'took_bait', day: 1, by: A, about: null, pushedBy: WOLF })
     expect(reasons.map((r) => r.kind)).not.toContain('nervous')
   })
@@ -209,7 +199,9 @@ describe('being fair to someone who was pushed', () => {
 describe('in real games', () => {
   it('there is none of it on easy, and enough of it elsewhere', () => {
     for (const g of games('easy').slice(0, 80)) expect(speechesOf(g).some((e) => isPush(e.intent) || calledOut(e.intent) !== null)).toBe(false)
-    const count = (level: Difficulty) => games(level).flatMap(speechesOf).filter((e) => isPush(e.intent)).length
+    // Games of its own, since how often it happens swings from one set to another.
+    const own = gamesOf('turned', 250)
+    const count = (level: Difficulty) => own(level).flatMap(speechesOf).filter((e) => isPush(e.intent)).length
     expect(count('normal')).toBeGreaterThan(8)
     expect(count('hard')).toBeGreaterThan(30)
   })

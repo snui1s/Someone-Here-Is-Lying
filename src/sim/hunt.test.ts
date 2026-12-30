@@ -2,29 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { hunt } from '../brain/hunt.ts'
 import { accusersOf, mayBeSeer, readFacts } from '../brain/facts.ts'
 import { createPersonalities } from '../brain/personality.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, NAMES, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { isWolf, NAMES, playerView, publicGame, resolveNight } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, Role, SpeechIntent } from '../engine/types.ts'
+import type { GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
 import { traitsOf, TRAITS } from '../speech/whispers.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { PlayedGame } from './play.ts'
+import { sharedGames, LEVELS, share, talk, met, tieVote } from '../testing.ts'
 
-const LEVELS = ['easy', 'normal', 'hard'] as const
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 300 }, (_, i) => playGame(`hunt${i}`, level))
-  cache.set(level, known)
-  return known
-}
+const games = sharedGames(300)
 
-const ROLES: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
 const [WOLF, PACKMATE, SEER, GUARD, , A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 /** The second night, after a day with these lines and a tied vote. */
 function secondNight(lines: readonly (readonly [PlayerId, SpeechIntent])[], first: { kill: PlayerId; guard: PlayerId } = { kill: VICTIM, guard: GUARD }): GameState {
-  const met = ROLES.reduce((s, _, id) => say(s, id, 'intro', { type: 'introduce', role: 'villager' }), createGameWithRoles('normal', ROLES))
-  const day = lines.reduce((s, [who, intent]) => say(s, who, 1, intent), resolveNight(endIntro(met), { ...first, inspect: A }))
-  const living = day.players.filter((p) => p.alive).map((p) => p.id)
-  return resolveVote(endDiscussion(day), living.map((voter, i) => ({ voter, target: living[(i + 1) % living.length]! })))
+  return tieVote(talk(resolveNight(met(), { ...first, inspect: A }), lines))
 }
 const nights = (s: GameState, pack: readonly PlayerId[] = [WOLF, PACKMATE], n = 150, wit?: number) =>
   Array.from({ length: n }, (_, i) =>

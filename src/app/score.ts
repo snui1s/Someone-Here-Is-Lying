@@ -1,10 +1,7 @@
 import { isWolf } from '../engine/game.ts'
-import type { Difficulty, Role } from '../engine/types.ts'
+import type { Difficulty, KeyRole, Role } from '../engine/types.ts'
 
-/** The viewer names these. Whoever is left over is a villager, so those are worth nothing. */
-export type KeyRole = Exclude<Role, 'villager'>
-
-/** What finding each player with that role is worth. A whole game adds up to 100. The cub is worth least, since the game itself announces one that is voted out. */
+/** What finding each player with that role is worth. Whoever is left over is a villager, so those are worth nothing. A whole game adds up to 100. The cub is worth least, since the game itself announces one that is voted out. */
 export const POINTS: Readonly<Record<Difficulty, Readonly<Record<KeyRole, number>>>> = {
   easy: { wolf: 40, cub: 0, seer: 30, bodyguard: 0, jester: 30 },
   normal: { wolf: 20, cub: 0, seer: 20, bodyguard: 20, jester: 20 },

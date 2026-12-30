@@ -3,8 +3,9 @@ import { bitesOn, calledOut, doubtersOfSave } from '../brain/lures.ts'
 import { SHARP } from '../brain/personality.ts'
 import { clashesBetween, STING, type Clash } from '../brain/rival.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
-import type { PlayerId, PublicEvent, SpeechIntent } from '../engine/types.ts'
+import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import type { PlayedGame } from '../sim/play.ts'
+import { isWolfIn, spokenIn, wasVotedOut, type Spoken } from './spoken.ts'
 
 /**
  * One line of a duel, and what was behind it. `press` is the bad cop's part. `turn` puts the trap in front of somebody else, and `see` is said to whoever did that. The last five belong to plans that run
@@ -39,10 +40,10 @@ export interface Duel {
     | { readonly how: 'quoted'; readonly about: PlayerId; readonly answer: 'along' | 'corrected' | null; readonly wolf: boolean; readonly out: boolean }
     /** `wolves` are those among the two `names` who were. */
     | { readonly how: 'chosen'; readonly names: readonly [PlayerId, PlayerId]; readonly pick: PlayerId | null; readonly wolves: readonly PlayerId[]; readonly wolf: boolean }
-    /** `target` tells whether `about` was a wolf, `wolf` whether the one asked was, and `knew` whether it was asked by a seer who then told what they had seen. */
-    | { readonly how: 'sounded'; readonly about: PlayerId; readonly answer: 'for' | 'against' | 'nothing' | null; readonly knew: boolean; readonly wolf: boolean; readonly target: boolean }
+    /** `knew` tells whether it was asked by a seer who then told what they had seen. */
+    | { readonly how: 'sounded'; readonly about: PlayerId; readonly answer: 'for' | 'against' | 'nothing' | null; readonly knew: boolean }
     /** `told` is whether the real one came forward the same day. */
-    | { readonly how: 'robbed'; readonly wolf: boolean; readonly told: boolean; readonly out: boolean }
+    | { readonly how: 'robbed'; readonly told: boolean; readonly out: boolean }
     /** Somebody jumped, and nothing was made of it. */
     | { readonly how: 'missed' }
     | { readonly how: 'nobody' }
@@ -55,30 +56,27 @@ export interface Duel {
     | { readonly how: 'heeded'; readonly died: boolean | null; readonly wolf: boolean; readonly out: boolean | null }
 }
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 const aboutOf = (intent: SpeechIntent): PlayerId | null => (intent.type === 'side' ? intent.with : 'target' in intent ? intent.target : null)
 const kindOf = (intent: SpeechIntent): Duel['kind'] =>
   intent.type === 'withhold' ? 'withheld' : intent.type === 'float' ? 'floated' : intent.type === 'claim_guard' ? 'saved' : 'cops'
 
 const isReadBack = (i: SpeechIntent): i is Extract<SpeechIntent, { type: 'question' | 'accuse' }> => (i.type === 'question' || i.type === 'accuse') && i.reason.kind === 'read_bait'
 
-export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
+export function duelsOf(game: PlayedGame): Duel[] {
+  const { state } = game
   const facts = readFacts(publicGame(state))
-  // Lines, their events and the thoughts behind them were recorded together, in the same order.
-  const minds = thoughts.filter((t) => t.kind === 'speech' || t.kind === 'vote')
-  const spoken = state.events.filter((e): e is Speech => e.type === 'speech').map((event, i) => ({ event, text: lines[i]!.text, mind: minds[i]! }))
-  const wolf = (id: PlayerId) => isWolf(state.players[id]!.role)
-  const wasVotedOut = (id: PlayerId, day: number) => state.events.some((e) => e.type === 'vote' && e.day === day && e.eliminated === id)
+  const spoken = spokenIn(game)
+  const wolf = (id: PlayerId) => isWolfIn(state, id)
 
   return spoken.flatMap((set, at): Duel[] => {
     if (set.mind.ploy?.move !== 'set' || set.event.intent.type === 'bequeath' || set.event.intent.type === 'question') return []
     const { day, speaker: by, intent } = set.event
     const kind = kindOf(intent)
     const about = aboutOf(intent)
-    const beat = ({ event, text, mind }: (typeof spoken)[number], move: Beat['move']): Beat => ({ player: event.speaker, move, text, thought: mind.text })
+    const beat = ({ event, text, mind }: Spoken, move: Beat['move']): Beat => ({ player: event.speaker, move, text, thought: mind.text })
     if (kind === 'cops') {
       const bad = spoken.slice(0, at).findLast(({ event: e }) => e.day === day && e.speaker !== by && wolf(e.speaker) && (e.intent.type === 'accuse' || e.intent.type === 'press') && e.intent.target === about)
-      const isPart = ({ event: e, mind }: (typeof spoken)[number]) => e.day === day && e.speaker === by && mind.ploy?.move === 'set' && aboutOf(e.intent) === about
+      const isPart = ({ event: e, mind }: Spoken) => e.day === day && e.speaker === by && mind.ploy?.move === 'set' && aboutOf(e.intent) === about
       // A rescue and a word against the bad cop later on belong to one and the same act.
       if (!bad || spoken.slice(0, at).some(isPart)) return []
       const pair = [by, bad.event.speaker]
@@ -88,12 +86,12 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
         const sees = when <= day + 1 && !pair.includes(speaker) && (i.type === 'question' || i.type === 'accuse') && i.reason.kind === 'double_act' && i.reason.day === day && i.reason.over === about && pair.includes(i.target) && pair.includes(i.reason.with)
         return isPart(line) ? [beat(line, 'set')] : sees ? [{ ...beat(line, 'see'), ...(when !== day && { when: { day: when, atNight: false } }) }] : []
       })
-      return [{ day, kind, by, about, beats: [beat(bad, 'press'), beat(set, 'set'), ...later], ending: { how: 'rescued', out: wasVotedOut(about!, day) } }]
+      return [{ day, kind, by, about, beats: [beat(bad, 'press'), beat(set, 'set'), ...later], ending: { how: 'rescued', out: wasVotedOut(state, about!, day) } }]
     }
     const bites = kind === 'saved' ? [] : bitesOn(facts, day)
     const jumped = new Set(kind === 'saved' ? doubtersOfSave(facts, by, day) : bites.map((b) => b.by))
     const rest = spoken.slice(at + 1).filter(({ event }) => event.day === day)
-    const isJump = ({ event: { speaker, intent: i } }: (typeof spoken)[number]) =>
+    const isJump = ({ event: { speaker, intent: i } }: Spoken) =>
       jumped.has(speaker) &&
       (kind === 'floated' ? i.type === 'accuse' && i.target === about && i.reason.kind === 'gut'
         : kind === 'saved' ? (i.type === 'accuse' || i.type === 'question') && i.target === by && i.reason.kind === 'odd_save'
@@ -133,7 +131,7 @@ export function duelsOf({ state, lines, thoughts }: PlayedGame): Duel[] {
     })
     const spring = rest.find(({ event }) => event.speaker === by && (event.intent.type === 'spring' || event.intent.type === 'unmask'))?.event.intent
     const owned = spoken.slice(at + 1).find(({ event }) => event.speaker === by && event.intent.type === 'set_right')
-    const fateOf = (target: PlayerId) => ({ target, wolf: wolf(target), out: wasVotedOut(target, day) })
+    const fateOf = (target: PlayerId) => ({ target, wolf: wolf(target), out: wasVotedOut(state, target, day) })
     const blamed = new Set(rest.flatMap(({ event }) => (event.speaker === by ? [calledOut(event.intent)] : [])))
     const spared = bites.find((b) => b.pushedBy !== null && blamed.has(b.pushedBy))
     const ending: Duel['ending'] =

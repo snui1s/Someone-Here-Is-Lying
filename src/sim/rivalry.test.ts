@@ -2,33 +2,30 @@ import { describe, expect, it } from 'vitest'
 import { decideSpeech, type Decision } from '../brain/decide.ts'
 import { readFacts, reasonsAgainst } from '../brain/facts.ts'
 import { hunt, wordsFail } from '../brain/hunt.ts'
-import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
+import { SHARP } from '../brain/personality.ts'
 import { clashesBetween, memoryOf, rivalOf } from '../brain/rival.ts'
-import { createGameWithRoles, endDiscussion, endIntro, playerView, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endIntro, playerView, publicGame, resolveNight, say } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, FriendPair, GameState, Mode, PlayerId, Reason, Role, SpeechIntent } from '../engine/types.ts'
+import type { Difficulty, FriendPair, GameState, Mode, PlayerId, Role, SpeechIntent } from '../engine/types.ts'
 import * as words from '../speech/phrases.ts'
 import { spend, type Evening } from '../speech/recorded.ts'
+import { share, talk, livingIn, voteOut, tieVote, temperOf, tries, accuse, deny, type Turn } from '../testing.ts'
 
 const [WOLF, PARTNER, SEER, GUARD, , A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const [SMART, CUNNING, DULL] = [0.75, 0.95, 0.3]
 const rolesFor = (mode: Mode): Role[] =>
   mode === 'easy' ? ['wolf', 'villager', 'seer', 'villager', 'jester', 'villager', 'villager', 'villager'] : ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
 
-type Talk = readonly (readonly [PlayerId, SpeechIntent])[]
-const talk = (s: GameState, lines: Talk) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
-const accuse = (target: PlayerId, reason: Reason = { kind: 'gut' }): SpeechIntent => ({ type: 'accuse', target, reason })
-const deny = (accuser: PlayerId): SpeechIntent => ({ type: 'deny', accuser })
+type Talk = readonly Turn[]
 const press = (target: PlayerId): SpeechIntent => ({ type: 'press', target, reason: { kind: 'gut' } })
 const quarrel = (one: PlayerId, two: PlayerId): Talk => [[one, accuse(two)], [two, accuse(one)], [one, press(two)], [two, deny(one)]]
 const trap = (by: PlayerId, on: PlayerId): Talk => [[by, { type: 'withhold' }], [on, { type: 'deny', accuser: null }], [by, { type: 'spring', target: on, about: null }]]
 
-const living = (s: GameState) => s.players.filter((p) => p.alive).map((p) => p.id)
 /** Everyone votes for their neighbour, so nobody leaves, unless `out` is named. */
 const vote = (s: GameState, out?: PlayerId) => {
-  const open = endDiscussion(s)
-  const ids = living(open)
-  return resolveVote(open, ids.map((voter, i) => ({ voter, target: out === undefined || voter === out ? ids[(i + 1) % ids.length]! : out })))
+  if (out === undefined) return tieVote(s)
+  const living = livingIn(s)
+  return voteOut(s, out, { [out]: living[(living.indexOf(out) + 1) % living.length]! })
 }
 interface Day {
   readonly mode?: Mode
@@ -49,13 +46,12 @@ const secondDay = (lines: Talk, day: Day & { readonly next?: PlayerId } = {}) =>
   return resolveNight(s, { kill: day.next ?? D, ...(day.mode !== 'easy' && { guard: SEER }), inspect: s.players[PARTNER]!.alive ? PARTNER : C })
 }
 
-const temper = (i: number, id: PlayerId, wit: number): Personality => ({ ...createPersonalities(`v${i}`, 'normal')[id]!, wit })
+const temper = temperOf('v')
 const rival = (s: GameState, id: PlayerId, wit: number = SMART) => {
   const view = playerView(s, id)
   return rivalOf(view, readFacts(view), temper(0, id, wit))
 }
-const often = (s: GameState, id: PlayerId, wit: number, n = 300): Decision<SpeechIntent>[] => Array.from({ length: n }, (_, i) => decideSpeech(playerView(s, id), temper(i, id, wit), createRng(`v${i}`, 'mood')))
-const share = <T,>(list: readonly T[], test: (one: T) => boolean) => list.filter(test).length / list.length
+const often = (s: GameState, id: PlayerId, wit: number, n = 300): Decision<SpeechIntent>[] => tries('v', s, id, decideSpeech, n, { wit })
 const goesAt = (id: PlayerId) => ({ value }: Decision<SpeechIntent>) => (value.type === 'accuse' || value.type === 'question') && value.target === id
 
 describe('a rival', () => {

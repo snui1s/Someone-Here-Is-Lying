@@ -2,28 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { decideNightTarget, decideSpeech, type Decision } from '../brain/decide.ts'
 import { claimedIn, readFacts, reasonsAgainst, speaksFor, stanceOn } from '../brain/facts.ts'
 import { hunt } from '../brain/hunt.ts'
-import { createPersonalities, SHARP, type Personality } from '../brain/personality.ts'
+import { SHARP } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
-import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveNight, resolveVote, say } from '../engine/game.ts'
+import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, Mode, PlayerId, PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
+import type { GameState, Mode, PlayerId, Role, SpeechIntent, Speech } from '../engine/types.ts'
+import { sharedGames, share, talk, tieVote, temperOf, tries, type Choice } from '../testing.ts'
 
-type Speech = Extract<PublicEvent, { type: 'speech' }>
 const [WOLF, PARTNER, SEER, GUARD, JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
-const rolesFor = (mode: Mode): Role[] =>
-  mode === 'easy' ? ['wolf', 'villager', 'seer', 'villager', 'jester', 'villager', 'villager', 'villager'] : ['wolf', mode === 'hard' ? 'cub' : 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
+const rolesFor = (mode: Mode): readonly Role[] =>
+  mode === 'easy' ? ['wolf', 'villager', 'seer', 'villager', 'jester', 'villager', 'villager', 'villager'] : ROLE_SETS[mode]
 const [SMART, DULL] = [0.75, 0.3]
-const talk = (s: GameState, lines: readonly (readonly [PlayerId, SpeechIntent])[]) => lines.reduce((now, [id, intent]) => say(now, id, 1, intent), s)
 const vote = (s: GameState, out: PlayerId) => {
   const open = endDiscussion(s)
   const votes = open.players.flatMap((p) => (p.alive ? [{ voter: p.id, target: p.id === out ? open.players.find((o) => o.alive && o.id !== out)!.id : out }] : []))
   return resolveVote(votes.reduce((now, { voter, target }) => say(now, voter, 'ballot', { type: 'vote', target, reason: { kind: 'gut' }, from: null }), open), votes)
-}
-const tie = (s: GameState) => {
-  const open = endDiscussion(s)
-  const living = open.players.filter((p) => p.alive).map((p) => p.id)
-  return resolveVote(open, living.map((voter, i) => ({ voter, target: living[(i + 1) % living.length]! })))
 }
 type Night = { kill: PlayerId; guard?: PlayerId; inspect?: PlayerId }
 const night = (s: GameState, n: Night) => {
@@ -36,23 +29,16 @@ const claim = (target: PlayerId, wolf = false, n = 1): SpeechIntent => ({ type: 
 const exposed = ({ mode = 'normal', told = claim(A), first = { kill: E } }: { mode?: Mode; told?: SpeechIntent; first?: Night } = {}) =>
   vote(talk(night(start(mode), mode === 'easy' ? { ...first, kill: C } : first), [[SEER, told]]), mode === 'easy' ? B : D)
 const facts = (s: GameState, id: PlayerId = A) => readFacts(playerView(s, id))
-const temper = (i: number, id: PlayerId, wit: number): Personality => ({ ...createPersonalities(`t${i}`, 'normal')[id]!, wit })
+const temper = temperOf('t')
 const TRIES = 150
 /** Whom a pack goes for, over many tempers. */
 const hunts = (s: GameState, wits: readonly number[]) =>
   Array.from({ length: TRIES }, (_, i) =>
     hunt([WOLF, PARTNER].filter((id) => s.players[id]!.alive && isWolf(s.players[id]!.role)).map((id, at) => ({ view: playerView(s, id), personality: temper(i, id, wits[at] ?? wits[0]!), rng: createRng(`t${i}`, `hunt${id}`) }))),
   )
-const share = (list: readonly boolean[]) => list.filter(Boolean).length / list.length
-const often = <T,>(s: GameState, id: PlayerId, wit: number, decide: (view: ReturnType<typeof playerView>, p: Personality, rng: ReturnType<typeof createRng>) => T, n = TRIES): T[] =>
-  Array.from({ length: n }, (_, i) => decide(playerView(s, id), temper(i, id, wit), createRng(`t${i}`, 'mood')))
+const often = <T,>(s: GameState, id: PlayerId, wit: number, decide: Choice<T>, n = TRIES): T[] => tries('t', s, id, decide, n, { wit })
 const intents = (list: readonly (Decision<SpeechIntent> | null)[]) => list.flatMap((d) => (d ? [d.value] : []))
-const cache = new Map<Difficulty, PlayedGame[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 200 }, (_, i) => playGame(`tactics${i}`, level))
-  cache.set(level, known)
-  return known
-}
+const games = sharedGames(200)
 
 describe('a pack that knows where the bodyguard stands', () => {
   const spares = (s: GameState, wits: readonly number[] = [SMART]) => share(hunts(s, wits).map((h) => h.target !== SEER))
@@ -90,7 +76,7 @@ describe('a pack that knows where the bodyguard stands', () => {
     for (const h of hunts(told, [SMART])) if (h.target === GUARD) expect(h.thought).not.toMatch(/พรุ่งนี้กันซ้ำไม่ได้แล้ว/)
     // Five are left and two of them are wolves, so any death wins.
     const third = night(vote(night(exposed({ told: { type: 'remark' } }), { kill: C, guard: A }), B), { kill: JESTER, guard: GUARD })
-    const late = hunts(tie(talk(third, [[SEER, claim(A, false, 3)]])), [SMART]).filter((h) => h.target !== SEER)
+    const late = hunts(tieVote(talk(third, [[SEER, claim(A, false, 3)]])), [SMART]).filter((h) => h.target !== SEER)
     expect(late.length).toBeGreaterThan(TRIES * 0.6)
     for (const h of late) expect(h.thought).toMatch(/ชนะ/)
   })

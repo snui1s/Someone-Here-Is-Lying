@@ -20,6 +20,8 @@ export interface Personality {
 
 /** From here on someone plays with a plan, and is not taken in by the obvious. */
 export const SHARP = 0.6
+/** Below this, they give things away. */
+export const SLOW = 0.35
 /** Few are this sharp. They also reckon with what others think that they think. */
 export const CUNNING = 0.85
 

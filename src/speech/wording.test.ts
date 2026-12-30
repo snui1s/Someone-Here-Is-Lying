@@ -4,10 +4,10 @@ import { EVENINGS } from './moods.ts'
 import * as say from './phrases.ts'
 import { reactionsOf } from './reactions.ts'
 import { voiceOf } from './voices.ts'
+import { leaves } from '../testing.ts'
 
 /* Faults that made lines hard to follow once, looked for in every phrase there is. */
 
-const leaves = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(leaves) : [])
 const everyone = NAMES.map((_, id) => id)
 const evenings = Object.entries(EVENINGS)
 const EVERYTHING = [...leaves(say), ...leaves(EVENINGS), ...everyone.flatMap((id) => [...leaves(voiceOf(id)), ...leaves(reactionsOf(id))])]

@@ -4,6 +4,7 @@ import { NAMES } from '../engine/game.ts'
 import type { PlayerId, SpeechIntent } from '../engine/types.ts'
 import * as say from './phrases.ts'
 import { spend, type Line } from './recorded.ts'
+import { LEVELS, leaves } from '../testing.ts'
 
 /* Whatever a line claims about the talk is held against the words the table really heard. */
 
@@ -13,12 +14,11 @@ interface Told extends Line {
 }
 const GAMES = Array.from({ length: 60 }, (_, i) => {
   const told: Told[] = []
-  for (const line of spend(`truth-${i}`, (['easy', 'normal', 'hard'] as const)[i % 3]!).lines) if (line.intent.type !== 'react') told.push({ ...line, before: [...told] })
+  for (const line of spend(`truth-${i}`, LEVELS[i % 3]!).lines) if (line.intent.type !== 'react') told.push({ ...line, before: [...told] })
   return told
 })
 const LINES = GAMES.flat()
 
-const leaves = (value: unknown): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(leaves) : [])
 const names = ({ text }: Line, id: PlayerId) => text.includes(NAMES[id]!)
 const today = ({ before, context }: Told) => before.filter((line) => line.context.day === context.day)
 const by = (lines: readonly Told[], id: PlayerId) => lines.filter((line) => line.context.speaker === id)

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { playGame } from '../sim/play.ts'
 import { feelingOf, strongest, tiesOf } from './ties.ts'
 import { crossings, hidesFace, hidesName, layThreads, runsBeside, seatOf, type Thread } from './threads.ts'
+import { goneIn } from '../testing.ts'
 
 /** The web as it stands after each day's talk in some real games. */
 const webs = Array.from({ length: 12 }, (_, i) => playGame(`web${i}`, i % 2 ? 'hard' : 'normal')).flatMap(({ state }) =>
   state.events.flatMap((event, at) => {
     if (event.type !== 'vote' && event.type !== 'dawn') return []
     const past = state.events.slice(0, at)
-    const gone = new Set(past.flatMap((e) => (e.type === 'dawn' && e.died !== null ? [e.died] : e.type === 'vote' && e.eliminated !== null ? [e.eliminated] : e.type === 'drag' ? [e.victim] : [])))
+    const gone = goneIn(past)
     const living = state.players.map((p) => p.id).filter((id) => !gone.has(id))
     const threads = strongest(tiesOf(past), living).map((tie): Thread => ({ from: tie.from, to: tie.to, strength: feelingOf(tie)!.strength }))
     return [{ seats: state.players.map(({ id }) => seatOf(id, state.players.length)), friends: state.friends, threads }]

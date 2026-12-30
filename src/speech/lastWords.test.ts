@@ -4,9 +4,9 @@ import { createRng } from '../engine/rng.ts'
 import type { PlayerId, PublicEvent, PublicGame, Reason, SpeechIntent } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { FAREWELLS, lastWordsOf, type LastWords } from './lastWords.ts'
+import { says } from '../testing.ts'
 
 const GUT: Reason = { kind: 'gut' }
-const says = (speaker: PlayerId, intent: SpeechIntent, day = 1): PublicEvent => ({ type: 'speech', day, round: 1, speaker, intent })
 const dawn = (died: PlayerId | null, day = 1): PublicEvent => ({ type: 'dawn', day, died })
 const verdict = (eliminated: PlayerId | null, wolf: boolean | null, day = 1): PublicEvent => ({ type: 'vote', day, votes: [], eliminated, wolf })
 

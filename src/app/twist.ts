@@ -1,7 +1,5 @@
 import { heldRoles, UNIQUE_ROLES } from '../brain/facts.ts'
-import type { PlayerId, PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
-
-type Speech = Extract<PublicEvent, { type: 'speech' }>
+import type { PlayerId, PublicEvent, Reason, Speech, SpeechIntent } from '../engine/types.ts'
 
 /** Why a line makes everyone look up: a claim worth staking the day on, a slip, a trap closing, something about someone nobody had noticed, several things joined into one story, or a vote that turns the count. */
 export type Twist = 'story' | 'claim' | 'clash' | 'slip' | 'trap' | 'spot' | 'swing'

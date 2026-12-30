@@ -1,21 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { createGameWithRoles, publicGame } from '../engine/game.ts'
+import { createGameWithRoles, publicGame, ROLE_SETS } from '../engine/game.ts'
 import type { PublicEvent, PublicGame, Role } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { allAssignments, isPossible, openingsOf, rank, solve } from './solver.ts'
+import { gamesOf, goneIn, dawn } from '../testing.ts'
 
-const FULL: Role[] = ['wolf', 'seer', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
-const PACK: Role[] = ['wolf', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
 
 /** A finished public game with the given log. `gone` lists everyone who left. */
 function finished(events: PublicEvent[], mode: PublicGame['mode']): PublicGame {
-  const base = publicGame(createGameWithRoles(mode, mode === 'easy' ? FULL : PACK))
-  const gone = events.flatMap((e) => (e.type === 'dawn' ? [e.died] : e.type === 'vote' ? [e.eliminated] : e.type === 'drag' ? [e.victim] : []))
-  return { ...base, players: base.players.map((p) => ({ ...p, alive: !gone.includes(p.id) })), events: [...events, { type: 'gameOver', day: 9 }] }
+  const base = publicGame(createGameWithRoles(mode, ROLE_SETS[mode]))
+  const gone = goneIn(events)
+  return { ...base, players: base.players.map((p) => ({ ...p, alive: !gone.has(p.id) })), events: [...events, { type: 'gameOver', day: 9 }] }
 }
 const possible = (game: PublicGame) => allAssignments(game.mode).filter((a) => isPossible(game, a))
 const vote = (day: number, eliminated: number | null, wolf = false): PublicEvent => ({ type: 'vote', day, votes: [], eliminated, wolf: eliminated === null ? null : wolf })
-const dawn = (day: number, died: number | null): PublicEvent => ({ type: 'dawn', day, died })
 const drag = (day: number, by: number, victim: number): PublicEvent => ({ type: 'drag', day, by, victim })
 const holders = (all: readonly (readonly Role[])[], role: Role) => new Set(all.map((a) => a.indexOf(role)))
 
@@ -73,8 +71,7 @@ describe('hard facts', () => {
   })
 
   it.each(['easy', 'normal', 'hard'] as const)('never rules out the truth in real %s games', (difficulty) => {
-    for (let i = 0; i < 100; i++) {
-      const { state } = playGame(`h${i}`, difficulty)
+    for (const { state } of gamesOf('h', 100)(difficulty)) {
       expect(isPossible(publicGame(state), state.players.map((p) => p.role))).toBe(true)
     }
   })
@@ -101,14 +98,13 @@ describe('solve', () => {
   it('finds the exact truth far more often than chance, on games it never trained on', () => {
     // Fails if the characters change and scripts/fit-solver.ts was not run again.
     let right = 0
-    for (let i = 0; i < 200; i++) {
-      const { state } = playGame(`held-out-${i}`, 'normal')
+    for (const { state } of gamesOf('held-out-', 200)('normal')) {
       if (solve(publicGame(state)).best.every((r, id) => r === state.players[id]!.role)) right++
     }
     expect(right).toBeGreaterThan(30)
   })
 
   it('refuses an unfinished game', () => {
-    expect(() => solve(publicGame(createGameWithRoles('easy', FULL)))).toThrow()
+    expect(() => solve(publicGame(createGameWithRoles('easy', ROLE_SETS.easy)))).toThrow()
   })
 })
