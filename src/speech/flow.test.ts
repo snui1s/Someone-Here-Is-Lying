@@ -575,9 +575,11 @@ describe('an answer without an answer', () => {
   })
 })
 
+/** A third of them on each level. */
+const mixed = Array.from({ length: 150 }, (_, i) => playGame(`flow${i}`, LEVELS[i % 3]!))
+
 describe('within one line', () => {
-  const games = Array.from({ length: 150 }, (_, i) => playGame(`flow${i}`, LEVELS[i % 3]!))
-  const texts = games.flatMap((g) => g.lines.map((l) => l.text))
+  const texts = mixed.flatMap((g) => g.lines.map((l) => l.text))
 
   it('never says the same thing twice', () => {
     for (const text of texts) {
@@ -600,8 +602,7 @@ describe('within one line', () => {
 
 describe('across a whole game', () => {
   /** The talk without the words thrown in, which nobody takes up. */
-  const games = Array.from({ length: 150 }, (_, i) => {
-    const { state, lines } = playGame(`flow${i}`, LEVELS[i % 3]!)
+  const games = mixed.map(({ state, lines }) => {
     const all = state.events.filter((e): e is Speech => e.type === 'speech')
     const kept = all.map(({ intent }) => intent.type !== 'react')
     return { said: all.filter((_, at) => kept[at]), lines: lines.filter((_, at) => kept[at]) }

@@ -3,21 +3,24 @@ import { createPersonalities, type Personality } from './brain/personality.ts'
 import { createGameWithRoles, endDiscussion, endIntro, playerView, publicGame, resolveVote, ROLE_SETS, say } from './engine/game.ts'
 import { createRng, type Rng } from './engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, PlayerView, PublicEvent, Reason, Round, Speech, SpeechIntent } from './engine/types.ts'
-import { playGame, type PlayedGame } from './sim/play.ts'
+import type { PlayedGame } from './sim/play.ts'
+import { storedGames } from './storedGames.ts'
 
 /* What the tests have in common. The game itself uses none of it. */
 
 export const LEVELS = ['easy', 'normal', 'hard'] as const
 
-/** So many whole games per level, played only once however often a test asks for them. */
-export function gamesOf(name: string, length: number): (level: Difficulty) => PlayedGame[] {
+/** So many whole games per level, unpacked only once however often a test asks for them. */
+export function gamesOf(name: string, length: number, from = 0): (level: Difficulty) => PlayedGame[] {
   const cache = new Map<Difficulty, PlayedGame[]>()
   return (level) => {
-    const known = cache.get(level) ?? Array.from({ length }, (_, i) => playGame(`${name}${i}`, level))
+    const known = cache.get(level) ?? storedGames(name, level, length, from)
     cache.set(level, known)
     return known
   }
 }
+/** Games that many test files look at, each for something else, so that they need not be played for every one of them. */
+export const sharedGames = (length: number) => gamesOf('shared', length)
 export const speechesOf = ({ state }: PlayedGame): Speech[] => state.events.filter((e): e is Speech => e.type === 'speech')
 /** The same, apart from a gasp or a joke here and there: nobody takes those up. */
 export const talkOf = (game: PlayedGame): Speech[] => speechesOf(game).filter((e) => e.intent.type !== 'react')

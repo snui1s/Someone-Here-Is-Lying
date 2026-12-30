@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, resolveNight, resolveVote, say } from '../engine/game.ts'
 import type { Difficulty, Role, Speech } from '../engine/types.ts'
-import { LEVELS, gamesOf, talkOf, average } from '../testing.ts'
+import { sharedGames, LEVELS, talkOf, average } from '../testing.ts'
 
-const games = gamesOf('a', 400)
+const games = sharedGames(400)
 
 describe('voting out loud', () => {
   it('everyone declares one vote with a reason, and the count follows the last word of each', () => {

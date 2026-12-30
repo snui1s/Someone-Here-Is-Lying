@@ -4,9 +4,9 @@ import { attackedBy, claimedIn, holdersOf, readFacts, speaksFor, struckBy, unans
 import { topicsOf, weighedIn } from '../brain/topic.ts'
 import { endDiscussion, NAMES, publicGame, resolveNight, resolveVote, say } from '../engine/game.ts'
 import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
-import { LEVELS, gamesOf, speechesOf, factsBefore, share, talk, met, tries, type Choice } from '../testing.ts'
+import { sharedGames, LEVELS, speechesOf, factsBefore, share, talk, met, tries, type Choice } from '../testing.ts'
 
-const games = gamesOf('claims', 300)
+const games = sharedGames(300)
 
 const [WOLF, , SEER, GUARD, FAKE, A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const morning = () => resolveNight(met(), { kill: VICTIM, guard: GUARD, inspect: WOLF })

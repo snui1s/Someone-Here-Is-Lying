@@ -7,8 +7,7 @@ import { suspicionOf } from '../brain/suspicion.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
-import { playGame } from './play.ts'
-import { gamesOf, speechesOf, share, tell, temperOf, tries } from '../testing.ts'
+import { sharedGames, gamesOf, speechesOf, share, tell, temperOf, tries } from '../testing.ts'
 
 const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, , , JESTER, A, B, C, , E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
@@ -18,7 +17,7 @@ const temper = temperOf('l')
 const lines = (s: GameState, id: PlayerId, wit: number, n = 400) => tries('l', s, id, decideSpeech, n, { wit }).map((d) => d.value)
 const facts = (s: GameState) => readFacts(playerView(s, B))
 
-const games = gamesOf('lure', 300)
+const games = sharedGames(300)
 const isBite = (setter: PlayerId) => (i: SpeechIntent) =>
   (i.type === 'deny' && (i.accuser === null || i.stung === true)) || (i.type === 'accuse' && i.target === setter && i.reason.kind === 'withheld')
 
@@ -216,7 +215,7 @@ describe('traps in real games', () => {
 
   it('go wrong often enough to prove nothing, and catch wolves often enough to matter', () => {
     // A rate over few cases swings a lot, so this looks at more games than the rest.
-    const more = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 300 }, (_, i) => playGame(`lure${200 + i}`, level)))
+    const more = (['normal', 'hard'] as const).flatMap(gamesOf('lure', 300, 200))
     const hits = [...games('normal'), ...games('hard'), ...more].flatMap((g) =>
       speechesOf(g).flatMap((e) => (e.intent.type === 'spring' && !isWolf(g.state.players[e.speaker]!.role) ? [isWolf(g.state.players[e.intent.target]!.role)] : [])))
     const rate = hits.filter(Boolean).length / hits.length

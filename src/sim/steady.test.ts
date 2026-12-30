@@ -3,10 +3,10 @@ import { decideArgument, decideBallot, decideSpeech } from '../brain/decide.ts'
 import { isMild, strikes } from '../brain/facts.ts'
 import { createGameWithRoles, endDiscussion, endIntro, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, GameState, PlayerId } from '../engine/types.ts'
-import { gamesOf, talkOf, share, talk, tries, accuse } from '../testing.ts'
+import { sharedGames, talkOf, share, talk, tries, accuse } from '../testing.ts'
 
 const LEVELS = ['normal', 'hard'] as const
-const games = gamesOf('steady', 150)
+const games = sharedGames(150)
 /** Every line, with what was said before it that day. */
 const lines = (level: Difficulty) =>
   games(level).flatMap((g) => {

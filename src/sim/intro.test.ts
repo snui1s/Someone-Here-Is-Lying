@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { createGameWithRoles, endIntro, NAMES, resolveNight, say } from '../engine/game.ts'
 import type { Role, Speech } from '../engine/types.ts'
 import type { PlayedGame } from './play.ts'
-import { LEVELS, gamesOf } from '../testing.ts'
+import { sharedGames, LEVELS } from '../testing.ts'
 
-const games = gamesOf('i', 400)
+const games = sharedGames(400)
 const opening = (g: PlayedGame) => g.state.events.slice(0, g.state.events.findIndex((e) => e.type === 'dawn')) as Speech[]
 
 describe('the morning before the first night', () => {

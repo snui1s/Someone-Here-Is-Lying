@@ -3,9 +3,9 @@ import { attackedBy, heldRoles, readFacts, stanceOn, UNIQUE_ROLES } from '../bra
 import { publicGame } from '../engine/game.ts'
 import type { ClaimedRole, Difficulty, Speech } from '../engine/types.ts'
 import type { PlayedGame } from './play.ts'
-import { LEVELS, gamesOf, share } from '../testing.ts'
+import { sharedGames, LEVELS, share } from '../testing.ts'
 
-const games = gamesOf('rival', 300)
+const games = sharedGames(300)
 
 interface Clash {
   readonly game: PlayedGame

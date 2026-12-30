@@ -7,9 +7,9 @@ import { createGame, createGameWithRoles, endDiscussion, endIntro, playerView, p
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, FriendPair, GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
 import type { PlayedGame } from './play.ts'
-import { LEVELS, gamesOf, speechesOf, share, talk } from '../testing.ts'
+import { sharedGames, LEVELS, speechesOf, share, talk } from '../testing.ts'
 
-const games = gamesOf('friends', 300)
+const games = sharedGames(300)
 
 describe('who is friends with whom', () => {
   it.each([['easy', 2], ['normal', 3], ['hard', 3]] as const)('draws %s games %i separate pairs', (level, pairs) => {

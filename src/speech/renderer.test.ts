@@ -6,7 +6,7 @@ import type { PublicEvent, Reason, SpeechIntent } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { EVENINGS } from './moods.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
-import { LEVELS } from '../testing.ts'
+import { gamesOf, LEVELS } from '../testing.ts'
 
 const says = (speaker: number, intent: SpeechIntent, day = 2): Heard => ({ speaker, intent, day })
 
@@ -105,7 +105,7 @@ describe('wording', () => {
   })
 
   it('has clean spacing and no stacked particles', () => {
-    for (let i = 0; i < 60; i++) for (const { text } of playGame(`w${i}`, 'normal').lines) {
+    for (const { lines } of gamesOf('w', 60)('normal')) for (const { text } of lines) {
       expect(text).toBe(text.trim())
       expect(text).not.toMatch(/ {2}|undefined|(นะ|น้า|อะ|จ้ะ|จ๊ะ|ครับ|ค่ะ|คะ) ?(นะ|น้า|อะ|จ้ะ|ค่ะ)( |$)|แล้วแล้ว/)
     }
@@ -113,16 +113,15 @@ describe('wording', () => {
 })
 
 it('never runs out of lines or repeats one', () => {
-  for (const difficulty of ['easy', 'normal', 'hard'] as const) for (let i = 0; i < 300; i++) {
-    const lines = playGame(`r${i}`, difficulty).lines.map((l) => l.text)
+  for (const game of LEVELS.flatMap(gamesOf('r', 300))) {
+    const lines = game.lines.map((l) => l.text)
     expect(new Set(lines).size).toBe(lines.length)
   }
 })
 
 it('credits agreement only to someone who really accused that player that day', () => {
   let seen = 0
-  for (let i = 0; i < 200; i++) {
-    const { state, lines } = playGame(`c${i}`, 'normal')
+  for (const { state, lines } of gamesOf('c', 200)('normal')) {
     const speeches = state.events.filter((e): e is Extract<PublicEvent, { type: 'speech' }> => e.type === 'speech')
     lines.forEach(({ text }, index) => {
       const by = new RegExp(`(?:(?<!ไม่)เห็นด้วยกับ|คิดเหมือน|อย่างที่|เหตุผลเดียวกับ)(?:พี่)?(${NAMES.join('|')})`).exec(text)?.[1]
@@ -191,7 +190,7 @@ describe('a question is not an accusation', () => {
 })
 
 it('ends a question the way a question ends', () => {
-  for (let i = 0; i < 300; i++) for (const { text } of playGame(`q${i}`, 'normal').lines) {
+  for (const { lines } of gamesOf('q', 300)('normal')) for (const { text } of lines) {
     expect(text).not.toMatch(/(ไหม|ล่ะ|เหรอ|ทำไม|ตรงไหน) ?(นะ|น้า|จ้ะ|ค่ะ|นะครับ|นะคะ|นะจ๊ะ|นะทุกคน)$/)
   }
 })
@@ -206,7 +205,7 @@ it('never breaks a name apart when it swaps in a pronoun', () => {
 it('talks about just starting only at the start of the first day', () => {
   const late = [says(1, { type: 'remark' }), says(2, { type: 'remark' })]
   for (const line of many({ type: 'remark' }, 0, late)) expect(line).not.toMatch(/เพิ่งเริ่ม/)
-  for (let i = 0; i < 100; i++) for (const { text, day } of playGame(`early${i}`, 'normal').lines) if (day > 1) expect(text).not.toMatch(/เพิ่งเริ่ม|ถามเร็วไป/)
+  for (const { lines } of gamesOf('early', 100)('normal')) for (const { text, day } of lines) if (day > 1) expect(text).not.toMatch(/เพิ่งเริ่ม|ถามเร็วไป/)
 })
 
 describe('sounding like people talking', () => {
@@ -317,8 +316,7 @@ describe('stress in the voice', () => {
 
   it('mentions a dead claimant or the last chance only when it is true', () => {
     let seen = 0
-    for (let i = 0; i < 300; i++) {
-      const { state, lines } = playGame(`clock${i}`, 'normal')
+    for (const { state, lines } of gamesOf('clock', 300)('normal')) {
       let line = 0
       let living = 10
       let wolves = 2

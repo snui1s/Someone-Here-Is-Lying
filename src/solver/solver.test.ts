@@ -3,7 +3,7 @@ import { createGameWithRoles, publicGame, ROLE_SETS } from '../engine/game.ts'
 import type { PublicEvent, PublicGame, Role } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { allAssignments, isPossible, openingsOf, rank, solve } from './solver.ts'
-import { goneIn, dawn } from '../testing.ts'
+import { gamesOf, goneIn, dawn } from '../testing.ts'
 
 
 /** A finished public game with the given log. `gone` lists everyone who left. */
@@ -71,8 +71,7 @@ describe('hard facts', () => {
   })
 
   it.each(['easy', 'normal', 'hard'] as const)('never rules out the truth in real %s games', (difficulty) => {
-    for (let i = 0; i < 100; i++) {
-      const { state } = playGame(`h${i}`, difficulty)
+    for (const { state } of gamesOf('h', 100)(difficulty)) {
       expect(isPossible(publicGame(state), state.players.map((p) => p.role))).toBe(true)
     }
   })
@@ -99,8 +98,7 @@ describe('solve', () => {
   it('finds the exact truth far more often than chance, on games it never trained on', () => {
     // Fails if the characters change and scripts/fit-solver.ts was not run again.
     let right = 0
-    for (let i = 0; i < 200; i++) {
-      const { state } = playGame(`held-out-${i}`, 'normal')
+    for (const { state } of gamesOf('held-out-', 200)('normal')) {
       if (solve(publicGame(state)).best.every((r, id) => r === state.players[id]!.role)) right++
     }
     expect(right).toBeGreaterThan(30)

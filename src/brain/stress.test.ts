@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicEvent, PublicGame, SpeechIntent } from '../engine/types.ts'
 import { NAMES } from '../engine/game.ts'
-import { playGame } from '../sim/play.ts'
 import type { Personality } from './personality.ts'
 import { stressOf } from './stress.ts'
-import { accuse, says, dawn } from '../testing.ts'
+import { gamesOf, accuse, says, dawn } from '../testing.ts'
 
 const calm: Personality = { boldness: 0.5, paranoia: 0.5, talkative: 0.5, deceit: 0.5, wit: 0.5, temper: 1, quirk: 0.5 }
 const game = (events: PublicEvent[]): PublicGame => {
@@ -106,7 +105,7 @@ describe('stress in real games', () => {
   const speeches = (from: number) => {
     const known = played.get(from)
     if (known) return known
-    const found = Array.from({ length: 100 }, (_, i) => playGame(`stress${from + i}`, 'normal').thoughts.filter((t) => t.kind === 'speech')).flat()
+    const found = gamesOf('stress', 100, from)('normal').flatMap((g) => g.thoughts.filter((t) => t.kind === 'speech'))
     played.set(from, found)
     return found
   }
@@ -131,9 +130,9 @@ describe('stress in real games', () => {
   it('goes down within a day as well as up', () => {
     let up = 0
     let down = 0
-    for (let i = 0; i < 100; i++) {
+    for (const { thoughts } of gamesOf('calm', 100)('normal')) {
       const last = new Map<string, number>()
-      for (const { kind, day, player, stress: now } of playGame(`calm${i}`, 'normal').thoughts) {
+      for (const { kind, day, player, stress: now } of thoughts) {
         if (kind !== 'speech' && kind !== 'vote') continue
         const before = last.get(`${day}:${player}`)
         if (before !== undefined && now > before + 0.02) up++

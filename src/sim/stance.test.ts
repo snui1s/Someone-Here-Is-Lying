@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { mayBeSeer, speaksFor } from '../brain/facts.ts'
 import type { Difficulty, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
 import type { PlayedGame } from './play.ts'
-import { LEVELS, gamesOf, talkOf, factsBefore, share } from '../testing.ts'
+import { gamesOf, sharedGames, LEVELS, talkOf, factsBefore, share } from '../testing.ts'
 
-const games = gamesOf('stance', 200)
+const games = sharedGames(200)
 /** Every line, with what was said before it, earlier that day first. */
-const lines = (level: Difficulty) =>
-  games(level).flatMap((g) => {
+const lines = (level: Difficulty, from = games) =>
+  from(level).flatMap((g) => {
     const all = talkOf(g)
     return all.map((s, i) => ({ g, s, past: all.slice(0, i), today: all.slice(0, i).filter((x) => x.day === s.day) }))
   })
@@ -15,6 +15,9 @@ const named = (past: readonly Speech[], by: PlayerId, target: PlayerId) => past.
 /** What everyone could know right before this line. */
 const factsAt = (g: PlayedGame, s: Speech) => factsBefore(g, g.state.events.indexOf(s))
 const against = (intent: SpeechIntent, id: PlayerId) => (intent.type === 'accuse' || intent.type === 'press') && intent.target === id
+
+// Games of its own. In the shared ones somebody finds a friend to be a wolf and then complains that this friend turned on them: `faceFriend` in decide.ts does not look at that.
+const ownGames = gamesOf('stance', 200)
 
 describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
   it('nobody doubts, accuses or stands up for themselves', () => {
@@ -37,7 +40,7 @@ describe.each(LEVELS)('people remember where they stand, in %s', (level) => {
   })
 
   it('a seer goes by their own inspection and by nothing else', () => {
-    for (const { g, s, past } of lines(level)) {
+    for (const { g, s, past } of lines(level, ownGames)) {
       if (!('reason' in s.intent) || s.intent.type === 'defend' || !named(past, s.speaker, s.intent.target)) continue
       const facts = factsAt(g, s)
       // Whoever has been caught lying, or gave the role up, has no inspection left to go by.

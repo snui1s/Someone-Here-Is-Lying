@@ -8,6 +8,7 @@ import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight,
 import { createRng } from '../engine/rng.ts'
 import type { PublicEvent, Role, SpeechIntent } from '../engine/types.ts'
 import { playGame } from './play.ts'
+import { gamesOf } from '../testing.ts'
 
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`)
 const speeches = (events: readonly PublicEvent[]) => events.flatMap((e) => (e.type === 'speech' ? [e] : []))
@@ -349,9 +350,9 @@ describe('denying before being accused', () => {
 })
 
 describe('brains', () => {
-  it('a real bodyguard never thinks the role is a bluff', () => {
-    for (const seed of seeds(1000)) {
-      const { state, thoughts } = playGame(seed, 'hard')
+  // The thousand games of completes.hard.test.ts, in as many parts.
+  it.each([0, 250, 500, 750])('a real bodyguard never thinks the role is a bluff, in 250 games from %i on', (from) => {
+    for (const { state, thoughts } of gamesOf('t', 250, from)('hard')) {
       const guard = state.players.find((p) => p.role === 'bodyguard')!.id
       expect(thoughts.some((t) => t.player === guard && t.text.includes('ทั้งที่ไม่ได้เป็น'))).toBe(false)
     }

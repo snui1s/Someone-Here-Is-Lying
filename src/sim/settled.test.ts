@@ -6,9 +6,9 @@ import { suspicionOf } from '../brain/suspicion.ts'
 import { topicsOf } from '../brain/topic.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveDrag, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, GameState, PlayerId, Role, SpeechIntent, Speech } from '../engine/types.ts'
-import { LEVELS, gamesOf, met, share, talk, tries, type Choice } from '../testing.ts'
+import { sharedGames, LEVELS, met, share, talk, tries, type Choice } from '../testing.ts'
 
-const games = gamesOf('settled', 300)
+const games = sharedGames(300)
 
 const [WOLF, FRIEND, SEER, GUARD, JESTER, DOUBTER, ALLY, OTHER, QUIET, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const ROLES = ROLE_SETS.normal

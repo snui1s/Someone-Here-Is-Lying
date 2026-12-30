@@ -3,10 +3,23 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Role } from '../engine/types.ts'
 import { openCase } from './session.ts'
-import { curate } from '../sim/curate.ts'
+import { curate, type Curated } from '../sim/curate.ts'
 import { App } from './App.tsx'
 import { doubtsOf } from './doubt.ts'
 import { ROLE_LABEL } from './labels.ts'
+
+/** Finding a game takes many tries and always ends at the same one, so each is looked for only once. */
+vi.mock('../sim/curate.ts', async (original) => {
+  const real = await original<typeof import('../sim/curate.ts')>()
+  const known = new Map<string, Curated>()
+  const curate: typeof real.curate = (seed, difficulty, maxAttempts = real.MAX_ATTEMPTS) => {
+    const key = JSON.stringify([seed, difficulty, maxAttempts])
+    const found = known.get(key) ?? real.curate(seed, difficulty, maxAttempts)
+    known.set(key, found)
+    return found
+  }
+  return { ...real, curate }
+})
 
 const SEED = 'ui-test'
 const consoleMethods = ['log', 'info', 'warn', 'error', 'debug'] as const

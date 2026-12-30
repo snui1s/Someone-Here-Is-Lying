@@ -7,9 +7,9 @@ import { createRng } from '../engine/rng.ts'
 import type { GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
 import { traitsOf, TRAITS } from '../speech/whispers.ts'
 import type { PlayedGame } from './play.ts'
-import { LEVELS, gamesOf, share, talk, met, tieVote } from '../testing.ts'
+import { sharedGames, LEVELS, share, talk, met, tieVote } from '../testing.ts'
 
-const games = gamesOf('hunt', 300)
+const games = sharedGames(300)
 
 const [WOLF, PACKMATE, SEER, GUARD, , A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 /** The second night, after a day with these lines and a tied vote. */

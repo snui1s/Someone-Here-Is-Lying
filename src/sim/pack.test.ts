@@ -7,8 +7,7 @@ import { suspicionOf } from '../brain/suspicion.ts'
 import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { GameState, PlayerId, PublicEvent, Speech } from '../engine/types.ts'
-import { playGame } from './play.ts'
-import { share, tell, tieVote } from '../testing.ts'
+import { gamesOf, share, tell, tieVote } from '../testing.ts'
 
 /** Every line a wolf said while the other one was still in, with what everyone knew at that moment. */
 interface Moment {
@@ -20,7 +19,7 @@ interface Moment {
   readonly before: readonly PublicEvent[]
 }
 const moments: readonly Moment[] = (['normal', 'hard'] as const).flatMap((level) =>
-  Array.from({ length: 300 }, (_, i) => playGame(`pack${i}`, level).state).flatMap((state) => {
+  gamesOf('pack', 300)(level).flatMap(({ state }) => {
     const pack = state.players.filter((p) => isWolf(p.role)).map((p) => p.id)
     const gone = new Set<PlayerId | null>()
     return state.events.flatMap((e, at): Moment[] => {

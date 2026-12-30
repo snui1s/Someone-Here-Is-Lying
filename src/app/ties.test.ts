@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PublicEvent } from '../engine/types.ts'
 import { playGame } from '../sim/play.ts'
 import { feelingOf, strongest, tiesOf, type Tie } from './ties.ts'
-import { accuse, defend, says } from '../testing.ts'
+import { gamesOf, accuse, defend, says } from '../testing.ts'
 
 const between = (ties: readonly Tie[], from: number, to: number) => ties.find((t) => t.from === from && t.to === to)
 const suspect = (target: number) => accuse(target, { kind: 'quiet' })
@@ -46,8 +46,7 @@ describe('the web of doubt and trust', () => {
   })
 
   it('shows each living player’s strongest feelings only, and never a tie to someone who has left', () => {
-    for (let i = 0; i < 20; i++) {
-      const { state } = playGame(`ties${i}`, 'normal')
+    for (const { state } of gamesOf('ties', 20)('normal')) {
       const living = state.players.filter((p) => p.alive).map((p) => p.id)
       const shown = strongest(tiesOf(state.events), living)
       for (const { from, to } of shown) expect(living.includes(from) && living.includes(to)).toBe(true)

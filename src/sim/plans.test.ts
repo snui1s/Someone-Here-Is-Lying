@@ -7,9 +7,8 @@ import { doubtersOfPush, frameLaid, frameOf, isTooHandy, pushOn, wordOn, wordSin
 import { suspicionOf } from '../brain/suspicion.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
-import type { Difficulty, GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
-import { playGame } from './play.ts'
-import { gamesOf, speechesOf, share, tell, temperOf, tries, accuse, voteFor } from '../testing.ts'
+import type { GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
+import { sharedGames, gamesOf, speechesOf, share, tell, temperOf, tries, accuse, voteFor } from '../testing.ts'
 
 const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, SEER, GUARD, JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
@@ -31,7 +30,7 @@ const hunts = (s: GameState, wits: readonly [number, number], n = 150) =>
   Array.from({ length: n }, (_, i) =>
     hunt([WOLF, PARTNER].map((id, at) => ({ view: playerView(s, id), personality: temper(i, id, wits[at]!), rng: createRng(`o${i}`, `hunt${id}`) }))))
 
-const games = gamesOf('plan', 260)
+const games = sharedGames(260)
 
 /** C went after B on day 1, D was voted out, and the pack came for C. B is no wolf. */
 const evening = () => counted(declared(tell(morning(), [C, suspect(B)]), D, A))
@@ -208,7 +207,7 @@ describe('plans over two days in real games', () => {
   const NEW = ['left_word', 'outlived_word', 'quick_to_blame']
 
   it('do not exist on easy', () => {
-    for (const g of gamesOf('plan', 120)('easy')) {
+    for (const g of games('easy').slice(0, 120)) {
       expect(speechesOf(g).some((e) => e.intent.type === 'bequeath' || ('reason' in e.intent && NEW.includes(e.intent.reason.kind)))).toBe(false)
       expect(g.thoughts.some((t) => t.kind === 'kill' && t.ploy)).toBe(false)
     }
@@ -263,7 +262,7 @@ describe('plans over two days in real games', () => {
   it('are no wolf detector: a wolf is only somewhat likelier to be the first to blame someone for a death', () => {
     const first = { wolf: [0, 0], other: [0, 0] }
     // It happens in one game out of three, so it takes many of them to tell.
-    const more = (level: Difficulty) => Array.from({ length: 200 }, (_, i) => playGame(`blame${i}`, level))
+    const more = gamesOf('blame', 200)
     for (const level of PLAY) for (const g of [...games(level), ...more(level)]) {
       const facts = readFacts(publicGame(g.state))
       for (const { day } of facts.victims) {

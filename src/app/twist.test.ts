@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PublicEvent, SpeechIntent } from '../engine/types.ts'
-import { playGame } from '../sim/play.ts'
 import { twistsOf } from './twist.ts'
-import { says } from '../testing.ts'
+import { gamesOf, says } from '../testing.ts'
 
 const [A, B, C, D, E] = [0, 1, 2, 3, 4] as const
 const switched = { kind: 'switched', day: 1, from: C, to: D } as const
@@ -48,7 +47,7 @@ describe('what makes everyone look up', () => {
 })
 
 describe('in whole games', () => {
-  const games = Array.from({ length: 40 }, (_, i) => playGame(`twist${i}`, 'normal').state.events)
+  const games = gamesOf('twist', 40)('normal').map((g) => g.state.events)
 
   it('never waits for what comes later, or it would give it away', () => {
     for (const events of games.slice(0, 8)) {

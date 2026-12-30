@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { isWolf } from '../engine/game.ts'
-import { playGame } from '../sim/play.ts'
 import { duelsOf } from './duel.ts'
+import { gamesOf } from '../testing.ts'
 
-const all = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 150 }, (_, i) => playGame(`duel${i}`, level))).map((game) => ({ game, duels: duelsOf(game) }))
+const all = (['normal', 'hard'] as const).flatMap(gamesOf('duel', 150)).map((game) => ({ game, duels: duelsOf(game) }))
 const found = all.flatMap(({ game, duels }) => duels.map((duel) => ({ game, duel })))
 const roleOf = (game: (typeof all)[number]['game'], id: number) => game.state.players[id]!.role
 
 describe('the war of wits, told afterwards', () => {
   it('has something of every kind to tell, and nothing on easy', () => {
     expect(new Set(found.map(({ duel }) => duel.kind))).toEqual(new Set(['withheld', 'floated', 'saved', 'cops']))
-    for (let i = 0; i < 60; i++) expect(duelsOf(playGame(`duel${i}`, 'easy'))).toEqual([])
+    for (const game of gamesOf('duel', 60)('easy')) expect(duelsOf(game)).toEqual([])
   })
 
   it('starts with whoever laid the trap, and says so when something came later', () => {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { isWolf } from '../engine/game.ts'
 import type { PlayerId } from '../engine/types.ts'
-import { playGame } from '../sim/play.ts'
 import { duelsOf } from './duel.ts'
 import { plansOf } from './plan.ts'
+import { gamesOf } from '../testing.ts'
 
-const found = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 200 }, (_, i) => playGame(`tale${i}`, level))).flatMap((game) => plansOf(game).map((plan) => ({ game, plan })))
+const found = (['normal', 'hard'] as const).flatMap(gamesOf('tale', 200)).flatMap((game) => plansOf(game).map((plan) => ({ game, plan })))
 const of = (kind: string) => found.filter(({ plan }) => plan.kind === kind)
 type Game = (typeof found)[number]['game']
 const outOn = ({ state }: Game, day: number) => state.events.flatMap((e) => (e.type === 'vote' && e.day === day ? [e.eliminated] : []))[0]
@@ -16,7 +16,7 @@ describe('plans over two days, told afterwards', () => {
   it('has some of both to tell, and none on easy', () => {
     expect(of('framed').length).toBeGreaterThan(20)
     expect(of('word').length).toBeGreaterThan(30)
-    for (let i = 0; i < 40; i++) expect(plansOf(playGame(`tale${i}`, 'easy'))).toEqual([])
+    for (const game of gamesOf('tale', 40)('easy')) expect(plansOf(game)).toEqual([])
   })
 
   it('shows every line with the thought behind it, on the day it was said', () => {

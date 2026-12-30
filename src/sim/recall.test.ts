@@ -4,9 +4,9 @@ import { heldRoles, quarrelWithout, readFacts, reasonsAgainst, speaksFor, strike
 import { isNews } from '../brain/thread.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveNight, say, ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
-import { LEVELS, gamesOf, talkOf, goneIn, talk, tries, question, type Choice } from '../testing.ts'
+import { sharedGames, LEVELS, talkOf, goneIn, talk, tries, question, type Choice } from '../testing.ts'
 
-const games = gamesOf('recall', 150)
+const games = sharedGames(150)
 /** Every line of every game, with what was said before it and who was left. */
 const lines = (level: Difficulty) =>
   games(level).flatMap((g) => {

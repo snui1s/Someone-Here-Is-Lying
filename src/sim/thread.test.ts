@@ -7,9 +7,9 @@ import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveN
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, FriendPair, GameState, PlayerId, Round, SpeechIntent, Speech } from '../engine/types.ts'
 import { freeToArgue, nextSpeaker } from './argue.ts'
-import { LEVELS, gamesOf, talkOf, share, talk } from '../testing.ts'
+import { sharedGames, LEVELS, talkOf, share, talk } from '../testing.ts'
 
-const games = gamesOf('thread', 150)
+const games = sharedGames(150)
 const isOpen = (intent: SpeechIntent) => intent.type === 'question' && intent.reason.kind === 'gut'
 const DISCUSSION: readonly Round[] = ['chat', 1, 2, 'clash', 'rebuttal']
 /** Every line of open talk with the one right before it in the same round. */

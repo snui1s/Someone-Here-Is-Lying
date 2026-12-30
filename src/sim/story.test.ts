@@ -6,8 +6,7 @@ import { suspicionOf } from '../brain/suspicion.ts'
 import { createGameWithRoles, endIntro, isWolf, playerView, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
-import { playGame } from './play.ts'
-import { tell, voteOut } from '../testing.ts'
+import { gamesOf, tell, voteOut } from '../testing.ts'
 
 const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, SEER, GUARD, , A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
@@ -42,12 +41,7 @@ it('has a clever pack leave alone whoever has just voted for one of them, when n
   expect(times(C)).toBeGreaterThan(times(B) * 2)
 })
 
-const cache = new Map<Difficulty, ReturnType<typeof playGame>[]>()
-const games = (level: Difficulty) => {
-  const known = cache.get(level) ?? Array.from({ length: 240 }, (_, i) => playGame(`story${i}`, level))
-  cache.set(level, known)
-  return known
-}
+const games = gamesOf('story', 240)
 const stories = (level: Difficulty) =>
   games(level).flatMap((g) => {
     const lines = g.state.events.flatMap((e, at) => (e.type === 'speech' ? [{ e, at }] : []))

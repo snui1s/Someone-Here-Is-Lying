@@ -5,8 +5,7 @@ import { readFacts } from '../brain/facts.ts'
 import { baitsIn, soundingsIn } from '../brain/tricks.ts'
 import { createGameWithRoles, endIntro, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
-import { playGame } from './play.ts'
-import { share, tell, tries } from '../testing.ts'
+import { gamesOf, share, tell, tries } from '../testing.ts'
 
 /* Two who know the truth and keep it to themselves for a while: a seer who asks around first, and a bodyguard who lets a thief talk. Only in hard games. */
 
@@ -81,7 +80,7 @@ describe('a bodyguard whose save somebody else takes credit for', () => {
 })
 
 describe('in whole games', () => {
-  const games = Array.from({ length: 300 }, (_, i) => playGame(`patience${i}`, 'hard'))
+  const games = gamesOf('patience', 300)('hard')
 
   it('keeps every inspection of the real seer true', () => {
     for (const { state } of games) for (const e of state.events.filter((x): x is Speech => x.type === 'speech')) {

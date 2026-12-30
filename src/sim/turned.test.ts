@@ -9,7 +9,7 @@ import { createGameWithRoles, endIntro, isWolf, NAMES, playerView, publicGame, r
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
 import { TemplateRenderer, type Heard } from '../speech/renderer.ts'
-import { gamesOf, speechesOf, share, tell, temperOf, tries } from '../testing.ts'
+import { gamesOf, sharedGames, speechesOf, share, tell, temperOf, tries } from '../testing.ts'
 
 /* A trap that somebody turns on a third player. */
 
@@ -30,7 +30,7 @@ const spring = (target: PlayerId, about: PlayerId | null = null): SpeechIntent =
 /** C has been a little too eager this morning, and A says that they know who it is. */
 const nervous = (setter: PlayerId = A) => tell(morning(), [C, { type: 'accuse', target: D, reason: { kind: 'gut' } }], [setter, HELD])
 
-const games = gamesOf('turned', 250)
+const games = sharedGames(250)
 
 describe('turning a trap on somebody else', () => {
   it('is something a sharp wolf does, to whoever looks shaky, and never to its partner or a friend', () => {
@@ -199,7 +199,9 @@ describe('being fair to someone who was pushed', () => {
 describe('in real games', () => {
   it('there is none of it on easy, and enough of it elsewhere', () => {
     for (const g of games('easy').slice(0, 80)) expect(speechesOf(g).some((e) => isPush(e.intent) || calledOut(e.intent) !== null)).toBe(false)
-    const count = (level: Difficulty) => games(level).flatMap(speechesOf).filter((e) => isPush(e.intent)).length
+    // Games of its own, since how often it happens swings from one set to another.
+    const own = gamesOf('turned', 250)
+    const count = (level: Difficulty) => own(level).flatMap(speechesOf).filter((e) => isPush(e.intent)).length
     expect(count('normal')).toBeGreaterThan(8)
     expect(count('hard')).toBeGreaterThan(30)
   })

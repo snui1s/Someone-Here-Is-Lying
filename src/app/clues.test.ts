@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { claimedIn, speaksFor } from '../brain/facts.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
 import type { Speech } from '../engine/types.ts'
-import { playGame } from '../sim/play.ts'
 import { findClues } from './clues.ts'
-import { LEVELS } from '../testing.ts'
+import { gamesOf, LEVELS } from '../testing.ts'
 
 const all = LEVELS.flatMap((level) =>
-  Array.from({ length: 120 }, (_, i) => {
-    const { state } = playGame(`clue${i}`, level)
+  gamesOf('clue', 120)(level).map(({ state }) => {
     return { level, state, clues: findClues(publicGame(state), state.players.map((p) => p.role)) }
   }),
 )

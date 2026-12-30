@@ -7,7 +7,7 @@ import { suspicionOf } from '../brain/suspicion.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { GameState, Mode, PlayerId, Role, SpeechIntent, Speech } from '../engine/types.ts'
-import { gamesOf, share, talk, tieVote, temperOf, tries, type Choice } from '../testing.ts'
+import { sharedGames, share, talk, tieVote, temperOf, tries, type Choice } from '../testing.ts'
 
 const [WOLF, PARTNER, SEER, GUARD, JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const rolesFor = (mode: Mode): readonly Role[] =>
@@ -38,7 +38,7 @@ const hunts = (s: GameState, wits: readonly number[]) =>
   )
 const often = <T,>(s: GameState, id: PlayerId, wit: number, decide: Choice<T>, n = TRIES): T[] => tries('t', s, id, decide, n, { wit })
 const intents = (list: readonly (Decision<SpeechIntent> | null)[]) => list.flatMap((d) => (d ? [d.value] : []))
-const games = gamesOf('tactics', 200)
+const games = sharedGames(200)
 
 describe('a pack that knows where the bodyguard stands', () => {
   const spares = (s: GameState, wits: readonly number[] = [SMART]) => share(hunts(s, wits).map((h) => h.target !== SEER))

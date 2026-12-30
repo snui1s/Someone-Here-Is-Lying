@@ -7,7 +7,7 @@ import { SHARP } from '../brain/personality.ts'
 import { suspicionOf } from '../brain/suspicion.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import type { FriendPair, GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
-import { gamesOf, talkOf, share, temperOf, tries, accuse, defend, voteFor, type Turn } from '../testing.ts'
+import { sharedGames, talkOf, share, temperOf, tries, accuse, defend, voteFor, type Turn } from '../testing.ts'
 
 /* Good cop and bad cop: what gives the two away, and who sees it. */
 
@@ -32,7 +32,7 @@ const press = (target: PlayerId) => accuse(target, { kind: 'quiet' })
 /** One pressed B, the other came to the rescue, and both voted for C. */
 const act = (friends = FRIENDS) => play(morning(friends), [BAD, press(B)], [B, { type: 'deny', accuser: BAD }], [GOOD, defend(B)], [BAD, voteFor(C)], [GOOD, voteFor(C)])
 
-const games = gamesOf('cops', 300)
+const games = sharedGames(300)
 
 describe('two people on opposite sides who vote as one', () => {
   it('can be read from the public record', () => {

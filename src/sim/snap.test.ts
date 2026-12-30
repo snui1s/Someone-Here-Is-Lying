@@ -4,9 +4,9 @@ import { stressOf } from '../brain/stress.ts'
 import { isWolf, publicGame } from '../engine/game.ts'
 import type { Difficulty, PublicEvent, Speech } from '../engine/types.ts'
 import type { PlayedGame } from './play.ts'
-import { LEVELS, gamesOf, share } from '../testing.ts'
+import { sharedGames, LEVELS, share } from '../testing.ts'
 
-const games = gamesOf('snap', 300)
+const games = sharedGames(300)
 const isSnap = (e: PublicEvent | undefined): e is Speech => e?.type === 'speech' && e.intent.type === 'snap'
 /** Every breakdown, with where it happened in the log. */
 const snaps = (level: Difficulty) =>

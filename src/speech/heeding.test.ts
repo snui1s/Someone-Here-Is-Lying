@@ -4,10 +4,9 @@ import { createPersonalities } from '../brain/personality.ts'
 import { NAMES } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { PlayerId, Reason, SpeechIntent, Speech } from '../engine/types.ts'
-import { playGame } from '../sim/play.ts'
 import * as say from './phrases.ts'
 import { TemplateRenderer, type Heard } from './renderer.ts'
-import { accuse, deny } from '../testing.ts'
+import { gamesOf, accuse, deny } from '../testing.ts'
 
 type Turn = readonly [number, SpeechIntent]
 const spoken = (phrase: string): string => phrase.replace(/[?.]$/, '').replace(/[()[\]\\^$*+|]/g, '\\$&').replace(/\{\w+\}/g, '.*?').replace(/ /g, ' ?')
@@ -113,7 +112,7 @@ describe('taking someone at their word', () => {
 })
 
 describe('in whole games', () => {
-  const games = (['normal', 'hard'] as const).flatMap((level) => Array.from({ length: 160 }, (_, i) => playGame(`heeding${i}`, level)))
+  const games = (['normal', 'hard'] as const).flatMap(gamesOf('heeding', 160))
   const all = games.flatMap(({ state, lines }) => {
     let at = 0
     const said = state.events.flatMap((e) => (e.type === 'speech' ? [{ e: e as Speech, text: lines[at++]!.text }] : []))

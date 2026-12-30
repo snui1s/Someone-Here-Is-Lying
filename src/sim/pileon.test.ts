@@ -3,9 +3,9 @@ import { decideArgument, decideBallot, decideSpeech } from '../brain/decide.ts'
 import { settles, strikes } from '../brain/facts.ts'
 import { endDiscussion, resolveNight } from '../engine/game.ts'
 import type { GameState, PlayerId, Reason, SpeechIntent } from '../engine/types.ts'
-import { LEVELS, gamesOf, talkOf, share, talk, met, tries, accuse } from '../testing.ts'
+import { sharedGames, LEVELS, talkOf, share, talk, met, tries, accuse } from '../testing.ts'
 
-const games = gamesOf('pileon', 120)
+const games = sharedGames(120)
 
 const [WOLF, , SEER, GUARD, , A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
 const morning = () => resolveNight(met(), { kill: VICTIM, guard: GUARD, inspect: WOLF })

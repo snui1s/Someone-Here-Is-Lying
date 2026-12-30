@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { attackedBy, mayBeSeer, readFacts, strikes } from '../brain/facts.ts'
 import { putTo } from '../brain/thread.ts'
 import type { Difficulty, SpeechIntent, Speech } from '../engine/types.ts'
-import { LEVELS, gamesOf, talkOf, share } from '../testing.ts'
+import { sharedGames, LEVELS, talkOf, share } from '../testing.ts'
 
-const games = gamesOf('topic', 400)
+const games = sharedGames(400)
 const mentions = (i: SpeechIntent): (number | null | undefined)[] => [
   'target' in i ? i.target : null, 'against' in i ? i.against : null, 'with' in i ? i.with : null,
   ...(i.type === 'deny' ? [i.accuser, ...(i.also ?? [])] : []),

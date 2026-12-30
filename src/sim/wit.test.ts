@@ -8,10 +8,9 @@ import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publi
 import { createRng } from '../engine/rng.ts'
 import type { Difficulty, GameState, Mode, PlayerId, PublicEvent, SpeechIntent, Speech } from '../engine/types.ts'
 import { WhisperWriter } from '../speech/whispers.ts'
-import { playGame } from './play.ts'
-import { LEVELS, gamesOf, share, talk, tries, type Choice } from '../testing.ts'
+import { sharedGames, LEVELS, gamesOf, share, talk, tries, type Choice } from '../testing.ts'
 
-const games = gamesOf('wit', 300)
+const games = sharedGames(300)
 const isSpeech = (e: PublicEvent): e is Speech => e.type === 'speech'
 
 const [WOLF, PARTNER, SEER, GUARD, JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
@@ -45,7 +44,7 @@ describe('wit', () => {
     const wits = [0.1, 0.5, 0.9]
     const hits = wits.map(() => [] as boolean[])
     // The three lie close together, so it takes this many games to tell them apart.
-    const more = Array.from({ length: 400 }, (_, i) => playGame(`wit${300 + i}`, 'normal'))
+    const more = gamesOf('wit', 400, 300)('normal')
     for (const { state, personalities } of [...games('normal'), ...more]) {
       const villagers = state.players.filter((p) => p.role === 'villager')
       state.events.forEach((e, at) => {

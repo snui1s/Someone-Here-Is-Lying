@@ -8,9 +8,9 @@ import { createGameWithRoles, endDiscussion, endIntro, publicGame, resolveDrag, 
 import { createRng } from '../engine/rng.ts'
 import type { FriendPair, GameState, PlayerId, Role, SpeechIntent } from '../engine/types.ts'
 import { nextSpeaker } from './argue.ts'
-import { gamesOf, talkOf, share, talk, tries, accuse, voteFor } from '../testing.ts'
+import { sharedGames, talkOf, share, talk, tries, accuse, voteFor } from '../testing.ts'
 
-const games = gamesOf('heed', 320)
+const games = sharedGames(320)
 
 const ROLES: Role[] = ['cub', 'wolf', 'seer', 'bodyguard', 'jester', 'villager', 'villager', 'villager', 'villager', 'villager']
 const [CUB, PARTNER, SEER, GUARD, JESTER, A, B, C, D, VICTIM] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const

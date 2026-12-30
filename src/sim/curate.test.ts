@@ -3,14 +3,13 @@ import { publicGame } from '../engine/game.ts'
 import { solve } from '../solver/solver.ts'
 import { curate, GAP_RANGE, judge } from './curate.ts'
 import { playGame } from './play.ts'
-import { LEVELS } from '../testing.ts'
+import { gamesOf, LEVELS } from '../testing.ts'
 
 
 describe('judge', () => {
   it.each(LEVELS)('passes a %s game only when every rule holds', (difficulty) => {
     let passed = 0
-    for (let i = 0; i < 150; i++) {
-      const { state } = playGame(`j${i}`, difficulty)
+    for (const { state } of gamesOf('j', 150)(difficulty)) {
       const { best, gap } = solve(publicGame(state))
       const right = best.every((role, id) => role === state.players[id]!.role)
       const votes = state.events.filter((e) => e.type === 'vote').length

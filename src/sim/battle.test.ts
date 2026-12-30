@@ -8,8 +8,7 @@ import { bitesOn, lureOn } from '../brain/lures.ts'
 import { SHARP } from '../brain/personality.ts'
 import { createGameWithRoles, endIntro, publicGame, resolveNight, ROLE_SETS } from '../engine/game.ts'
 import type { Difficulty, GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
-import { playGame, type PlayedGame } from './play.ts'
-import { share, tell, tries } from '../testing.ts'
+import { gamesOf, share, tell, tries } from '../testing.ts'
 
 /* In a hard game a trap seldom passes without a word, and whoever sees through one is looked at in turn. */
 
@@ -46,7 +45,7 @@ describe('whoever sees through a trap', () => {
 })
 
 describe('hard games', () => {
-  const games: readonly PlayedGame[] = Array.from({ length: 250 }, (_, i) => playGame(`battle${i}`, 'hard'))
+  const games = gamesOf('battle', 250)('hard')
   const duels = games.map((g) => [...duelsOf(g), ...plansOf(g), ...tricksOf(g)])
 
   it('seldom go by without a battle of wits', () => {

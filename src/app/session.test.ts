@@ -1,9 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Difficulty, Role } from '../engine/types.ts'
-import { curate } from '../sim/curate.ts'
+import { curate, type Curated } from '../sim/curate.ts'
 import { doubtsOf } from './doubt.ts'
 import { openCase, type Session } from './session.ts'
 import { tiesOf } from './ties.ts'
+
+/** Finding a game takes many tries and always ends at the same one, so each is looked for only once. */
+vi.mock('../sim/curate.ts', async (original) => {
+  const real = await original<typeof import('../sim/curate.ts')>()
+  const known = new Map<string, Curated>()
+  const curate: typeof real.curate = (seed, difficulty, maxAttempts = real.MAX_ATTEMPTS) => {
+    const key = JSON.stringify([seed, difficulty, maxAttempts])
+    const found = known.get(key) ?? real.curate(seed, difficulty, maxAttempts)
+    known.set(key, found)
+    return found
+  }
+  return { ...real, curate }
+})
 
 function open(seed: string, difficulty: Difficulty = 'normal'): Session {
   const result = openCase(seed, difficulty)

@@ -5,8 +5,7 @@ import { createPersonalities } from '../brain/personality.ts'
 import { createGameWithRoles, endDiscussion, endIntro, playerView, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import { createRng } from '../engine/rng.ts'
 import type { GameState, PlayerId, SpeechIntent } from '../engine/types.ts'
-import { playGame } from './play.ts'
-import { tell, voteOut } from '../testing.ts'
+import { gamesOf, tell, voteOut } from '../testing.ts'
 
 const ROLES = ROLE_SETS.normal
 const [WOLF, PARTNER, SEER, GUARD, JESTER, A, B, C, D, E] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const
@@ -82,8 +81,7 @@ describe('fair play', () => {
 
   it('has whoever closed a trap go on to vote for the one in it, more often than not', () => {
     let [same, all] = [0, 0]
-    for (const level of LEVELS) for (let i = 0; i < 250; i++) {
-      const { state } = playGame(`trap${i}`, level)
+    for (const { state } of LEVELS.flatMap(gamesOf('trap', 250))) {
       for (const e of state.events) if (e.type === 'speech' && (e.intent.type === 'spring' || e.intent.type === 'unmask')) {
         const { target } = e.intent
         const vote = state.events.find((v) => v.type === 'vote' && v.day === e.day)
@@ -100,8 +98,7 @@ describe('fair play', () => {
 
 describe('a bodyguard who has named whom they saved', () => {
   it('never turns on that one', () => {
-    for (const level of ['normal', 'hard'] as const) for (let i = 0; i < 150; i++) {
-      const { state } = playGame(`ward${i}`, level)
+    for (const { state } of (['normal', 'hard'] as const).flatMap(gamesOf('ward', 150))) {
       const ward = new Map<PlayerId, PlayerId>()
       for (const e of state.events) {
         if (e.type !== 'speech') continue

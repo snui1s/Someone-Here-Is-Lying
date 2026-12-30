@@ -8,8 +8,7 @@ import { choicesIn, everStoodBy, misquotesIn, triedOn } from '../brain/tricks.ts
 import { lureOn } from '../brain/lures.ts'
 import { createGameWithRoles, endDiscussion, endIntro, isWolf, playerView, publicGame, resolveNight, resolveVote, say, ROLE_SETS } from '../engine/game.ts'
 import type { GameState, PlayerId, SpeechIntent, Speech } from '../engine/types.ts'
-import { playGame } from './play.ts'
-import { share, tell, tries } from '../testing.ts'
+import { gamesOf, share, tell, tries } from '../testing.ts'
 
 /* Words put in someone's mouth, and a choice between two names. Only in hard games. */
 
@@ -82,7 +81,7 @@ describe('an answer from another day', () => {
 })
 
 describe('in whole games', () => {
-  const games = Array.from({ length: 250 }, (_, i) => playGame(`tricks${i}`, 'hard'))
+  const games = gamesOf('tricks', 250)('hard')
 
   it('tries people out once a day at most, and only by the sharp', () => {
     for (const { state, personalities } of games) {
