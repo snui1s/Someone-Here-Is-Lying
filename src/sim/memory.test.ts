@@ -13,8 +13,8 @@ import { sharedGames, LEVELS, gamesOf, talkOf, tell, tries, accuse, question, de
 
 const games = sharedGames(120)
 /** Every line that holds something against someone, with everything said before it. Pressing on repeats a point that was checked when it was made. */
-const charges = (level: Difficulty, from = games) =>
-  from(level).flatMap((g) =>
+const charges = (level: Difficulty) =>
+  games(level).flatMap((g) =>
     talkOf(g).flatMap(({ day, speaker, intent }, i, all) =>
       'reason' in intent && (intent.type === 'accuse' || intent.type === 'question' || intent.type === 'vote') ? [{ g, day, speaker, target: intent.target, reason: intent.reason, past: all.slice(0, i) }] : []))
 
@@ -60,10 +60,21 @@ describe('who went after someone first', () => {
     expect(kindsAgainst(s, B, A)).toContain('betrayed_me')
   })
 
-  // Games of its own. In the shared ones somebody is said to have switched after naming a person only because they were made to choose: the check on `pointed` in habits.ts lets that through.
-  const own = gamesOf('memory', 120)
+  it('is not betrayed by a friend they had turned on days before', () => {
+    // กวิน called ฟ้าใส a wolf, and told her once she hit back: "คุณหักหลังผม เพื่อนกันแท้ๆ".
+    const friends: FriendPair[] = [[A, B]]
+    const turned = nextMorning(tell(morning(friends), [A, accuse(B)]))
+    const hitBack = tell(turned, [B, accuse(A)])
+    expect(kindsAgainst(hitBack, A, B)).not.toContain('betrayed_me')
+    expect(kindsAgainst(hitBack, A, B)).toContain('accused_me')
+    expect(lines(hitBack, A).filter((i) => 'reason' in i && i.reason.kind === 'betrayed_me')).toEqual([])
+    // Unless they had made up in between, or it came out of nowhere.
+    expect(kindsAgainst(tell(turned, [A, defend(B)], [B, accuse(A)]), A, B)).toContain('betrayed_me')
+    expect(kindsAgainst(tell(nextMorning(morning(friends)), [B, accuse(A)]), A, B)).toContain('betrayed_me')
+  })
+
   it.each(LEVELS)('is remembered in whole games, in %s', (level) => {
-    for (const { g, speaker, target, reason, past } of charges(level, own)) {
+    for (const { g, speaker, target, reason, past } of charges(level)) {
       const on = 'day' in reason ? past.filter((s) => s.day === reason.day) : []
       const first = (by: PlayerId, id: PlayerId) => on.findIndex((s) => s.speaker === by && stand(s.intent, id))
       const told = JSON.stringify([g.state.players[speaker]!.name, reason, past.length])
@@ -76,6 +87,12 @@ describe('who went after someone first', () => {
         const mine = first(speaker, target)
         if (mine >= 0) expect(first(target, speaker), told).toBeLessThan(mine)
       }
+      if (reason.kind === 'betrayed_me') {
+        const blow = (by: PlayerId, on: PlayerId) => past.findIndex((s) => s.day > 0 && s.speaker === by && turnsOn(s.intent, on))
+        const [mine, theirs] = [blow(speaker, target), blow(target, speaker)]
+        // Unless they had stood up for them again since.
+        if (mine >= 0 && mine < theirs) expect(past.slice(mine, theirs).some((s) => s.speaker === speaker && speaksFor(s.intent, target)), told).toBe(true)
+      }
       if (reason.kind === 'friend_doubts') {
         const turned = (by: PlayerId, on: PlayerId) => past.findIndex((s) => s.day > 0 && s.speaker === by && turnsOn(s.intent, on))
         // Unless the two of them made up in between.
@@ -83,6 +100,40 @@ describe('who went after someone first', () => {
         if (theirs >= 0 && theirs < friends) expect(past.slice(theirs, friends + 1).some((s) => (s.speaker === target && speaksFor(s.intent, reason.by)) || (s.speaker === reason.by && speaksFor(s.intent, target))) || past.some((s, i) => i > friends && s.speaker === target && speaksFor(s.intent, reason.by)), told).toBe(true)
       }
     }
+  })
+})
+
+describe('a name somebody was made to give', () => {
+  const choose = question(A, { kind: 'choose', day: 1, one: C, other: D })
+  const chose = (id: PlayerId, over: PlayerId): SpeechIntent => ({ type: 'accuse', target: id, reason: { kind: 'chose', day: 1, by: B, over }, answers: B })
+
+  it('is no change of mind, whatever they say before or after it', () => {
+    // "ถ้าต้องเลือกจริงๆ ก็พี่อาร์มค่ะ", and later: "มะลิ ตกลงจะเอาอาร์มหรือฟ้าใสยะ".
+    const own = accuse(SEER)
+    expect(kindsAgainst(tell(morning(), [B, choose], [A, chose(C, D)], [A, own]), D, A)).not.toContain('switched')
+    expect(kindsAgainst(tell(morning(), [A, own], [B, choose], [A, chose(C, D)]), D, A)).not.toContain('switched')
+    expect(kindsAgainst(tell(morning(), [A, accuse(C)], [A, own]), D, A)).toContain('switched')
+  })
+
+  it('is an answer all the same', () => {
+    const open = question(A)
+    const deny: SpeechIntent = { type: 'deny', accuser: B }
+    expect(kindsAgainst(tell(morning(), [B, open], [A, deny]), D, A)).toContain('dodged')
+    expect(kindsAgainst(tell(morning(), [B, choose], [A, chose(C, D)], [B, open], [A, deny]), D, A)).not.toContain('dodged')
+  })
+
+  it('shows that they were not just going along with the others later', () => {
+    // กวิน named พลอย when made to choose. Two others went after her, he came back to her, and was told he had only gone along.
+    const others = [[D, accuse(C)], [SEER, accuse(C)]] as const
+    expect(kindsAgainst(tell(morning(), [B, choose], [A, chose(C, D)], ...others, [A, accuse(C)]), B, A)).not.toContain('followed')
+    expect(kindsAgainst(tell(morning(), ...others, [A, accuse(C)]), B, A)).toContain('followed')
+  })
+
+  it('is not held against them by whoever they named, nor counted as going on and on', () => {
+    expect(kindsAgainst(tell(morning(), [B, choose], [A, chose(C, D)]), C, A)).not.toContain('accused_me')
+    const again: SpeechIntent = { type: 'press', target: C, reason: { kind: 'gut' } }
+    expect(kindsAgainst(tell(morning(), [A, accuse(C)], [B, choose], [A, chose(C, D)], [A, again]), D, A)).not.toContain('hounded')
+    expect(kindsAgainst(tell(morning(), [A, accuse(C)], [A, again], [A, again]), D, A)).toContain('hounded')
   })
 })
 

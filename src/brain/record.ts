@@ -13,6 +13,10 @@ const goesAfter = (intent: SpeechIntent, id: PlayerId): boolean => strikes(inten
 /** Where in the talk `by` first went after `id` that day. -1 when they never did. */
 export const openedOn = (facts: Facts, by: PlayerId, id: PlayerId, day: number): number => facts.said.findIndex((s) => s.day === day && s.speaker === by && goesAfter(s.intent, id))
 
+/** Where in the talk `by` first gave the name of `id` that day, if only because one of two had to be. -1 when they never did. */
+export const namedOn = (facts: Facts, by: PlayerId, id: PlayerId, day: number): number =>
+  facts.said.findIndex((s) => s.day === day && s.speaker === by && (goesAfter(s.intent, id) || (s.intent.type === 'accuse' && s.intent.target === id)))
+
 /** Whether `by` went after `id` that day before `id` said a word against them. */
 export function startedOn(facts: Facts, by: PlayerId, id: PlayerId, day: number): boolean {
   const [theirs, answer] = [openedOn(facts, by, id, day), openedOn(facts, id, by, day)]
@@ -73,7 +77,8 @@ export function emptyThreat(facts: Facts): { readonly by: PlayerId; readonly who
 /** The friend who turned on `id` today without being provoked, and has not heard a word about it since. Once a day is enough. */
 export function jiltedBy(facts: Facts, id: PlayerId): PlayerId | null {
   const friend = facts.friendOf.get(id)
-  if (friend === undefined || !facts.alive.includes(friend)) return null
+  // Whoever turned on their friend first has nothing to complain about.
+  if (friend === undefined || !facts.alive.includes(friend) || !facts.forsaken.has(id)) return null
   const today = facts.said.filter((s) => s.day === facts.today)
   // Wondering about a role is not yet turning on anybody.
   const blow = today.findLastIndex((s) => s.speaker === friend && s.intent.type !== 'dispute' && turnsOn(s.intent, id))

@@ -265,7 +265,7 @@ describe('coming back after a reload', () => {
   })
 
   it.each(['{', '{}', '{"seed":"x","difficulty":"normal","count":-1,"guesses":[],"texts":[]}'])('ignores damaged data %s', (data) => {
-    localStorage.setItem('watched-game-23', data)
+    localStorage.setItem('watched-game-24', data)
     render(<App />)
     expect(screen.getByRole('button', { name: 'เริ่ม' })).toBeTruthy()
   })
