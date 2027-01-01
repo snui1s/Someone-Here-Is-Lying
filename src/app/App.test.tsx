@@ -564,6 +564,36 @@ describe('scenes', () => {
   })
 })
 
+describe('the curse', () => {
+  it('grows with everybody who leaves, goes back with the game, and is lifted only by finding everyone', async () => {
+    const step = () => Number(document.querySelector('.watch')!.getAttribute('data-curse') ?? 0)
+    const gone = () => document.querySelectorAll('.members .avatar[data-out]').length
+    const next = () => screen.queryByRole('button', { name: 'ถัดไป' })
+    await startGame()
+    expect(step()).toBe(0)
+    for (let button = next(); button; button = next()) {
+      fireEvent.click(button)
+      expect(step()).toBe(Math.min(gone(), 6))
+    }
+    expect(step()).toBeGreaterThan(2)
+    assign(truth().state.players.map((p) => p.role))
+    fireEvent.click(submitButton())
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
+    expect(document.querySelector('.reveal')!.hasAttribute('data-curse')).toBe(false)
+  })
+
+  it('stays on a case that was not solved', async () => {
+    await startGame()
+    watchToEnd()
+    const roles = truth().state.players.map((p) => p.role)
+    const [a, b] = [roles.indexOf('wolf'), roles.indexOf('villager')]
+    assign(roles.with(a, 'villager').with(b, 'wolf'))
+    fireEvent.click(submitButton())
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'ส่งคำตอบ' }))
+    expect(document.querySelector('.reveal')!.getAttribute('data-curse')).toBe('6')
+  })
+})
+
 describe('sound', () => {
   const step = () => fireEvent.click(screen.getByRole('button', { name: 'ถัดไป' }))
 
