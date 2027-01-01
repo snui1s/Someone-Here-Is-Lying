@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { friendIn } from '../engine/game.ts'
 import type { PlayerId, Role, Vote } from '../engine/types.ts'
 import { Avatar } from './Avatar.tsx'
+import { curseOf } from './curse.ts'
 import { Dialog } from './Dialog.tsx'
 import { Feed, wolfName } from './Feed.tsx'
 import { DIFFICULTY_LABEL, KEY_ROLES, ROLE_LABEL, ROLE_ORDER } from './labels.ts'
@@ -214,6 +215,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
   const shown = feed.slice(0, at)
   const over = at === feed.length
   const out = departures(shown)
+  const curse = curseOf(out.size)
   const now = shown.at(-1)!
   const votes = openVotes(shown)
   const mood = isPlayed || over ? null : now.kind === 'whisper' ? 'night' : votes.length > 0 ? 'voting' : 'day'
@@ -296,14 +298,14 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
     line.focus({ preventScroll: true })
   }, [found])
 
-  // A phone colours its own bars after this, and at night they go dark with the rest.
+  // A phone colours its own bars after this, so they go dark with the header.
   useEffect(() => {
     const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (!night || !bar) return
-    const byDay = bar.content
-    bar.content = getComputedStyle(document.documentElement).getPropertyValue('--night').trim()
-    return () => void (bar.content = byDay)
-  }, [night])
+    if ((!night && curse === undefined) || !bar) return
+    const clean = bar.content
+    bar.content = getComputedStyle(frame.current!).getPropertyValue(night ? '--night' : '--blue').trim()
+    return () => void (bar.content = clean)
+  }, [night, curse])
 
   // The playback buttons disappear at the end. Catch the focus they held, but never take it from anything else.
   const closing = useRef<HTMLParagraphElement>(null)
@@ -360,7 +362,7 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
 
   return (
     <main className="watch-frame">
-      <div className="watch" ref={frame} data-night={night || undefined} data-panel={panel ?? undefined}>
+      <div className="watch" ref={frame} data-curse={curse} data-night={night || undefined} data-panel={panel ?? undefined}>
         <header className="watch-head">
           <div className="stack" aria-hidden="true">
             {players.slice(-3).map(({ id }) => (
@@ -392,6 +394,9 @@ export function Watch({ headingRef, session, saved, onLeave, onSubmit }: Props) 
           onOpen={setOpened}
         />
 
+        <div className="backdrop" aria-hidden="true">
+          <i />
+        </div>
         <div
           className="wall"
           ref={scroller}

@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { Avatar } from './Avatar.tsx'
+import { WHOLE_CURSE } from './curse.ts'
 import type { Beat, Duel, Feud } from './duel.ts'
 import { DIFFICULTY_LABEL, moodOf, ROLE_LABEL, ROLE_ORDER, WINNER_LABEL } from './labels.ts'
 import { canMove } from './movement.ts'
@@ -41,7 +42,7 @@ export function Reveal({ headingRef, session, reveal, onRestart }: Props) {
   const found = suspects.filter(({ id }) => reveal.guess[id] === reveal.roles[id]).length
 
   return (
-    <main className="reveal">
+    <main className="reveal" data-curse={reveal.won ? undefined : WHOLE_CURSE}>
       {isPlayed && <Truth names={players.map((p) => p.name)} roles={reveal.roles} guess={reveal.guess} points={reveal.points} onEnd={() => setPlayed(false)} />}
       <header>
         <div className="reveal-head">

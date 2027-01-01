@@ -5,6 +5,8 @@
   --deep: #141b8c;
   --on-blue: #fbfbff;
   --on-blue-soft: #dfe2ff;
+  /* What to press, and what grows or is chosen. It stays bright when the header goes dark. */
+  --act: #2a35e8;
   /* The wall behind the messages, and what lies on it */
   --wall: #d9defe;
   --wall-high: #c5ccfb;
@@ -27,6 +29,9 @@
   --tense: #f2b705;
   --strained: #f97316;
   --broken: #e0263c;
+  /* Those who have left the game */
+  --lost: #3a1420;
+  --struck: #d8203c;
   /* A twist in the talk */
   --twist: #1488f5;
   /* What ties two people together */
@@ -103,7 +108,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 /* Buttons */
 .button { min-height: 46px; padding: 0 1.125rem; border: 0; border-radius: var(--radius-pill); background: var(--wall); font-weight: 500; white-space: nowrap; transition: background-color var(--motion-ui) var(--ease-out), scale var(--motion-press) var(--ease-out); }
 .button:focus-visible { background: var(--wall-high); }
-.button.primary { background: var(--blue); color: var(--on-blue); font-weight: 700; }
+.button.primary { background: var(--act); color: var(--on-blue); font-weight: 700; }
 .button.primary:focus-visible { background: var(--deep); }
 .button.danger { background: var(--red-fill); color: var(--on-blue); }
 .button.danger:focus-visible { background: var(--red); }
@@ -120,8 +125,10 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .avatar[data-tint='7'] { --tint: #f2a7b5; }
 .avatar[data-tint='8'] { --tint: #f4c06a; }
 .avatar[data-tint='9'] { --tint: #d9c3e0; }
-.avatar[data-out] { filter: grayscale(1); opacity: 0.6; }
-.avatar-cross { display: none; stroke: var(--ink); stroke-width: 2; }
+/* Whoever is gone is only a shape, struck out. */
+.avatar[data-out] { background: var(--lost); }
+.avatar[data-out] .avatar-person { filter: brightness(0); }
+.avatar-cross { stroke: var(--struck); stroke-width: 2.6; }
 
 /* Folded parts: things worth reading once */
 .fold { border-bottom: 1px solid var(--line); }
@@ -183,7 +190,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
   grid-template: 'head' auto 'members' auto 'main' minmax(7rem, 1fr) 'controls' auto / minmax(0, 1fr);
   background: var(--card);
 }
-.watch-head { grid-area: head; display: flex; align-items: center; gap: 0.25rem; padding: max(0.5rem, env(safe-area-inset-top)) 0.375rem 0.5rem 0.875rem; background: var(--blue); color: var(--on-blue); transition: background-color var(--motion-enter) var(--ease-out); }
+.watch-head { grid-area: head; position: relative; z-index: 0; display: flex; align-items: center; gap: 0.25rem; padding: max(0.5rem, env(safe-area-inset-top)) 0.375rem 0.5rem 0.875rem; background: var(--blue); color: var(--on-blue); transition: background-color var(--motion-enter) var(--ease-out); }
 .watch-head .stack { display: none; }
 .stack .avatar { width: 2.125rem; margin-left: -0.625rem; border: 2px solid var(--blue); transition: border-color var(--motion-enter) var(--ease-out); }
 .stack .avatar:first-child { margin-left: 0; }
@@ -205,7 +212,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 }
 
 /* Members: a strip of faces on a phone, a list beside the chat where there is room */
-.members { grid-area: members; display: flex; gap: 0.25rem; padding: 0.375rem 0.5rem; overflow-x: auto; scrollbar-width: none; background: var(--card); }
+.members { grid-area: members; position: relative; z-index: 1; display: flex; gap: 0.25rem; padding: 0.375rem 0.5rem; overflow-x: auto; scrollbar-width: none; }
 .members li { flex: none; }
 .members button { position: relative; display: grid; justify-items: center; width: 3.875rem; padding: 0.1875rem; border: 0; border-radius: var(--radius-l); background: none; transition: scale var(--motion-press) var(--ease-out); }
 .members button:focus-visible { background: var(--wall); outline-offset: -3px; }
@@ -222,13 +229,15 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .members [data-speaking]:focus-visible { background: var(--deep); }
 .members [data-speaking] :is(small, .mood) { color: var(--on-blue-soft); }
 
-.wall { grid-area: main; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; background: var(--wall); transition: background-color var(--motion-enter) var(--ease-out); }
+/* The wall itself stays still behind the messages, with whatever has grown on it. */
+.backdrop { grid-area: main; position: relative; z-index: 0; overflow: clip; background: var(--wall); transition: background-color var(--motion-enter) var(--ease-out); }
+.wall { grid-area: main; position: relative; z-index: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .wall:focus-visible { outline-offset: -3px; }
 .unread { grid-area: main; z-index: 1; place-self: end center; margin-bottom: 0.75rem; background: var(--card); box-shadow: var(--shadow); font-variant-numeric: tabular-nums; }
 .unread:focus-visible { background: var(--wall); }
-.side { display: none; grid-area: main; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem; background: var(--card); }
+.side { display: none; grid-area: main; position: relative; z-index: 1; overflow-y: auto; overscroll-behavior: contain; padding: 0.75rem; }
 .watch[data-panel] .side { display: block; }
-.watch[data-panel] :is(.wall, .pin, .unread) { display: none; }
+.watch[data-panel] :is(.backdrop, .wall, .pin, .unread) { display: none; }
 .side section + section { margin-top: 1.25rem; }
 .side p { color: var(--ink-soft); }
 .side .poll { margin-top: 0.5rem; }
@@ -290,7 +299,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .doubt[data-level='3'] { background: var(--doubt); color: var(--on-blue); }
 /* Who is about to write, where their message will land */
 .typing { position: absolute; bottom: 0.75rem; display: flex; align-items: center; gap: 0.1875rem; margin-left: 3.25rem; color: var(--ink-soft); font-size: 0.9375rem; opacity: 0; animation: appear var(--motion-ui) var(--ease-out) forwards; }
-.typing i { width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--blue); animation: pulse var(--motion-hop) var(--ease-in-out) infinite; }
+.typing i { width: 0.4375rem; height: 0.4375rem; border-radius: 50%; background: var(--act); animation: pulse var(--motion-hop) var(--ease-in-out) infinite; }
 .typing i:nth-child(2) { animation-delay: var(--motion-step); }
 .typing i:nth-child(3) { margin-right: 0.3125rem; animation-delay: calc(2 * var(--motion-step)); }
 .watch[data-night] .typing i { background: var(--night-soft); }
@@ -312,7 +321,7 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .poll .avatar { grid-row: 1 / span 2; width: 1.875rem; }
 .poll-name { font-weight: 500; line-height: 1.5; }
 .poll strong { grid-area: 1 / 3 / span 2; min-width: 1.4em; font-size: 1.25rem; text-align: right; font-variant-numeric: tabular-nums; }
-.poll-bar { grid-area: 2 / 2; height: 9px; border-radius: 9px; background: var(--blue); }
+.poll-bar { grid-area: 2 / 2; height: 9px; border-radius: 9px; background: var(--act); }
 .poll small { grid-area: 3 / 2; margin-top: 0.25rem; color: var(--ink-soft); line-height: 1.5; }
 /* While a vote is open and there is no room for it beside the chat, it stays in view above it. */
 .pin { grid-area: main; align-self: start; z-index: 1; margin: 0.5rem 0.75rem 0; padding: 0.625rem 0.875rem; border-radius: var(--radius-l); background: var(--card); box-shadow: var(--shadow); transition: opacity var(--motion-enter) var(--ease-out); }
@@ -346,6 +355,65 @@ button, summary, label:has([type='radio']) { cursor: pointer; touch-action: mani
 .night-face[data-voice='2'] :is(.ear, .muzzle) { fill: var(--wolf-black-low); }
 .night-face[data-voice='2'] .eye { fill: var(--sun); }
 .redacted { display: inline-block; width: 3.6em; height: 0.95em; margin: 0 0.125em; vertical-align: -0.12em; border-radius: var(--radius-xs); background: var(--sun); }
+/*
+ * The blue chat is clean when the game begins and rots a little with everybody who leaves it, which
+ * Watch.tsx counts. The messages stay easy to read all the way: curse.test.ts measures them. Night
+ * has colours of its own, so it comes after this.
+ */
+.watch { --drip: none; --twigs: 0px; }
+.watch:is([data-curse='1'], [data-curse='2']) { --drip: url('./curse/drip-1.svg'); }
+.watch:is([data-curse='3'], [data-curse='4']) { --drip: url('./curse/drip-2.svg'); }
+.watch:is([data-curse='5'], [data-curse='6']) { --drip: url('./curse/drip-3.svg'); }
+/* It runs down behind the names and the messages, never over them. */
+.watch[data-curse] .watch-head::after, .watch[data-curse] .backdrop i { content: ''; position: absolute; top: calc(100% - 1px); left: 0; right: 0; height: 120px; background: inherit; opacity: 0.8; mask: var(--drip) 50% 0 / 1200px 120px repeat-x; pointer-events: none; }
+.watch[data-curse] .backdrop i { display: none; top: 0; background: var(--blue); }
+.watch[data-curse] .backdrop::before, .watch[data-curse] .backdrop::after { content: ''; position: absolute; top: 0; left: 0; width: var(--twigs); aspect-ratio: 1; background: var(--twig); mask: url('./curse/twigs.svg') 0 0 / 100% 100% no-repeat; }
+.watch[data-curse] .backdrop::after { left: auto; right: 0; scale: -1 1; }
+.watch[data-night] .watch-head::after, .watch[data-night] .backdrop::before, .watch[data-night] .backdrop::after { content: none; }
+.watch[data-curse][data-night] .backdrop i { display: none; }
+
+/* First and second: something is off. */
+.watch[data-curse='1'] { --blue: #2a33cf; --act: #2a33cf; --wall: #c9cdec; --wall-high: #b6bbdf; --notice: #a5abd8; --card: #f4f3f9; --red: #97102f; --ink-soft: #444872; --line: #b9bddf; --sun: #f7c61c; --dawn-high: #c9cdec; }
+.watch[data-curse='2'] { --blue: #282ba8; --act: #282ba8; --deep: #15165f; --wall: #aeafcd; --wall-high: #9c9dc0; --notice: #9193b8; --card: #e9e7ef; --ink: #11112f; --red: #6f0a22; --ink-soft: #35365c; --line: #a5a6c6; --line-strong: #6e70a0; --sun: #eab722; --dawn-high: #aeafcd; --twigs: min(9rem, 26cqw); --twig: #0b0716; }
+
+/* From the third on it is dark by day as well, and only the messages still catch some light. */
+.watch:is([data-curse='3'], [data-curse='4'], [data-curse='5'], [data-curse='6']), .reveal[data-curse='6'] { color-scheme: dark; --ink: #e9e6f4; --ink-soft: #b3aecb; --red: #ff8a9c; --doubt: #ff5c7f; --trust: #98a0ff; --friend: #3ecb95; --on-sun: #150d1c; color: var(--ink); scrollbar-color: var(--line-strong) transparent; }
+.watch[data-curse='3'] { --blue: #23237d; --act: #4d47d6; --deep: #15144c; --wall: #35345a; --wall-high: #46446e; --notice: #46446e; --card: #242342; --line: #3d3b62; --line-strong: #6a668f; --slip: #dcd9e6; --quote: #c3bfd2; --name: #2a2aa0; --sun: #dba42a; --dawn-high: #35345a; --twigs: min(14rem, 38cqw); --twig: #0b0716; }
+.watch[data-curse='4'] { --blue: #1d1a5c; --act: #b81d3a; --deep: #110f38; --wall: #282444; --wall-high: #393358; --notice: #393358; --card: #1a172f; --line: #322d50; --line-strong: #625a85; --slip: #cfcad9; --quote: #b5afc3; --name: #37248c; --sun: #cf8b2b; --dawn-high: #282444; --twigs: min(19rem, 50cqw); --twig: #0b0716; }
+.watch[data-curse='5'] { --blue: #2a1240; --act: #b81d3a; --deep: #1a0a29; --wall: #1f1830; --wall-high: #33233f; --notice: #33233f; --card: #140e1f; --line: #2c2039; --line-strong: #66506f; --slip: #c4bbc8; --quote: #a99faf; --name: #6a1240; --sun: #d4803a; --dawn-high: #1f1830; --twigs: min(24rem, 62cqw); --twig: #47182a; }
+.watch[data-curse='6'], .reveal[data-curse='6'] { --blue: #5a0c1c; --act: #b81d3a; --deep: #360711; --wall: #170e18; --wall-high: #331521; --notice: #331521; --card: #0e080f; --line: #2b151f; --line-strong: #704352; --slip: #bcafb6; --quote: #a0929a; --name: #7c0f22; --sun: #d97440; --dawn-high: #170e18; --twigs: min(30rem, 78cqw); --twig: #47182a; }
+.watch:is([data-curse='3'], [data-curse='4'], [data-curse='5'], [data-curse='6']) {
+  & .bubble { --ink: #150f24; --ink-soft: #322b45; --wall: var(--quote); background: var(--slip); color: var(--ink); }
+  & .bubble strong { color: var(--name); }
+  & .speech[data-vote] .bubble { background: var(--sun); }
+  & .speech[data-vote] .bubble strong { color: #43040f; }
+  & .speech[data-snapped] .bubble { background: var(--red-fill); color: var(--on-blue); }
+  & .speech[data-snapped] .bubble strong { color: inherit; }
+  & .notice { background: var(--soot); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }
+  & .doubt { border-color: var(--soot); }
+  & .speeds label:has(:checked) { background: var(--ink); color: var(--card); }
+}
+body:has(.watch:is([data-curse='3'], [data-curse='4'], [data-curse='5'], [data-curse='6'])), body:has(.reveal[data-curse='6']) { background: #170e18; }
+
+/* The nights lose their blue as well. */
+.watch:is([data-curse='3'], [data-curse='4']) { --night-high: #2c2345; }
+.watch:is([data-curse='5'], [data-curse='6']) { --night: #0a0509; --night-high: #31161f; --night-soft: #cdb3bd; }
+
+/* The living lose their colour. */
+.watch[data-curse='1'] .avatar { filter: saturate(0.88); }
+.watch[data-curse='2'] .avatar { filter: saturate(0.74) brightness(0.97); }
+.watch[data-curse='3'] .avatar { filter: saturate(0.6) brightness(0.92); }
+.watch[data-curse='4'] .avatar { filter: saturate(0.48) brightness(0.88) contrast(1.05); }
+.watch[data-curse='5'] .avatar { filter: saturate(0.38) brightness(0.84) contrast(1.1); }
+.watch[data-curse='6'] .avatar { filter: saturate(0.3) sepia(0.15) brightness(0.8) contrast(1.15); }
+.watch[data-curse] .avatar[data-out] { filter: none; }
+
+/* An answer that finds everybody lifts it. Any other leaves it as it was. */
+.reveal[data-curse='6'] { background: var(--wall); }
+.reveal[data-curse='6'] .answers :is([data-right='true'] td:last-child, .points) { color: #f0a35c; }
+.reveal[data-curse='6'] .reveal-actions .button { background: var(--wall-high); color: var(--on-blue); }
+.reveal[data-curse='6'] .reveal-actions .button.primary { background: var(--on-blue); color: var(--deep); }
+
 /* At night the whole screen goes dark, not just the chat. */
 body:has(.watch[data-night]) { background: var(--night); }
 .watch[data-night] {
@@ -363,7 +431,9 @@ body:has(.watch[data-night]) { background: var(--night); }
   color: var(--ink);
   scrollbar-color: var(--line-strong) transparent;
 }
-.watch[data-night] :is(.watch-head, .wall) { background: var(--night); }
+.watch[data-night] :is(.watch-head, .backdrop) { background: var(--night); }
+.watch[data-night]:is([data-curse='3'], [data-curse='4']) { --wall: #241c3a; --wall-high: #35294d; --line: #2f2547; }
+.watch[data-night]:is([data-curse='5'], [data-curse='6']) { --wall: #26121a; --wall-high: #3a1a25; --line: #3a1a25; }
 /* A step up from the black around it, or it would have no edge. */
 .watch[data-night] .dialog { --card: #161938; }
 .watch[data-night] .stack .avatar { border-color: var(--night); }
@@ -467,7 +537,7 @@ body:has(.watch[data-night]) { background: var(--night); }
 .web-face span { position: absolute; padding: 0 0.25rem; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--card) 82%, transparent); white-space: nowrap; }
 .web-face[data-name='above'] span { bottom: 100%; }
 .web-face[data-name='below'] span { top: 100%; }
-.web-face[aria-pressed='true'] .avatar { outline: 3px solid var(--blue); outline-offset: 2px; }
+.web-face[aria-pressed='true'] .avatar { outline: 3px solid var(--act); outline-offset: 2px; }
 .web-face[aria-pressed='true'] span { font-weight: 700; }
 .web-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1rem; margin-top: 0.75rem; color: var(--ink-soft); font-size: 0.875rem; }
 .web-key li { display: flex; align-items: center; gap: 0.375rem; }
@@ -496,6 +566,7 @@ body:has(.watch[data-night]) { background: var(--night); }
   .pin { justify-self: center; width: min(100% - 1.5rem, 26rem); }
 }
 @container (min-width: 67.5rem) {
+  .watch[data-curse]:not([data-night]) .backdrop i { display: block; }
   .watch { grid-template: 'head head head' auto 'members main side' minmax(0, 1fr) 'controls controls controls' auto / 16.875rem minmax(0, 1fr) 17.5rem; }
   .watch[data-panel] { grid-template-columns: 16.875rem minmax(0, 1fr) 24rem; }
   .side { grid-area: side; display: block; border-left: 1px solid var(--line); }
@@ -623,7 +694,7 @@ body:has(.watch[data-night]) { background: var(--night); }
 .thought span::after { content: ':'; }
 .stress { display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .stress-bar { overflow: hidden; width: 4rem; height: 6px; border-radius: 6px; background: var(--wall); }
-.stress-bar span { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+.stress-bar span { display: block; height: 100%; border-radius: inherit; background: var(--act); }
 .clue-mark { display: inline-block; padding: 0 0.5rem; border-radius: var(--radius-pill); background: var(--sun); color: var(--on-sun); font-size: 0.875rem; font-weight: 700; }
 
 /* One column, with the talk before the title, as if walking in on it */
@@ -654,7 +725,7 @@ body:has(.watch[data-night]) { background: var(--night); }
   .speeds label:not(:has(:checked)):hover { background: var(--wall-high); }
   .role-choice button[aria-pressed='true']:hover { background: color-mix(in srgb, var(--sun) 95%, var(--on-sun)); }
   .fold summary:hover { text-decoration: underline; text-underline-offset: 0.25em; }
-  .face:hover .avatar, .web-face:hover .avatar { outline: 3px solid var(--blue); outline-offset: 1px; }
+  .face:hover .avatar, .web-face:hover .avatar { outline: 3px solid var(--act); outline-offset: 1px; }
 }
 
 /* Presses and movement. Without this block everything still fades and changes colour. */
