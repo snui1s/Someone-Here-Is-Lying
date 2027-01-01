@@ -570,7 +570,7 @@ body:has(.watch[data-night]) { background: var(--night); }
   .watch { grid-template: 'head head head' auto 'members main side' minmax(0, 1fr) 'controls controls controls' auto / 16.875rem minmax(0, 1fr) 17.5rem; }
   .watch[data-panel] { grid-template-columns: 16.875rem minmax(0, 1fr) 24rem; }
   .side { grid-area: side; display: block; border-left: 1px solid var(--line); }
-  .watch[data-panel] :is(.wall, .unread) { display: block; }
+  .watch[data-panel] :is(.backdrop, .wall, .unread) { display: block; }
   .watch .pin { display: none; }
 }
 /* The narrowest phones, where the buttons would take a second row */

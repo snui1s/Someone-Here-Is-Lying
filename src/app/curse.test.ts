@@ -37,4 +37,10 @@ describe('the curse on the chat', () => {
     }
     for (const [what, [ink, ground]] of Object.entries(pairs)) expect(contrast(ink, ground), `${what}: ${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5)
   })
+
+  it('shows and hides the wall together with the messages on it when a panel opens', () => {
+    const rules = css.match(/\.watch\[data-panel\][^{}]*\.wall[^{}]*\{/g)!
+    expect(rules).toHaveLength(2)
+    for (const rule of rules) expect(rule).toContain('.backdrop')
+  })
 })
